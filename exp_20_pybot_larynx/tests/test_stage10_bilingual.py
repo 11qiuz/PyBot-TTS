@@ -290,6 +290,36 @@ class TestStage10ForensicAndBilingualUnity(unittest.TestCase):
         self.assertFalse(continued["phones"][-1]["is_utterance_final"])
         self.assertTrue(ended["phones"][-1]["is_utterance_final"])
 
+    def test_english_internal_pauses_are_quiet(self) -> None:
+        from exp_20_pybot_larynx.crossling import en_stage10_renderer
+
+        builder = en_stage10_renderer.build_en_stage10_control
+        pauses = []
+
+        def capture(phones, f0_hz, *args, **kwargs):
+            pauses.extend(
+                (phone["start_fr"], phone["end_fr"])
+                for phone in phones
+                if phone["is_pause"] and 0 < phone["start_fr"] < phone["end_fr"] < len(f0_hz)
+            )
+            return builder(phones, f0_hz, *args, **kwargs)
+
+        with patch.object(en_stage10_renderer, "build_en_stage10_control", side_effect=capture):
+            units = plan_en_v2("Accept a father's blessing, and with it, this.")["units"]
+            ctrl, _ = build_en_run_control(
+                units, float(self.kb.speaker_f0_med_hz),
+                VoiceParams.from_dict({"auto_breath": False}), kb=self.kb,
+            )
+
+        self.assertEqual(len(pauses), 2)
+        wav = synthesize_larynx_v2(ctrl, uv_level_boost_db=DEFAULT_UV_LEVEL_BOOST_DB_S7)
+        speech_rms = np.sqrt(np.mean(wav**2))
+        for start, end in pauses:
+            self.assertFalse(np.any(ctrl.voiced[start:end]))
+            interior = wav[(start + 3) * ctrl.hop : (end - 3) * ctrl.hop]
+            self.assertGreater(len(interior), 0)
+            self.assertLess(np.sqrt(np.mean(interior**2)), 0.01 * speech_rms)
+
     def test_mixed_clause_avoids_extra_english_pitch_expansion(self) -> None:
         params = VoiceParams.from_dict({"preset_id": "female_std", "auto_breath": False})
         build = crossling.build_en_run_control

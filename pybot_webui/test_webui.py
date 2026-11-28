@@ -221,6 +221,23 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         finally:
             self.engine.delete_clone_profile(prof.profile_id)
 
+    def test_seeded_clone_repeats_across_clips_and_honors_ab_preset(self) -> None:
+        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
+        profile = self.engine.extract_and_save_clone_profile("A/B", [sample.read_bytes()], save_to_disk=False)
+        text = "你好，今天有什么新消息？"
+        params = {"clone_profile_id": profile.profile_id, "imitation_strength": 0.90, "seed": 42}
+        try:
+            regular = self.engine.synthesize_segment(text, params)
+            release = self.engine.synthesize_segment(text, params, clone_ceiling="release")
+            baseline = self.engine.synthesize_segment(text, params, clone_ceiling="baseline")
+            other_seed = self.engine.synthesize_segment(text, {**params, "seed": 43})
+            self.assertNotEqual(regular.clip_id, release.clip_id)
+            self.assertTrue(regular.wav_bytes == release.wav_bytes, "The fixed-seed Studio output changed")
+            self.assertTrue(release.wav_bytes != baseline.wav_bytes, "The two clone presets rendered identically")
+            self.assertTrue(regular.wav_bytes != other_seed.wav_bytes, "Changing the seed had no effect")
+        finally:
+            self.engine.delete_clone_profile(profile.profile_id)
+
     def test_expressive_emotion_tags_and_timbre_synth_patch(self) -> None:
         rec_exc = self.engine.synthesize_segment(
             "[吸气] *终于*成功了！[笑]",
@@ -247,6 +264,57 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         _check_wav_bytes(rec_sad.wav_bytes)
         self.assertIn("sad", rec_sad.detected_emotions)
         self.assertLess(rec_sad.rtf, 0.20)
+
+    def test_en_native_single_pass_routing(self) -> None:
+        from pybot_webui.crossling import build_utterance_control
+
+        self.assertIsNotNone(self.engine._en_source_profile)
+        assert self.engine._kb is not None and self.engine._arbiter is not None
+        active_rules = list(self.engine._all_rules.values())
+        vp = VoiceParams(seed=42)
+
+        _, meta_en = build_utterance_control(
+            "One by one the boys were captured.",
+            "test_en_native",
+            self.engine._kb,
+            self.engine._arbiter,
+            active_rules,
+            vp,
+            project_pure_en_to_zh=False,
+        )
+        _, meta_zh = build_utterance_control(
+            "今天天气真好。",
+            "test_zh_native",
+            self.engine._kb,
+            self.engine._arbiter,
+            active_rules,
+            vp,
+            project_pure_en_to_zh=False,
+        )
+        _, meta_mix = build_utterance_control(
+            "今天用 PyBot 测试 hello world！",
+            "test_mix_native",
+            self.engine._kb,
+            self.engine._arbiter,
+            active_rules,
+            vp,
+            project_pure_en_to_zh=False,
+        )
+        self.assertTrue(meta_en["en_native_source"])
+        self.assertFalse(meta_zh["en_native_source"])
+        self.assertFalse(meta_mix["en_native_source"])
+
+        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
+        prof = self.engine.extract_and_save_clone_profile("EN_V9", [sample.read_bytes()], save_to_disk=False)
+        try:
+            params = {"clone_profile_id": prof.profile_id, "imitation_strength": 0.90, "seed": 42}
+            rec_v9 = self.engine.synthesize_segment("One by one the boys were captured.", params, clone_ceiling="release")
+            rec_v8 = self.engine.synthesize_segment("One by one the boys were captured.", params, clone_ceiling="v8")
+            _check_wav_bytes(rec_v9.wav_bytes)
+            _check_wav_bytes(rec_v8.wav_bytes)
+            self.assertNotEqual(rec_v9.wav_bytes, rec_v8.wav_bytes)
+        finally:
+            self.engine.delete_clone_profile(prof.profile_id)
 
 
 class TestWebUIHttpAPI(unittest.TestCase):

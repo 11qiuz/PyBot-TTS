@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 import random
 import sys
@@ -40,6 +41,8 @@ MANIFEST_PATH = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "manifest.json
 CLONE_RESULTS_PATH = EXP_DIR / "clone" / "clone_results.json"
 CLONE_REPORT_PATH = EXP_DIR / "clone" / "CLONE_REPORT.md"
 LISTEN_CLONE_PATH = EXP_DIR / "listen_clone.html"
+# Stage 14c ablation: set PYBOT_CEILING=baseline to benchmark the pre-release preset.
+CEILING_PRESET = os.environ.get("PYBOT_CEILING", "release")
 
 TEST_ZH_TEXTS: tuple[str, ...] = (
     "今天天气真好，微风吹过树梢，适合出门散步。",
@@ -79,12 +82,37 @@ def _synth_with_clone(
         clone_f0=True,
         clone_glottal=True,
         base_coherent_phasor=coh_phasor,
+        ceiling=CEILING_PRESET,
     )
     wav = synthesize_larynx(cloned_ctrl, glottal_mode="speaker_coherent", coherent_phasor=eff_ph, seed=seed)
     dt = time.perf_counter() - t0
     rtf = dt / max(1e-6, len(wav) / float(SR))
     wav_n = _rms_norm(wav, target_dbfs=-20.0)
     return wav_n, rtf, diag
+
+
+def _speaker_margin(
+    query_vec: dict[str, np.ndarray],
+    train_rows: list[tuple[str, dict[str, np.ndarray]]],
+    key: str,
+    spk: str,
+) -> float:
+    """Continuous 'sounds-like-target' proxy: nearest-other distance minus target distance.
+
+    Positive and larger means the query sits closer to the target speaker centroid than
+    to any other speaker in the standardized classifier space. More informative than a
+    discrete hit/miss when both presets already saturate accuracy.
+    """
+    x_tr = np.stack([v[key] for _, v in train_rows], axis=0)
+    mu = np.mean(x_tr, axis=0)
+    sd = np.maximum(np.std(x_tr, axis=0, ddof=1), 1e-6)
+    xq = (query_vec[key] - mu) / sd
+    cent: dict[str, np.ndarray] = {}
+    for s in sorted({s for s, _ in train_rows}):
+        cent[s] = np.mean([(v[key] - mu) / sd for s2, v in train_rows if s2 == s], axis=0)
+    d_target = float(np.linalg.norm(xq - cent[spk]))
+    others = [float(np.linalg.norm(xq - c)) for s, c in cent.items() if s != spk]
+    return min(others) - d_target if others else -d_target
 
 
 def _render_listen_clone_html(groups: list[dict[str, Any]], out_path: Path) -> None:
@@ -154,11 +182,14 @@ def run_clone_verification() -> dict[str, Any]:
     en_by_spk: dict[str, list[dict[str, Any]]] = {}
     for u in manifest["english"]["utterances"]:
         if u["speaker"] in ("bdl", "slt"):
+            raw = Path(u["path"])
+            # Manifest paths are relative to legacy/ (where exp_v8_data lives).
+            en_path = raw if raw.exists() else (REPO_ROOT / "legacy" / raw)
             en_by_spk.setdefault(u["speaker"], []).append({
                 "id": u["id"],
                 "speaker": u["speaker"],
                 "gender": u["gender"],
-                "path": str(REPO_ROOT / u["path"]),
+                "path": str(en_path),
             })
     for s in en_by_spk:
         en_by_spk[s].sort(key=lambda r: r["id"])
@@ -231,6 +262,8 @@ def run_clone_verification() -> dict[str, Any]:
                 pred_4d = _classify_4way(qv, clf_train_rows, "timbre_4d")
                 pred_ltas = _classify_4way(qv, clf_train_rows, "ltas_vec")
                 pred_all = _classify_4way(qv, clf_train_rows, "all_features")
+                margin_all = _speaker_margin(qv, clf_train_rows, "all_features", spk)
+                margin_4d = _speaker_margin(qv, clf_train_rows, "timbre_4d", spk)
 
                 f0_val = float(fh["f0_median_hz"]) if (fh and fh.get("f0_median_hz") is not None) else 200.0
                 tilt_val = float(lt["tilt_db_oct"]) if lt else -3.6
@@ -243,6 +276,8 @@ def run_clone_verification() -> dict[str, Any]:
                     "hit_4d": pred_4d == spk,
                     "hit_ltas": pred_ltas == spk,
                     "hit_all": pred_all == spk,
+                    "margin_all": round(margin_all, 4),
+                    "margin_4d": round(margin_4d, 4),
                     "f0_err_st": abs(12.0 * math.log2(max(50.0, f0_val) / max(50.0, ref["f0_hz"]))),
                     "tilt_err": abs(tilt_val - ref["tilt_db_oct"]),
                     "hnr_err": abs(hnr_val - ref["hnr_db"]),
@@ -262,6 +297,8 @@ def run_clone_verification() -> dict[str, Any]:
             "acc_timbre4d": round(sum(1 for r in rows if r["hit_4d"]) / n, 4),
             "acc_ltas": round(sum(1 for r in rows if r["hit_ltas"]) / n, 4),
             "acc_all": round(sum(1 for r in rows if r["hit_all"]) / n, 4),
+            "margin_all_med": round(float(np.median([r["margin_all"] for r in rows])), 4),
+            "margin_4d_med": round(float(np.median([r["margin_4d"] for r in rows])), 4),
             "f0_err_st_med": round(float(np.median([r["f0_err_st"] for r in rows])), 3),
             "tilt_err_db_oct_med": round(float(np.median([r["tilt_err"] for r in rows])), 3),
             "fm_tilt_err_med": round(float(np.median([r["tilt_err"] for r in fm_rows])), 3) if fm_rows else 0.0,
@@ -363,6 +400,9 @@ def run_clone_verification() -> dict[str, Any]:
             "rtf_le_0_06": summary["clone_3shot"]["rtf_med"] <= 0.06,
         },
     }
+    if CEILING_PRESET != "release":
+        tagged_results = CLONE_RESULTS_PATH.with_name(f"clone_results_{CEILING_PRESET}.json")
+        tagged_results.write_text(json.dumps(out_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     CLONE_RESULTS_PATH.write_text(json.dumps(out_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     s0, s1, s3 = summary["unconverted"], summary["clone_1shot"], summary["clone_3shot"]

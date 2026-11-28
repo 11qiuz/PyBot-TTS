@@ -10,28 +10,28 @@
 
 - **Zero ML / Zero Neural Weights**: All acoustic voicebanks are compressed deterministic NumPy archives (`allow_pickle=False`) paired with classical signal processing (513-bin TrueHarmEnv spectral envelopes + 6-band periodic/aperiodic `dynamic_coherent` glottal excitation).
 - **Stage 13 Native Zero-Mapping Bilingual Engine (`exp_20_pybot_larynx/multilingual/`)**:
-  - Stores Mandarin (`88,284` native tokens, `39` IPAs) and English (`41,521` tokens including `19,935` build-time studio `LJSpeech -> SF_EN` tokens) in one unified same-speaker IPA acoustic bank (`knowledge_sf_native_stage13.npz`, `22.13 MB`).
+  - The current IPA bank contains 88,284 Mandarin tokens and 48,139 English tokens mapped from LJSpeech to the SF voice at build time. The compressed bank occupies 28.21 MiB.
   - Synthesizes ZH, EN, and mid-clause code-switches in **one cross-lingual Viterbi DP pass** with **0 runtime cross-speaker projections** (`0.0%` cross-language fallback rate on studio EN) and **4 universal IPA articulatory rules** (`IPAGlottalAntiBuzzRule`, `IPANasalAntiresonanceRule`, `IPAObstruentCrispnessRule`, `IPACoarticulationAndSwitchRule`).
   - Supports **pluggable `LanguageFrontend` plugins** (`register_language_frontend`) for extending to new languages such as Japanese (`ja`) or Korean (`ko`) without modifying core acoustic selection or vocoder rules.
 - **Zero-Shot Voice Cloning & Expressive Control (`exp_20_pybot_larynx/clone/`, `expressive/`)**:
   - Extract a target speaker's spectral envelope tilt, formant scaling (VTLN), coherent glottal phase, and pitch register from seconds of clean reference WAV audio.
   - Inline tags such as `[开心]`, `[激动]`, `[悲伤]`, `[耳语]`, `[笑]`, `[叹气]`, `[吸气]`, `[停顿 400ms]`, and `*focus*`.
-- **Local WebUI Voice Studio (`webui.py`, `pybot_webui/`)**: Pure Python stdlib HTTP server + single-page studio UI.
+- **Local WebUI Voice Studio** uses the Stage 7 Mandarin bank, Stage 10 English when available, and the Stage 14C V8 adapter for reference-voice cloning. The separately callable Stage 13 renderer has its own benchmarks. [Studio paired evaluation](docs/studio-clone-evaluation.md)
 
 ---
 
 ## Verified Stage 13 Metrics
 
-Measured on unseen held-out same-speaker bilingual recordings (`com_SF_ce996`–`ce1001`) and benchmark prompts:
+The six SF recordings (`com_SF_ce996`–`ce1001`) measure bilingual accuracy. Showcase prompts measure speed and voice characteristics. [Stage 13 benchmark](exp_20_pybot_larynx/STAGE13_NATIVE_MULTILINGUAL_REPORT.md)
 
 | Benchmark Metric | Stage 12 (Projected Pivot) | **Stage 13 (Native Zero-Mapping)** |
 |---|---:|---:|
-| Held-out Mel-CD median (dB, lower is better) | `7.918` | **`6.655`** |
-| Held-out HNR median (dB, Human = `14.962`) | — | **`14.782`** |
-| Pure-EN / Mixed / Pure-ZH HNR median (dB) | — | **`13.194` / `13.766` / `14.160`** |
+| Held-out Mel-LSD median (dB, lower is better) | `7.918` | **`7.111`** |
+| Held-out HNR median (dB, Human = `14.962`) | — | **`15.337`** |
+| Pure-EN / Mixed / Pure-ZH HNR median (dB) | — | **`14.581` / `15.208` / `14.838`** |
 | Cross-speaker runtime projections | `1–2` | **`0`** (`1` optional single-exit clone) |
-| Studio-EN cross-language fallback (`ipa_shared`) | — | **`0.0%`** (`87.39%` `ctx_pns` triphone hits) |
-| Synthesis speed (median RTF, CPU single-thread) | — | **`0.0332`** (~30x real-time) |
+| Cross-language fallback hits on the `en_studio` prompt | — | **`0`** |
+| Showcase synthesis speed (median CPU RTF) | — | **`0.033`** (~30x real-time) |
 
 ---
 
@@ -106,7 +106,7 @@ PyBot-TTS/
 
 ## Tracked Voicebanks & Artifacts
 
-- `exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage13.npz` (`22.13 MB`) — Stage 13 unified `zh+en` native IPA voicebank
+- `exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage13.npz` (`28.21 MiB`) — Stage 13 unified `zh+en` IPA voicebank
 - `exp_20_pybot_larynx/acoustics/knowledge_stage7.npz` (`73.94 MB`) — Stage 7 Mandarin `BZNSYP` voicebank
 - `exp_20_pybot_larynx/crossling/knowledge_en_stage10.npz` (`17.02 MB`) — Stage 10 English acoustic bank
 - `exp_20_pybot_larynx/crossling/knowledge_en_sf_stage12.npz` (`7.72 MB`) — Stage 12 SF-pivoted English bank

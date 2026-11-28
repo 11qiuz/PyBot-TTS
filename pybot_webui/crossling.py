@@ -148,6 +148,8 @@ def build_zh_run_control(
     trailing_pause: bool = False,
     expressive_seg: ExpressiveSegment | None = None,
     continues_after: bool = False,
+    run_position: tuple[int, int] = (0, 0),
+    spans_out: list[SyllableSpan] | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build a Stage 7 (or Stage 5 / Stage 4 fallback) expressive Mandarin LarynxControl."""
     use_s7 = isinstance(kb, AcousticKnowledgeStage7)
@@ -292,7 +294,10 @@ def build_zh_run_control(
     focus_all = np.concatenate(focus_chunks)
 
     if _F0_AR1_SIGMA > 0.0 and len(f0_all) > 4:
-        rng_u = np.random.default_rng(zlib.crc32(f"{utt_id}|{int(params.seed)}".encode("utf-8")) & 0xFFFFFFFF)
+        # Clip IDs belong to the editor. Repetitions within a sentence may vary,
+        # but a new clip with the same text and seed should sound identical.
+        seed_key = f"{params.seed}|{run_position[0]}|{run_position[1]}|{zh_text}"
+        rng_u = np.random.default_rng(zlib.crc32(seed_key.encode("utf-8")))
         rho = 0.72
         eps = rng_u.normal(0.0, _F0_AR1_SIGMA * np.sqrt(1.0 - rho * rho), size=len(f0_all))
         ar1 = lfilter((1.0,), (1.0, -rho), eps)
@@ -342,6 +347,8 @@ def build_zh_run_control(
             stability=params.stability,
             seed=params.seed,
         )
+    if spans_out is not None:
+        spans_out.extend(spans)
     return fused_ctrl, {
         "kb_info": kb_info,
         "arbiter_trace": arb_trace,
@@ -361,10 +368,13 @@ def build_en_run_control(
     is_clause_final: bool = True,
     is_question: bool = False,
     use_stage10_en: bool = True,
+    project_to_zh_speaker: bool = True,
     expand_projected_pitch: bool = True,
     continues_after: bool = False,
     embedded_in_zh: bool = False,
     next_boundary_cls: int | None = None,
+    clone_target_profile: Any | None = None,
+    donor_meta_out: dict[str, Any] | None = None,
 ) -> tuple[LarynxControl, float]:
     """Convert contiguous English units into an expressive 513-bin LarynxControl."""
     if kb is not None:
@@ -378,11 +388,13 @@ def build_en_run_control(
                 clause_pos=clause_pos,
                 is_clause_final=is_clause_final,
                 is_question=is_question,
-                project_to_zh_speaker=True,
+                project_to_zh_speaker=project_to_zh_speaker,
                 expand_projected_pitch=expand_projected_pitch,
                 continues_after=continues_after,
                 embedded_in_zh=embedded_in_zh,
                 next_boundary_cls=next_boundary_cls,
+                clone_target_profile=clone_target_profile,
+                donor_meta_out=donor_meta_out,
             )
         return build_speaker_anchored_en_control(
             en_units,
@@ -796,6 +808,8 @@ def build_utterance_control(
     params: VoiceParams,
     *,
     use_stage10_en: bool = True,
+    project_pure_en_to_zh: bool = True,
+    clone_target_profile: Any | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build full expressive utterance LarynxControl supporting ZH, EN, ZH+EN & non-verbal tags."""
     allow_en = params.crossling_mode != "zh_only"
@@ -809,6 +823,21 @@ def build_utterance_control(
     if not segs:
         raise ValueError("输入文本为空，请输入中文或英文文本。")
 
+    native_en_mode = False
+    if not project_pure_en_to_zh and allow_en and use_stage10_en and is_stage10_en_ready():
+        pre_zh = 0
+        pre_en = 0
+        for seg in segs:
+            if seg.kind in ("pause", "breath", "gasp", "sigh", "laugh", "chuckle"):
+                continue
+            n_seg = normalize_text_for_larynx(seg.text, allow_english=allow_en)
+            if not n_seg:
+                continue
+            pre_units = list(_safe_plan_v13(n_seg).get("units") or [])
+            pre_zh += sum(1 for u in pre_units if u.get("lang", "zh") == "zh")
+            pre_en += sum(1 for u in pre_units if u.get("lang", "zh") == "en")
+        native_en_mode = pre_zh == 0 and pre_en > 0
+
     base_f0 = float(kb.speaker_f0_med_hz)
     pause_scale = max(0.40, min(2.00, float(params.pause_scale)))
     chunks: list[tuple[LarynxControl, float]] = [(_silence_control(8), 0.0)]
@@ -820,6 +849,7 @@ def build_utterance_control(
     english_onset_chunks: set[int] = set()
     n_voc_tot = 0
     subharm_max = 0.0
+    donor_meta: dict[str, Any] = {}
 
     for s_idx, seg in enumerate(segs):
         if seg.kind == "pause":
@@ -870,6 +900,7 @@ def build_utterance_control(
                 params,
                 trailing_pause=False,
                 expressive_seg=seg,
+                run_position=(s_idx, 0),
             )
             subharm_max = max(subharm_max, float(zh_meta.get("subharm_strength", 0.0)))
             if zh_meta.get("arbiter_trace"):
@@ -920,6 +951,7 @@ def build_utterance_control(
                     trailing_pause=False,
                     expressive_seg=seg,
                     continues_after=continues_after,
+                    run_position=(s_idx, r_idx),
                 )
                 if stage10_enabled and r_idx > 0 and runs[r_idx - 1][0] == "en" and chunks[-1][1] < 20.0:
                     _bridge_en_to_zh_boundary(chunks[-1][0], zh_ctrl)
@@ -961,10 +993,13 @@ def build_utterance_control(
                     is_clause_final=is_last_run or (stage10_enabled and last_pause >= 20.0),
                     is_question=(is_last_run and is_q),
                     use_stage10_en=stage10_enabled,
+                    project_to_zh_speaker=not native_en_mode,
                     expand_projected_pitch=not zh_units,
                     continues_after=en_continues_after,
                     embedded_in_zh=bool(zh_units),
                     next_boundary_cls=next_b_cls,
+                    clone_target_profile=clone_target_profile if native_en_mode else None,
+                    donor_meta_out=donor_meta if native_en_mode else None,
                 )
                 if connected_to_mandarin:
                     _anchor_english_onset_pitch(chunks[-1][0], en_ctrl)
@@ -973,7 +1008,7 @@ def build_utterance_control(
                 chunks.append((en_ctrl, last_pause))
                 en_controls.append(en_ctrl)
 
-        if stage10_enabled:
+        if stage10_enabled and not native_en_mode:
             _match_mixed_voice_source(zh_controls, en_controls)
 
     if len(chunks) <= 1:
@@ -993,6 +1028,10 @@ def build_utterance_control(
     return stitched, {
         "n_zh": n_zh_tot,
         "n_en": n_en_tot,
+        "en_native_source": bool(native_en_mode and n_zh_tot == 0 and n_en_tot > 0),
+        "en_donor_source_profile": donor_meta.get("en_donor_source_profile"),
+        "en_donor_phasor": donor_meta.get("en_donor_phasor"),
+        "en_donor_diag": donor_meta.get("en_donor_diag"),
         "level_onsets": level_onsets,
         "n_vocalizations": n_voc_tot,
         "detected_emotions": uniq_emos,

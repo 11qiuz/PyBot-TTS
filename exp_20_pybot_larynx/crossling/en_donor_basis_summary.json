@@ -1,0 +1,112 @@
+{
+  "schema": "en_donor_basis_v1",
+  "zero_ml_weights": true,
+  "allow_pickle_false": true,
+  "forbidden_speakers_excluded": [
+    "bdl",
+    "clb",
+    "rms",
+    "slt"
+  ],
+  "basis_size_mb": 0.406,
+  "n_donors": 7,
+  "n_phone_keys": 122,
+  "elapsed_s": 527.8,
+  "donors": {
+    "ljspeech": {
+      "n_utts": 2647,
+      "n_tokens": 126788,
+      "f0_hz": 194.8,
+      "true_f14_hz": [
+        436.9,
+        1785.3,
+        2911.8,
+        3928.7
+      ]
+    },
+    "aew": {
+      "n_utts": 350,
+      "n_tokens": 11228,
+      "strict_accept": 0.8846,
+      "key_cov_ge5": "117/122",
+      "f0_hz": 107.3,
+      "true_f14_hz": [
+        352.1,
+        1552.7,
+        2527.8,
+        3604.7
+      ],
+      "elapsed_s": 119.3
+    },
+    "jmk": {
+      "n_utts": 350,
+      "n_tokens": 11186,
+      "strict_accept": 0.7956,
+      "key_cov_ge5": "117/122",
+      "f0_hz": 108.8,
+      "true_f14_hz": [
+        367.2,
+        1378.5,
+        2646.8,
+        3594.3
+      ],
+      "elapsed_s": 91.5
+    },
+    "rxr": {
+      "n_utts": 266,
+      "n_tokens": 9045,
+      "strict_accept": 0.8325,
+      "key_cov_ge5": "116/122",
+      "f0_hz": 163.9,
+      "true_f14_hz": [
+        388.7,
+        1568.5,
+        2694.1,
+        3610.3
+      ],
+      "elapsed_s": 88.6
+    },
+    "lnh": {
+      "n_utts": 350,
+      "n_tokens": 11228,
+      "strict_accept": 0.7749,
+      "key_cov_ge5": "117/122",
+      "f0_hz": 181.7,
+      "true_f14_hz": [
+        377.2,
+        1649.8,
+        2871.7,
+        3852.9
+      ],
+      "elapsed_s": 91.6
+    },
+    "ljm": {
+      "n_utts": 193,
+      "n_tokens": 6311,
+      "strict_accept": 0.7999,
+      "key_cov_ge5": "114/122",
+      "f0_hz": 196.9,
+      "true_f14_hz": [
+        384.0,
+        1771.5,
+        2852.2,
+        4002.6
+      ],
+      "elapsed_s": 52.5
+    },
+    "eey": {
+      "n_utts": 193,
+      "n_tokens": 6311,
+      "strict_accept": 0.8305,
+      "key_cov_ge5": "114/122",
+      "f0_hz": 208.4,
+      "true_f14_hz": [
+        406.4,
+        1755.0,
+        2786.5,
+        3977.3
+      ],
+      "elapsed_s": 51.8
+    }
+  }
+}

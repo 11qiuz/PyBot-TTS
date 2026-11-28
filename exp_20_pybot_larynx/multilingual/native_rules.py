@@ -28,12 +28,14 @@ _DB_TO_NEPER = 1.0 / NEPER_TO_DB
 _CEP_BRIDGE_K = 18
 _CEP_DCT18 = dct(np.eye(N_BINS, dtype=np.float64), type=2, norm="ortho", axis=1)[:, :_CEP_BRIDGE_K]
 
-# Physical glottal breathiness bounds preventing metallic buzz (floor) AND high-band noise veil / static (ceil)
-_SONORANT_BAP_FLOOR = np.array([0.045, 0.19, 0.30, 0.43, 0.52, 0.60], dtype=np.float64)
-_SONORANT_BAP_CEIL = np.array([0.16, 0.38, 0.54, 0.68, 0.78, 0.86], dtype=np.float64)
-_VOICED_OBST_BAP_FLOOR = np.array([0.08, 0.24, 0.44, 0.68, 0.80, 0.88], dtype=np.float64)
-_VOICED_OBST_BAP_CEIL = np.array([0.24, 0.48, 0.68, 0.86, 0.92, 0.96], dtype=np.float64)
-_VOT_BAP_CEIL = np.array([0.22, 0.44, 0.64, 0.82, 0.90, 0.95], dtype=np.float64)
+# Stage 4/11 anti-buzz physical glottal breathiness targets & bounds (keeps low bands clean and 4-12kHz natural)
+_SONORANT_PHYS_BAP_TARGET = np.array([0.026, 0.165, 0.350, 0.740, 0.880, 0.930], dtype=np.float64)
+_VOICED_OBST_PHYS_BAP_TARGET = np.array([0.060, 0.220, 0.440, 0.780, 0.900, 0.950], dtype=np.float64)
+_SONORANT_BAP_FLOOR = np.array([0.014, 0.110, 0.240, 0.620, 0.780, 0.850], dtype=np.float64)
+_SONORANT_BAP_CEIL = np.array([0.160, 0.380, 0.580, 0.900, 0.950, 0.970], dtype=np.float64)
+_VOICED_OBST_BAP_FLOOR = np.array([0.040, 0.180, 0.360, 0.680, 0.820, 0.880], dtype=np.float64)
+_VOICED_OBST_BAP_CEIL = np.array([0.240, 0.460, 0.700, 0.920, 0.960, 0.980], dtype=np.float64)
+_VOT_EDGE_FLOOR = np.array([0.220, 0.380, 0.540, 0.860, 0.910, 0.940], dtype=np.float64)
 
 _SONORANT_MANNERS = frozenset({"vowel", "diphthong", "nasal", "liquid", "glide", "approximant", "tap"})
 _OBSTRUENT_MANNERS = frozenset({"stop", "affricate", "fricative"})
@@ -73,7 +75,7 @@ def _clipped_event_span(ev: PhoneEvent, n_fr: int) -> tuple[int, int]:
 
 
 class IPAGlottalAntiBuzzRule:
-    """F0/energy-coupled Rd, anti-buzz BAP floor, VOT aspiration ramp & tail stabilization."""
+    """Stage 4/11 anti-buzz glottal physics: physical BAP pull, soft Rd, VOT ramp & devoiced tail gate."""
 
     name = "ipa_glottal_anti_buzz"
 
@@ -94,45 +96,23 @@ class IPAGlottalAntiBuzzRule:
         f0 = np.asarray(ctrl.f0_hz, dtype=np.float64)
         e_drive = float(np.clip(expressive_drive, 0.0, 1.5))
 
-        # 1. Glottal Rd & tilt modulation by local F0 register + energy
         vm = voiced & (f0 > 40.0)
         n_v = int(np.sum(vm))
-        if n_v > 0:
-            st = 12.0 * np.log2(np.maximum(f0[vm], 50.0) / ref_f0)
-            frame_db = np.max(ctrl.log_env[vm], axis=1) * NEPER_TO_DB
-            e_rel_db = float(np.median(frame_db))
-            e_dev = np.clip((frame_db - e_rel_db) / 8.0, -1.0, 1.0)
-
-            rd_v = 1.18 + 0.032 * st - 0.08 * e_dev + 0.06 * e_drive * np.clip(-st / 6.0, 0.0, 1.0)
-            ctrl.rd[vm] = np.clip(0.55 * ctrl.rd[vm] + 0.45 * np.clip(rd_v, 0.90, 1.72), 0.85, 1.78)
-            ctrl.glottal_tilt_db_per_oct[vm] = np.clip(
-                ctrl.glottal_tilt_db_per_oct[vm] - 0.14 * st + 0.35 * e_dev,
-                -4.5,
-                2.5,
-            )
-            ctrl.jitter_frac[vm] = np.clip(np.maximum(ctrl.jitter_frac[vm], 0.0062), 0.004, 0.025)
-            ctrl.shimmer_frac[vm] = np.clip(np.maximum(ctrl.shimmer_frac[vm], 0.038), 0.020, 0.120)
-
-        # 2. Event-level physical BAP floor/ceiling clamp, VOT ramp, tail relaxation & t_uv attenuation
         touched = 0
-        e_bump = (0.02 * min(1.0, e_drive)) * np.array([0.3, 0.5, 0.6, 0.4, 0.2, 0.1])
-        for idx, ev in enumerate(events):
+
+        # Identify voiced-obstruent spans & suppress devoiced sonorant tail static
+        is_v_obst = np.zeros(n_fr, dtype=bool)
+        tail_w = np.zeros(n_fr, dtype=np.float64)
+        for ev in events:
             if ev.is_pause:
                 continue
             a, b = _clipped_event_span(ev, n_fr)
             if b <= a:
                 continue
             info = lookup_ipa_info(ev.ipa)
+            if info.voiced and info.manner in _OBSTRUENT_MANNERS:
+                is_v_obst[a:b] = True
 
-            if info.voiced:
-                is_v_obst = info.manner in _OBSTRUENT_MANNERS
-                flr = (_VOICED_OBST_BAP_FLOOR if is_v_obst else _SONORANT_BAP_FLOOR) + e_bump
-                cei = (_VOICED_OBST_BAP_CEIL if is_v_obst else _SONORANT_BAP_CEIL) + e_bump
-                vm_ev = ctrl.voiced[a:b]
-                if np.any(vm_ev):
-                    ctrl.bap[a:b][vm_ev] = np.clip(ctrl.bap[a:b][vm_ev], flr[None, :], cei[None, :])
-
-            # Suppress loud whispered static on devoiced sonorant tail frames (e.g. phrase-final t_uv)
             if info.manner in _SONORANT_MANNERS:
                 uv_m = ~ctrl.voiced[a:b]
                 n_uv = int(np.sum(uv_m))
@@ -144,37 +124,101 @@ class IPAGlottalAntiBuzzRule:
                         2.5,
                     )
 
-            # Soften first 2 voiced frames right after an unvoiced obstruent (VOT breathiness ramp)
-            if idx > 0 and info.voiced:
-                prev_ev = events[idx - 1]
-                prev_info = lookup_ipa_info(prev_ev.ipa)
-                if (not prev_ev.is_pause) and prev_info.voiceless_obstruent and (a - int(prev_ev.end_fr)) <= 1:
-                    k_vot = min(2, b - a)
-                    for step in range(k_vot):
-                        fr = a + step
-                        if ctrl.voiced[fr]:
-                            w = 1.0 - step / float(max(1, k_vot))
-                            vot_flr = np.maximum(_SONORANT_BAP_FLOOR, ctrl.bap[fr] + 0.05 * w)
-                            ctrl.bap[fr] = np.clip(vot_flr, _SONORANT_BAP_FLOOR, _VOT_BAP_CEIL)
-                            ctrl.glottal_tilt_db_per_oct[fr] = np.clip(
-                                ctrl.glottal_tilt_db_per_oct[fr] - 1.0 * w, -4.5, 2.5
-                            )
-                            touched += 1
-
-            # Phrase-final vowel relaxation (last few frames): slightly higher Rd & softer high harmonics
             if ev.is_phrase_final and ev.is_vowel and (b - a) >= 6:
-                tail_k = min(5, max(2, (b - a) // 3))
-                t0 = b - tail_k
-                u = np.linspace(0.2, 1.0, tail_k)
-                vm_t = ctrl.voiced[t0:b]
-                if np.any(vm_t):
-                    ctrl.rd[t0:b][vm_t] = np.clip(ctrl.rd[t0:b][vm_t] + 0.16 * u[vm_t], 0.85, 1.80)
-                    ctrl.bap[t0:b, :3][vm_t] = np.clip(
-                        ctrl.bap[t0:b, :3][vm_t] + 0.02 * u[vm_t, None],
-                        _SONORANT_BAP_FLOOR[:3][None, :],
-                        _SONORANT_BAP_CEIL[:3][None, :],
-                    )
-                    touched += int(np.sum(vm_t))
+                tail_k = min(6, max(2, (b - a) // 3))
+                t0_e = b - tail_k
+                tail_w[t0_e:b] = np.maximum(tail_w[t0_e:b], np.linspace(0.2, 0.85, tail_k, dtype=np.float64))
+
+        if n_v == 0:
+            return {"rule": self.name, "voiced_frames": 0, "edge_frames": 0}
+
+        # Scan contiguous voiced runs for run phase, long-vowel relaxation, and universal VOT edge ramps
+        u_run = np.zeros(n_fr, dtype=np.float64)
+        len_run = np.zeros(n_fr, dtype=np.int32)
+        edge_w = np.zeros(n_fr, dtype=np.float64)
+        i = 0
+        last_v_end = 0
+        while i < n_fr:
+            if not vm[i]:
+                i += 1
+                continue
+            j = i + 1
+            while j < n_fr and vm[j]:
+                j += 1
+            run_len = j - i
+            u_run[i:j] = np.linspace(0.0, 1.0, run_len, dtype=np.float64)
+            len_run[i:j] = run_len
+            if i > 0:
+                for k, rw in enumerate((0.80, 0.40, 0.16)):
+                    if i + k < j:
+                        edge_w[i + k] = rw
+                        touched += 1
+            last_v_end = j
+            i = j
+
+        t0 = max(0, last_v_end - 26)
+        if last_v_end > t0:
+            tail_w[t0:last_v_end] = np.maximum(
+                tail_w[t0:last_v_end],
+                np.linspace(0.0, 1.0, last_v_end - t0, dtype=np.float64) ** 1.4,
+            )
+
+        st = 12.0 * np.log2(np.maximum(f0[vm], 50.0) / ref_f0)
+        u_m = u_run[vm]
+        len_m = len_run[vm]
+        e_m = edge_w[vm]
+        tw_m = tail_w[vm]
+        vo_m = is_v_obst[vm]
+
+        frame_e = np.mean(ctrl.log_env[:, 8:170], axis=1)
+        rel_e_db = (frame_e[vm] - float(np.median(frame_e[vm]))) * NEPER_TO_DB
+        e_mul = np.clip(1.0 - 0.025 * np.clip(rel_e_db, -8.0, 6.0), 0.85, 1.25)
+        reg_mul = np.clip(1.0 - 0.040 * np.clip(st, -5.0, 6.0), 0.75, 1.24)
+        long_m = len_m >= 32
+        lb = np.zeros_like(st)
+        if np.any(long_m):
+            ul = u_m[long_m]
+            lb[long_m] = (
+                0.09 * np.sin(math.pi * np.clip((ul - 0.20) / 0.75, 0.0, 1.0))
+                + 0.07 * np.clip((ul - 0.65) / 0.35, 0.0, 1.0)
+            )
+        pos_mul = e_mul * (1.0 + 0.25 * tw_m) * (1.0 + lb)
+
+        mod_band = np.stack(
+            [
+                reg_mul * pos_mul,
+                reg_mul * pos_mul,
+                (0.65 + 0.35 * reg_mul) * (0.60 + 0.40 * pos_mul),
+                (0.75 + 0.25 * reg_mul) * (0.75 + 0.25 * pos_mul),
+                0.88 + 0.12 * pos_mul,
+                0.92 + 0.08 * pos_mul,
+            ],
+            axis=1,
+        )
+
+        # Self-normalizing physical BAP pull (eliminates 4-12 kHz metallic pulse buzz while keeping voiced bap0/1 clean)
+        tgt_base = np.where(vo_m[:, None], _VOICED_OBST_PHYS_BAP_TARGET[None, :], _SONORANT_PHYS_BAP_TARGET[None, :])
+        flr_base = np.where(vo_m[:, None], _VOICED_OBST_BAP_FLOOR[None, :], _SONORANT_BAP_FLOOR[None, :])
+        cei_base = np.where(vo_m[:, None], _VOICED_OBST_BAP_CEIL[None, :], _SONORANT_BAP_CEIL[None, :])
+        phys_t = np.clip(tgt_base * mod_band, flr_base, cei_base)
+        base_b = np.asarray(ctrl.bap[vm], dtype=np.float64)
+        alpha = np.where(base_b > phys_t, 0.82, 0.74)
+        tb = np.clip(alpha * phys_t + (1.0 - alpha) * base_b, flr_base, cei_base)
+        if np.any(e_m > 0.0):
+            tb = np.maximum(tb, (1.0 - e_m[:, None]) * tb + e_m[:, None] * _VOT_EDGE_FLOOR[None, :])
+        tb[:, 0] = np.minimum(tb[:, 0], 0.25)
+        tb[:, 1] = np.minimum(tb[:, 1], 0.48)
+        ctrl.bap[vm] = tb
+
+        # Softer dynamic LF waveshape rd & gentle register tilt (matches Stage 4/11 anti-buzz sign)
+        ctrl.rd[vm] = np.clip(
+            1.08 - 0.024 * np.clip(st, -5.0, 6.0) + 0.28 * tw_m + 0.80 * lb + 0.06 * e_drive * np.clip(-st / 6.0, 0.0, 1.0),
+            0.94,
+            1.72,
+        )
+        ctrl.glottal_tilt_db_per_oct[vm] = np.clip(0.025 * np.clip(st, -5.0, 5.0) - 0.06 * tw_m - 0.65 * e_m, -3.5, 1.5)
+        ctrl.jitter_frac[vm] = np.clip(0.0070 - 0.00035 * st + 0.0020 * tw_m + 0.0032 * lb, 0.0042, 0.0125)
+        ctrl.shimmer_frac[vm] = np.clip(0.0440 - 0.0020 * st + 0.0120 * tw_m + 0.0200 * lb, 0.0220, 0.0820)
 
         return {"rule": self.name, "voiced_frames": n_v, "edge_frames": touched}
 

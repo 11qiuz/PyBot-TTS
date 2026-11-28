@@ -1,0 +1,336 @@
+{
+  "protocol": 2,
+  "ceiling": "release",
+  "male_summary": {
+    "n_males": 4,
+    "b234_err_hz_mean": 38.3,
+    "hir_0_1k_err_db_mean": 1.39,
+    "p12_ratio_mean": 0.814,
+    "flux_ratio_mean": 0.754,
+    "f0_p90_err_st_mean": 0.84,
+    "rtf_mean": 0.0695
+  },
+  "rows": [
+    {
+      "name": "welt_clip1",
+      "gender": "M",
+      "same_text": true,
+      "rtf": 0.0527,
+      "ref": {
+        "f1_4_hz": [
+          358.0,
+          1370.0,
+          2621.0,
+          3456.0
+        ],
+        "b1_4_hz": [
+          124.5,
+          150.4,
+          219.1,
+          247.3
+        ],
+        "hir_0_1k_db": 19.91,
+        "p90_p25_1_2k_db": 19.13,
+        "flux": 0.3072,
+        "f0_p10_hz": 82.9,
+        "f0_p50_hz": 107.8,
+        "f0_p90_hz": 131.9
+      },
+      "syn": {
+        "f1_4_hz": [
+          323.0,
+          1405.0,
+          2648.0,
+          3491.0
+        ],
+        "b1_4_hz": [
+          114.9,
+          237.5,
+          262.8,
+          285.6
+        ],
+        "hir_0_1k_db": 21.06,
+        "p90_p25_1_2k_db": 15.21,
+        "flux": 0.2533,
+        "f0_p10_hz": 86.8,
+        "f0_p50_hz": 108.2,
+        "f0_p90_hz": 139.4
+      },
+      "b234_err_hz": 56.4,
+      "hir_0_1k_err_db": 1.15,
+      "p12_ratio": 0.795,
+      "flux_ratio": 0.825,
+      "f0_p90_err_st": 0.96,
+      "same_text_dtw": {
+        "mel_lsd_db": 6.386,
+        "mcd_db": 24.636,
+        "mcd_cmn_db": 23.5085,
+        "f0_mae_st": 2.5661
+      },
+      "prompt_files": [
+        "VO_ZH_Archive_Welt_2.wav",
+        "VO_ZH_Archive_Welt_3.wav",
+        "VO_ZH_Archive_Welt_4.wav"
+      ],
+      "reference_files": [
+        "VO_ZH_Archive_Welt_1.wav"
+      ]
+    },
+    {
+      "name": "ssb0073_m",
+      "gender": "M",
+      "same_text": false,
+      "rtf": 0.0526,
+      "ref": {
+        "f1_4_hz": [
+          348.0,
+          1390.0,
+          2456.0,
+          3771.0
+        ],
+        "b1_4_hz": [
+          128.5,
+          221.2,
+          328.2,
+          374.9
+        ],
+        "hir_0_1k_db": 30.11,
+        "p90_p25_1_2k_db": 17.86,
+        "flux": 0.4132,
+        "f0_p10_hz": 115.2,
+        "f0_p50_hz": 136.1,
+        "f0_p90_hz": 157.4
+      },
+      "syn": {
+        "f1_4_hz": [
+          304.0,
+          1293.0,
+          2482.0,
+          3678.0
+        ],
+        "b1_4_hz": [
+          144.9,
+          249.5,
+          275.2,
+          307.3
+        ],
+        "hir_0_1k_db": 28.94,
+        "p90_p25_1_2k_db": 14.13,
+        "flux": 0.2792,
+        "f0_p10_hz": 111.8,
+        "f0_p50_hz": 136.1,
+        "f0_p90_hz": 159.5
+      },
+      "b234_err_hz": 49.6,
+      "hir_0_1k_err_db": 1.17,
+      "p12_ratio": 0.791,
+      "flux_ratio": 0.676,
+      "f0_p90_err_st": 0.23,
+      "prompt_files": [
+        "SSB00730001.wav",
+        "SSB00730002.wav",
+        "SSB00730003.wav"
+      ],
+      "reference_files": [
+        "SSB00730004.wav",
+        "SSB00730005.wav",
+        "SSB00730006.wav",
+        "SSB00730007.wav",
+        "SSB00730008.wav",
+        "SSB00730009.wav",
+        "SSB00730010.wav"
+      ]
+    },
+    {
+      "name": "ssb0139_m",
+      "gender": "M",
+      "same_text": false,
+      "rtf": 0.052,
+      "ref": {
+        "f1_4_hz": [
+          345.0,
+          1399.0,
+          2924.0,
+          3823.0
+        ],
+        "b1_4_hz": [
+          135.0,
+          179.3,
+          259.7,
+          259.9
+        ],
+        "hir_0_1k_db": 31.97,
+        "p90_p25_1_2k_db": 19.66,
+        "flux": 0.4246,
+        "f0_p10_hz": 116.8,
+        "f0_p50_hz": 136.6,
+        "f0_p90_hz": 168.2
+      },
+      "syn": {
+        "f1_4_hz": [
+          331.0,
+          1385.0,
+          2866.0,
+          3894.0
+        ],
+        "b1_4_hz": [
+          130.9,
+          186.1,
+          206.0,
+          317.0
+        ],
+        "hir_0_1k_db": 29.28,
+        "p90_p25_1_2k_db": 15.25,
+        "flux": 0.2851,
+        "f0_p10_hz": 112.1,
+        "f0_p50_hz": 137.2,
+        "f0_p90_hz": 174.5
+      },
+      "b234_err_hz": 39.2,
+      "hir_0_1k_err_db": 2.69,
+      "p12_ratio": 0.776,
+      "flux_ratio": 0.671,
+      "f0_p90_err_st": 0.64,
+      "prompt_files": [
+        "SSB01390001.wav",
+        "SSB01390002.wav",
+        "SSB01390003.wav"
+      ],
+      "reference_files": [
+        "SSB01390004.wav",
+        "SSB01390005.wav",
+        "SSB01390006.wav",
+        "SSB01390007.wav",
+        "SSB01390008.wav",
+        "SSB01390009.wav",
+        "SSB01390010.wav"
+      ]
+    },
+    {
+      "name": "bdl_en_m",
+      "gender": "M",
+      "same_text": true,
+      "rtf": 0.1208,
+      "ref": {
+        "f1_4_hz": [
+          401.0,
+          1640.0,
+          2879.0,
+          3467.0
+        ],
+        "b1_4_hz": [
+          82.8,
+          210.9,
+          211.4,
+          226.9
+        ],
+        "hir_0_1k_db": 27.91,
+        "p90_p25_1_2k_db": 16.71,
+        "flux": 0.2995,
+        "f0_p10_hz": 98.6,
+        "f0_p50_hz": 121.1,
+        "f0_p90_hz": 140.0
+      },
+      "syn": {
+        "f1_4_hz": [
+          436.0,
+          1472.0,
+          2798.0,
+          3426.0
+        ],
+        "b1_4_hz": [
+          128.7,
+          217.1,
+          222.6,
+          220.7
+        ],
+        "hir_0_1k_db": 27.38,
+        "p90_p25_1_2k_db": 14.96,
+        "flux": 0.2529,
+        "f0_p10_hz": 98.0,
+        "f0_p50_hz": 130.6,
+        "f0_p90_hz": 153.1
+      },
+      "b234_err_hz": 7.9,
+      "hir_0_1k_err_db": 0.53,
+      "p12_ratio": 0.895,
+      "flux_ratio": 0.844,
+      "f0_p90_err_st": 1.55,
+      "same_text_dtw": {
+        "mel_lsd_db": 5.6715,
+        "mcd_db": 21.9152,
+        "mcd_cmn_db": 20.5951,
+        "f0_mae_st": 2.4809
+      },
+      "prompt_files": [
+        "bdl_0000.wav",
+        "bdl_0001.wav",
+        "bdl_0002.wav"
+      ],
+      "reference_files": [
+        "bdl_0003.wav"
+      ]
+    },
+    {
+      "name": "sparkle_f",
+      "gender": "F",
+      "same_text": false,
+      "rtf": 0.0609,
+      "ref": {
+        "f1_4_hz": [
+          431.0,
+          1314.0,
+          2545.0,
+          4117.0
+        ],
+        "b1_4_hz": [
+          162.5,
+          265.0,
+          293.4,
+          294.3
+        ],
+        "hir_0_1k_db": 42.06,
+        "p90_p25_1_2k_db": 16.05,
+        "flux": 0.4396,
+        "f0_p10_hz": 209.1,
+        "f0_p50_hz": 273.5,
+        "f0_p90_hz": 383.1
+      },
+      "syn": {
+        "f1_4_hz": [
+          437.0,
+          1673.0,
+          2488.0,
+          4168.0
+        ],
+        "b1_4_hz": [
+          181.4,
+          312.9,
+          319.1,
+          339.3
+        ],
+        "hir_0_1k_db": 41.21,
+        "p90_p25_1_2k_db": 13.84,
+        "flux": 0.3342,
+        "f0_p10_hz": 218.8,
+        "f0_p50_hz": 287.4,
+        "f0_p90_hz": 385.6
+      },
+      "b234_err_hz": 39.5,
+      "hir_0_1k_err_db": 0.85,
+      "p12_ratio": 0.862,
+      "flux_ratio": 0.76,
+      "f0_p90_err_st": 0.11,
+      "prompt_files": [
+        "VO_ZH_Archive_Sparkle_2.wav",
+        "VO_ZH_Archive_Sparkle_3.wav",
+        "VO_ZH_Archive_Sparkle_4.wav"
+      ],
+      "reference_files": [
+        "VO_ZH_Archive_Sparkle_1.wav",
+        "VO_ZH_Archive_Sparkle_6.wav",
+        "VO_ZH_Archive_Sparkle_10.wav"
+      ]
+    }
+  ]
+}

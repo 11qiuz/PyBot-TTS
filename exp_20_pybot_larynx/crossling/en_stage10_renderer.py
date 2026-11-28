@@ -773,6 +773,8 @@ def build_stage10_en_control(
     limit_projected_treble: bool = False,
     matched_voice_eq: MatchedVoiceEQ | None = None,
     next_boundary_cls: int | None = None,
+    clone_target_profile: VoiceCloneProfile | None = None,
+    donor_meta_out: dict[str, Any] | None = None,
 ) -> tuple[LarynxControl, float]:
     """Render English text or EN unit run into Stage 10/12 `LarynxControl` (+ subharmonic strength)."""
     use_sf_pivot = bool(embedded_in_zh and en_kb is None and is_stage12_sf_ready())
@@ -852,6 +854,27 @@ def build_stage10_en_control(
         continues_after=continues_after,
         next_boundary_cls=next_boundary_cls,
     )
+
+    if (not project_to_zh_speaker and clone_target_profile is not None) and len(en_ctrl.f0_hz) > 0:
+        from exp_20_pybot_larynx.crossling.en_donor_eigenvoice import (
+            apply_en_donor_transport,
+            get_en_donor_basis,
+        )
+
+        basis = get_en_donor_basis()
+        if basis is not None:
+            assert clone_target_profile is not None
+            en_ctrl, src_blend, blend_phasor, donor_diag = apply_en_donor_transport(
+                en_ctrl,
+                phone_plans,
+                clone_target_profile,
+                basis,
+                strength=float(getattr(params, "imitation_strength", 0.90)),
+            )
+            if donor_meta_out is not None:
+                donor_meta_out["en_donor_source_profile"] = src_blend
+                donor_meta_out["en_donor_phasor"] = blend_phasor
+                donor_meta_out["en_donor_diag"] = donor_diag
 
     if project_to_zh_speaker and len(en_ctrl.f0_hz) > 0:
         en_ctrl = _project_en_to_bznsyp(

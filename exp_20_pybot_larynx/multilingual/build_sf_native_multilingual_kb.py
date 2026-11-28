@@ -134,10 +134,10 @@ def _warp_studio_en_tokens_ljspeech_to_sf(
     *,
     sf_en_prof: VoiceCloneProfile,
     sf_ref_log_amp: float,
-    max_total_tokens: int = 55000,
+    max_total_tokens: int = 50000,
     max_per_ctx: int = 45,
 ) -> list[dict[str, Any]]:
-    """Build pure studio EN->SF_EN bank from high-purity LJSpeech tokens preserving formant contrast."""
+    """Build pure studio EN->SF_EN bank from high-purity LJSpeech tokens with true triphone contexts."""
     if not LJ_TRAIN_TOKENS_PATH.is_file() or not LJ_SOURCE_PROFILE_PATH.is_file():
         return []
     lj_prof = VoiceCloneProfile.from_json(LJ_SOURCE_PROFILE_PATH.read_text(encoding="utf-8"))
@@ -146,21 +146,69 @@ def _warp_studio_en_tokens_ljspeech_to_sf(
     lj_ref_amp = float(lj_data.get("ref_log_amp", -4.9631))
     lj_f0 = float(lj_data.get("speaker_f0_med_hz", 202.26))
 
+    # Reconstruct true utterance sequences so every EN token keeps real neighbor contexts & pauses
+    by_utt: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for raw_t in lj_data.get("tokens", []):
+        by_utt[str(raw_t.get("utt_id", ""))].append(raw_t)
+
+    annotated: list[dict[str, Any]] = []
+    for _uid, utoks in by_utt.items():
+        utoks.sort(key=lambda t: int(t.get("phone_idx", 0)))
+        n_u = len(utoks)
+        for idx_u, t in enumerate(utoks):
+            base = str(t.get("ipa", "")).strip()
+            if not base:
+                continue
+            allo = str(t.get("allophone") or base).strip()
+            prev_t = utoks[idx_u - 1] if idx_u > 0 else None
+            next_t = utoks[idx_u + 1] if idx_u + 1 < n_u else None
+            p_prev = 999.0 if prev_t is None else float(prev_t.get("pause_after_ms", 0.0))
+            p_after = 999.0 if next_t is None else float(t.get("pause_after_ms", 0.0))
+
+            if prev_t is None or p_prev >= 25.0:
+                prev_pk = "sil"
+            else:
+                prev_allo = str(prev_t.get("allophone") or prev_t.get("ipa") or "sil").strip()
+                prev_pk = f"en:{prev_allo}"
+
+            if next_t is None or p_after >= 25.0:
+                next_pk = "sil"
+            else:
+                next_allo = str(next_t.get("allophone") or next_t.get("ipa") or "sil").strip()
+                next_pk = f"en:{next_allo}"
+
+            prev_c = classify_universal_art_class(prev_pk)
+            next_c = classify_universal_art_class(next_pk)
+            t_ann = dict(t)
+            t_ann["lang"] = "en"
+            t_ann["_prebuilt_prev_pk"] = prev_pk
+            t_ann["_prebuilt_next_pk"] = next_pk
+            t_ann["_prebuilt_pause_prev_ms"] = p_prev
+            t_ann["_prebuilt_pause_after_ms"] = p_after
+            t_ann["_prebuilt_prev_cls"] = prev_c
+            t_ann["_prebuilt_next_cls"] = next_c
+            t_ann["_prebuilt_pos_id"] = 0 if prev_c == 0 else (2 if next_c == 0 else 1)
+            t_ann["same_word_prev"] = bool(
+                prev_t is not None and p_prev < 20.0 and prev_t.get("word_idx") == t.get("word_idx")
+            )
+            t_ann["same_word_next"] = bool(
+                next_t is not None and p_after < 20.0 and next_t.get("word_idx") == t.get("word_idx")
+            )
+            annotated.append(t_ann)
+
     picked: list[dict[str, Any]] = []
     ctx_picked: Counter[str] = Counter()
 
-    # Pass 1: strict purity_ok stratified up to 45 per triphone; Pass 2: rescue ultra-rare contexts (< 3 tokens)
+    # Pass 1: strict purity_ok stratified up to 45 per universal triphone; Pass 2: rescue rare contexts (< 3 tokens)
     for purity_req in (True, False):
-        for raw_t in lj_data.get("tokens", []):
+        for raw_t in annotated:
             if purity_req and not bool(raw_t.get("purity_ok", True)):
                 continue
             base = str(raw_t.get("ipa", "")).strip()
-            if not base:
-                continue
             allo = str(raw_t.get("allophone") or base).strip()
             pk = f"en:{allo}"
-            prev_c = int(raw_t.get("prev_cls", 0))
-            next_c = int(raw_t.get("next_cls", 0))
+            prev_c = int(raw_t["_prebuilt_prev_cls"])
+            next_c = int(raw_t["_prebuilt_next_cls"])
             ptag = normalize_prosody_tag("en", raw_t.get("stress"), base)
             ctx_k = f"{prev_c}|{pk}|{next_c}|{ptag}"
 
@@ -171,9 +219,7 @@ def _warp_studio_en_tokens_ljspeech_to_sf(
                 break
 
             ctx_picked[ctx_k] += 1
-            t_copy = dict(raw_t)
-            t_copy["lang"] = "en"
-            picked.append(t_copy)
+            picked.append(raw_t)
         if len(picked) >= max_total_tokens:
             break
 
@@ -201,13 +247,13 @@ def _warp_studio_en_tokens_ljspeech_to_sf(
         rd=np.ones(n_tok * N_BINS_M, dtype=np.float64),
     )
     warped_ctrl, _, _ = apply_clone_to_control(
-        ctrl, lj_prof, sf_en_prof, strength=0.92, clone_f0=False, clone_glottal=True
+        ctrl, lj_prof, sf_en_prof, strength=0.92, clone_f0=False, clone_glottal=False
     )
     warped_flat = log_env_to_cep(warped_ctrl.log_env - sf_ref_log_amp, n_cep=N_CEP)
-    # Preserve crisp studio LJSpeech F1/F2/F3 formant peak norm (`cep[8:24]`) under SF_EN tilt/VTLN warp
+    # Preserve crisp studio LJSpeech formant contrast conservatively (avoid comb ringing)
     orig_q = np.sqrt(np.sum(ceps_flat[:, 8:24] ** 2, axis=1) + 1e-12)
     warp_q = np.sqrt(np.sum(warped_flat[:, 8:24] ** 2, axis=1) + 1e-12)
-    scale_q = np.where(flat_vp, np.clip(orig_q / warp_q, 0.96, 1.18), 1.0)
+    scale_q = np.where(flat_vp, np.clip(orig_q / warp_q, 0.96, 1.07), 1.0)
     warped_flat[:, 8:24] *= scale_q[:, None]
 
     warped_cep = warped_flat.reshape(n_tok, N_BINS_M, N_CEP)
@@ -378,25 +424,34 @@ def build_sf_native_multilingual_kb(
             lang_base_key = f"{lang}:{base_ipa}"
             ptag = normalize_prosody_tag(lang, tok.get("stress"), base_ipa)
 
-            prev_tok = toks[i - 1] if i > 0 else None
-            next_tok = toks[i + 1] if i + 1 < n_t else None
-            pause_prev = float(prev_tok.get("pause_after_ms", 0.0)) if prev_tok is not None else 999.0
-            pause_after = float(tok.get("pause_after_ms", 999.0 if i == n_t - 1 else 0.0))
-            if i == n_t - 1:
-                pause_after = max(pause_after, 999.0)
+            if "_prebuilt_prev_pk" in tok:
+                prev_pk = str(tok["_prebuilt_prev_pk"])
+                next_pk = str(tok["_prebuilt_next_pk"])
+                pause_prev = float(tok["_prebuilt_pause_prev_ms"])
+                pause_after = float(tok["_prebuilt_pause_after_ms"])
+                prev_c = int(tok["_prebuilt_prev_cls"])
+                next_c = int(tok["_prebuilt_next_cls"])
+                pos_id = int(tok.get("_prebuilt_pos_id", 0 if prev_c == 0 else (2 if next_c == 0 else 1)))
+            else:
+                prev_tok = toks[i - 1] if i > 0 else None
+                next_tok = toks[i + 1] if i + 1 < n_t else None
+                pause_prev = float(prev_tok.get("pause_after_ms", 0.0)) if prev_tok is not None else 999.0
+                pause_after = float(tok.get("pause_after_ms", 999.0 if i == n_t - 1 else 0.0))
+                if i == n_t - 1:
+                    pause_after = max(pause_after, 999.0)
 
-            def _pk(t_obj: dict[str, Any] | None) -> str:
-                if t_obj is None:
-                    return "sil"
-                tl = str(t_obj.get("lang", "zh"))
-                ta = str(t_obj.get("allophone") or t_obj.get("ipa") or "sil")
-                return f"{tl}:{ta}"
+                def _pk(t_obj: dict[str, Any] | None) -> str:
+                    if t_obj is None:
+                        return "sil"
+                    tl = str(t_obj.get("lang", "zh"))
+                    ta = str(t_obj.get("allophone") or t_obj.get("ipa") or "sil")
+                    return f"{tl}:{ta}"
 
-            prev_pk = "sil" if (prev_tok is None or pause_prev >= 25.0) else _pk(prev_tok)
-            next_pk = "sil" if (next_tok is None or pause_after >= 25.0) else _pk(next_tok)
-            prev_c = classify_universal_art_class(prev_pk)
-            next_c = classify_universal_art_class(next_pk)
-            pos_id = int(tok.get("pos_id", 0 if prev_c == 0 else (2 if next_c == 0 else 1)))
+                prev_pk = "sil" if (prev_tok is None or pause_prev >= 25.0) else _pk(prev_tok)
+                next_pk = "sil" if (next_tok is None or pause_after >= 25.0) else _pk(next_tok)
+                prev_c = classify_universal_art_class(prev_pk)
+                next_c = classify_universal_art_class(next_pk)
+                pos_id = int(tok.get("pos_id", 0 if prev_c == 0 else (2 if next_c == 0 else 1)))
 
             n_w_ph = int(tok.get("word_n_phones", 1))
             if n_w_ph <= 1:
@@ -556,7 +611,8 @@ def build_sf_native_multilingual_kb(
         lang_pfx, ph_nm = pk.split(":", 1)
         b_key = f"{lang_pfx}:{strip_allophone_suffix(ph_nm)}"
         parent = w_ps.get(f"{pk}|{pt_k}", w_phone.get(pk, w_base.get(b_key, w_shared.get(strip_allophone_suffix(ph_nm)))))
-        if len(idxs) >= 24:
+        min_pns_ridge = 40 if lang_pfx == "en" else 24
+        if len(idxs) >= min_pns_ridge:
             w_pns[k] = _fit_ridge(X, Y_cep, idxs, lam=14.0, prior_W=parent)
         elif parent is not None and len(idxs) >= 1:
             arr = np.asarray(idxs, dtype=np.int64)

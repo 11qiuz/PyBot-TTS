@@ -309,7 +309,7 @@ def build_multilingual_native_control(
     *,
     taper_vec: np.ndarray | None = None,
     bap_ridge_w: float = 0.25,
-    gv_strength: float = 0.22,
+    gv_strength: float = 0.14,
     gain_scale: float = 0.16,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build native single-speaker multilingual `LarynxControl` in one unified Viterbi DP pass."""
@@ -507,15 +507,10 @@ def build_multilingual_native_control(
         m_vp = vp_list[m_pos][k_sel].copy()
 
         info = lookup_ipa_info(base_ipa)
-        orig_m_cep = m_cep.copy()
         pr = pred_ceps[idx_ev]
         if pr is not None:
             av = t_vec[:c_dim][None, :]
             m_cep[:, :c_dim] = av * pr[:, :c_dim] + (1.0 - av) * m_cep[:, :c_dim]
-            if info.manner in ("vowel", "diphthong", "glide", "liquid", "nasal", "tap"):
-                orig_q = np.sqrt(np.sum(orig_m_cep[:, 8:24] ** 2, axis=1, keepdims=True) + 1e-12)
-                cur_q = np.sqrt(np.sum(m_cep[:, 8:24] ** 2, axis=1, keepdims=True) + 1e-12)
-                m_cep[:, 8:24] *= np.clip((1.04 * orig_q) / cur_q, 0.98, 1.18)
 
         pb = pred_baps[idx_ev]
         if pb is not None and br_w > 0.0:

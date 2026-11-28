@@ -43,11 +43,27 @@ def _load_zh_5speakers(manifest: dict) -> dict[str, list[dict]]:
         })
     ext_idx = json.loads(EXTENDED_INDEX.read_text(encoding="utf-8"))
     for u in ext_idx["utterances"]:
+        raw_path = Path(u["path"])
+        # Extended index was generated with absolute paths from a different checkout;
+        # rebuild a checkout-local path under ROOT (legacy/) from the stable tail.
+        if raw_path.exists():
+            resolved = raw_path
+        else:
+            parts = raw_path.parts
+            tail = None
+            for marker in ("pybot_tts_v2_recorded",):
+                if marker in parts:
+                    tail = Path(*parts[parts.index(marker):])
+                    break
+            if tail is None:
+                tail = Path(raw_path.name)
+            candidates = (ROOT / tail, ROOT.parent / tail)
+            resolved = next((c for c in candidates if c.exists()), candidates[0])
         by_spk.setdefault(u["speaker"], []).append({
             "id": u["id"],
             "speaker": u["speaker"],
             "gender": "female",
-            "path": u["path"],
+            "path": str(resolved),
             "active_start": int(u["active_start"]),
             "active_stop": int(u["active_stop"]),
         })

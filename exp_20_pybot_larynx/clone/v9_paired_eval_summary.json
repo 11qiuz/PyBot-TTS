@@ -1,0 +1,385 @@
+{
+  "elapsed_s": 343.9,
+  "mono_by_speaker": {
+    "SSB0502": {
+      "baseline": {
+        "mel_lsd_db": 7.3953,
+        "mcd_db": 28.028,
+        "mcd_cmn_db": 25.559,
+        "sanity_ok": 13,
+        "rtf": 0.0658
+      },
+      "v8": {
+        "mel_lsd_db": 7.2973,
+        "mcd_db": 27.314,
+        "mcd_cmn_db": 25.568,
+        "sanity_ok": 13,
+        "rtf": 0.0749
+      },
+      "release": {
+        "mel_lsd_db": 6.8962,
+        "mcd_db": 25.445,
+        "mcd_cmn_db": 24.266,
+        "sanity_ok": 13,
+        "rtf": 0.0688
+      },
+      "n": 13,
+      "v9_vs_v8_mel_win_rate": 1.0
+    },
+    "SSB1593": {
+      "baseline": {
+        "mel_lsd_db": 6.7388,
+        "mcd_db": 25.22,
+        "mcd_cmn_db": 22.649,
+        "sanity_ok": 13,
+        "rtf": 0.066
+      },
+      "v8": {
+        "mel_lsd_db": 6.6088,
+        "mcd_db": 24.183,
+        "mcd_cmn_db": 22.259,
+        "sanity_ok": 13,
+        "rtf": 0.0743
+      },
+      "release": {
+        "mel_lsd_db": 6.2906,
+        "mcd_db": 22.724,
+        "mcd_cmn_db": 21.042,
+        "sanity_ok": 13,
+        "rtf": 0.0667
+      },
+      "n": 13,
+      "v9_vs_v8_mel_win_rate": 0.9231
+    },
+    "bdl": {
+      "baseline": {
+        "mel_lsd_db": 6.8127,
+        "mcd_db": 26.556,
+        "mcd_cmn_db": 24.052,
+        "sanity_ok": 37,
+        "rtf": 0.0683
+      },
+      "v8": {
+        "mel_lsd_db": 6.5107,
+        "mcd_db": 25.094,
+        "mcd_cmn_db": 23.887,
+        "sanity_ok": 37,
+        "rtf": 0.0742
+      },
+      "release": {
+        "mel_lsd_db": 6.1183,
+        "mcd_db": 23.335,
+        "mcd_cmn_db": 22.583,
+        "sanity_ok": 37,
+        "rtf": 0.0501
+      },
+      "n": 37,
+      "v9_vs_v8_mel_win_rate": 0.8649
+    },
+    "clb": {
+      "baseline": {
+        "mel_lsd_db": 6.8847,
+        "mcd_db": 26.468,
+        "mcd_cmn_db": 24.059,
+        "sanity_ok": 37,
+        "rtf": 0.0723
+      },
+      "v8": {
+        "mel_lsd_db": 6.2205,
+        "mcd_db": 23.613,
+        "mcd_cmn_db": 22.953,
+        "sanity_ok": 37,
+        "rtf": 0.0771
+      },
+      "release": {
+        "mel_lsd_db": 5.7856,
+        "mcd_db": 21.822,
+        "mcd_cmn_db": 21.184,
+        "sanity_ok": 37,
+        "rtf": 0.0533
+      },
+      "n": 37,
+      "v9_vs_v8_mel_win_rate": 0.9459
+    },
+    "rms": {
+      "baseline": {
+        "mel_lsd_db": 6.8334,
+        "mcd_db": 27.199,
+        "mcd_cmn_db": 24.913,
+        "sanity_ok": 37,
+        "rtf": 0.0655
+      },
+      "v8": {
+        "mel_lsd_db": 6.4016,
+        "mcd_db": 25.29,
+        "mcd_cmn_db": 24.28,
+        "sanity_ok": 37,
+        "rtf": 0.0729
+      },
+      "release": {
+        "mel_lsd_db": 6.0518,
+        "mcd_db": 23.533,
+        "mcd_cmn_db": 22.575,
+        "sanity_ok": 37,
+        "rtf": 0.0513
+      },
+      "n": 37,
+      "v9_vs_v8_mel_win_rate": 0.9189
+    },
+    "slt": {
+      "baseline": {
+        "mel_lsd_db": 7.6245,
+        "mcd_db": 29.259,
+        "mcd_cmn_db": 26.324,
+        "sanity_ok": 37,
+        "rtf": 0.072
+      },
+      "v8": {
+        "mel_lsd_db": 7.0527,
+        "mcd_db": 26.534,
+        "mcd_cmn_db": 25.793,
+        "sanity_ok": 37,
+        "rtf": 0.0807
+      },
+      "release": {
+        "mel_lsd_db": 6.5996,
+        "mcd_db": 24.602,
+        "mcd_cmn_db": 23.897,
+        "sanity_ok": 37,
+        "rtf": 0.0541
+      },
+      "n": 37,
+      "v9_vs_v8_mel_win_rate": 0.973
+    }
+  },
+  "mono_by_lang": {
+    "en": {
+      "baseline": {
+        "mel_lsd_db": 7.0388,
+        "mcd_db": 27.37,
+        "mcd_cmn_db": 24.837,
+        "sanity_ok": 148,
+        "rtf": 0.0695
+      },
+      "v8": {
+        "mel_lsd_db": 6.5464,
+        "mcd_db": 25.133,
+        "mcd_cmn_db": 24.228,
+        "sanity_ok": 148,
+        "rtf": 0.0762
+      },
+      "release": {
+        "mel_lsd_db": 6.1388,
+        "mcd_db": 23.323,
+        "mcd_cmn_db": 22.56,
+        "sanity_ok": 148,
+        "rtf": 0.0522
+      },
+      "n": 148,
+      "v9_vs_v8_mel_win_rate": 0.9257
+    },
+    "zh": {
+      "baseline": {
+        "mel_lsd_db": 7.067,
+        "mcd_db": 26.624,
+        "mcd_cmn_db": 24.104,
+        "sanity_ok": 26,
+        "rtf": 0.0659
+      },
+      "v8": {
+        "mel_lsd_db": 6.953,
+        "mcd_db": 25.749,
+        "mcd_cmn_db": 23.914,
+        "sanity_ok": 26,
+        "rtf": 0.0746
+      },
+      "release": {
+        "mel_lsd_db": 6.5934,
+        "mcd_db": 24.084,
+        "mcd_cmn_db": 22.654,
+        "sanity_ok": 26,
+        "rtf": 0.0677
+      },
+      "n": 26,
+      "v9_vs_v8_mel_win_rate": 0.9615
+    }
+  },
+  "mono_overall": {
+    "baseline": {
+      "mel_lsd_db": 7.043,
+      "mcd_db": 27.259,
+      "mcd_cmn_db": 24.727,
+      "sanity_ok": 174,
+      "rtf": 0.069
+    },
+    "v8": {
+      "mel_lsd_db": 6.6071,
+      "mcd_db": 25.225,
+      "mcd_cmn_db": 24.181,
+      "sanity_ok": 174,
+      "rtf": 0.076
+    },
+    "release": {
+      "mel_lsd_db": 6.2067,
+      "mcd_db": 23.437,
+      "mcd_cmn_db": 22.574,
+      "sanity_ok": 174,
+      "rtf": 0.0545
+    },
+    "n": 174,
+    "v9_vs_v8_mel_win_rate": 0.931
+  },
+  "sf_codeswitch_40": {
+    "baseline": {
+      "mel_lsd_db": 7.5508,
+      "mcd_db": 25.64,
+      "mcd_cmn_db": 24.076,
+      "sanity_ok": 40,
+      "rtf": 0.0685
+    },
+    "v8": {
+      "mel_lsd_db": 7.5294,
+      "mcd_db": 25.498,
+      "mcd_cmn_db": 24.133,
+      "sanity_ok": 40,
+      "rtf": 0.0748
+    },
+    "release": {
+      "mel_lsd_db": 7.3627,
+      "mcd_db": 24.73,
+      "mcd_cmn_db": 23.593,
+      "sanity_ok": 40,
+      "rtf": 0.0659
+    },
+    "n": 40,
+    "v9_vs_v8_mel_win_rate": 0.8
+  },
+  "en_4way_identity": {
+    "baseline": {
+      "per_speaker_margin_db": {
+        "bdl": 1.3874,
+        "clb": 0.6977,
+        "rms": 0.3671,
+        "slt": 0.3347
+      },
+      "mean_margin_db": 0.6967,
+      "per_speaker_top1": {
+        "bdl": "37/37",
+        "clb": "35/37",
+        "rms": "30/37",
+        "slt": "31/37"
+      },
+      "total_top1": "133/148",
+      "matrix_mel_lsd_db": {
+        "bdl": {
+          "bdl": 6.813,
+          "clb": 8.359,
+          "rms": 8.496,
+          "slt": 8.695
+        },
+        "clb": {
+          "bdl": 8.203,
+          "clb": 6.885,
+          "rms": 8.946,
+          "slt": 7.604
+        },
+        "rms": {
+          "bdl": 7.242,
+          "clb": 7.719,
+          "rms": 6.833,
+          "slt": 8.134
+        },
+        "slt": {
+          "bdl": 8.778,
+          "clb": 7.974,
+          "rms": 9.617,
+          "slt": 7.624
+        }
+      }
+    },
+    "v8": {
+      "per_speaker_margin_db": {
+        "bdl": 1.2359,
+        "clb": 1.1609,
+        "rms": 0.8872,
+        "slt": 0.0517
+      },
+      "mean_margin_db": 0.8339,
+      "per_speaker_top1": {
+        "bdl": "37/37",
+        "clb": "37/37",
+        "rms": "37/37",
+        "slt": "19/37"
+      },
+      "total_top1": "130/148",
+      "matrix_mel_lsd_db": {
+        "bdl": {
+          "bdl": 6.511,
+          "clb": 8.242,
+          "rms": 7.787,
+          "slt": 8.525
+        },
+        "clb": {
+          "bdl": 8.257,
+          "clb": 6.221,
+          "rms": 8.514,
+          "slt": 7.395
+        },
+        "rms": {
+          "bdl": 7.329,
+          "clb": 7.9,
+          "rms": 6.402,
+          "slt": 8.386
+        },
+        "slt": {
+          "bdl": 8.485,
+          "clb": 7.104,
+          "rms": 8.833,
+          "slt": 7.053
+        }
+      }
+    },
+    "release": {
+      "per_speaker_margin_db": {
+        "bdl": 1.7166,
+        "clb": 1.2758,
+        "rms": 0.7843,
+        "slt": 0.2719
+      },
+      "mean_margin_db": 1.0122,
+      "per_speaker_top1": {
+        "bdl": "37/37",
+        "clb": "37/37",
+        "rms": "35/37",
+        "slt": "28/37"
+      },
+      "total_top1": "137/148",
+      "matrix_mel_lsd_db": {
+        "bdl": {
+          "bdl": 6.118,
+          "clb": 8.285,
+          "rms": 7.917,
+          "slt": 8.474
+        },
+        "clb": {
+          "bdl": 8.047,
+          "clb": 5.786,
+          "rms": 8.469,
+          "slt": 7.063
+        },
+        "rms": {
+          "bdl": 6.836,
+          "clb": 7.763,
+          "rms": 6.052,
+          "slt": 8.236
+        },
+        "slt": {
+          "bdl": 8.123,
+          "clb": 6.871,
+          "rms": 8.707,
+          "slt": 6.6
+        }
+      }
+    }
+  }
+}

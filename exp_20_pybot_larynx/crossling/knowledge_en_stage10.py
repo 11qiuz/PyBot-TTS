@@ -626,9 +626,6 @@ def build_en_stage10_control(
             if p.get("is_pause", False):
                 pa = max(0, min(n_fr, int(p["start_fr"])))
                 pb = max(pa, min(n_fr, int(p["end_fr"])))
-                if pb > pa:
-                    voi_arr[pa:pb] = False
-                    f0_arr[pa:pb] = 0.0
                 seg_meta_seam.append((pa, pb, "sil", "sil", True, float(p.get("dur_ms", 50.0))))
                 continue
 
@@ -721,6 +718,16 @@ def build_en_stage10_control(
                 if b > a:
                     g_nep = float(np.clip(float(g_db), -5.0, 5.0)) / NEPER_TO_DB
                     log_env[a:b] += g_sc * g_nep
+
+    # Unvoiced frames still excite the vocoder's noise path. Give scheduled gaps
+    # the same envelope floor as inserted silence, after applying prosodic gain.
+    for p in phone_plans:
+        if p.get("is_pause", False):
+            a = max(0, min(n_fr, int(p["start_fr"])))
+            b = max(a, min(n_fr, int(p["end_fr"])))
+            log_env[a:b] = -16.0
+            voi_arr[a:b] = False
+            f0_arr[a:b] = 0.0
 
     if np.any(voi_arr):
         vm = voi_arr & (f0_arr > 40.0)

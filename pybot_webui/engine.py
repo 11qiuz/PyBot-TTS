@@ -42,6 +42,7 @@ from exp_20_pybot_larynx.clone import (
     decode_wav_bytes_to_24k_mono,
     extract_clone_profile,
     load_base_speaker_profile,
+    load_en_source_profile,
 )
 from exp_20_pybot_larynx.larynx.synth import LarynxControl, synthesize_larynx
 from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
@@ -299,6 +300,7 @@ class LarynxStudioEngine:
         self._arbiter: Arbiter | None = None
         self._all_rules: dict[str, Any] = {}
         self._base_profile: VoiceCloneProfile | None = None
+        self._en_source_profile: VoiceCloneProfile | None = None
 
     def start_loading_async(self) -> None:
         """Start loading knowledge base and assets in a background thread."""
@@ -384,6 +386,7 @@ class LarynxStudioEngine:
                 self._all_rules = rules_map
                 base_prof = load_base_speaker_profile()
                 self._base_profile = base_prof
+                self._en_source_profile = load_en_source_profile()
                 self._load_saved_clone_profiles()
                 self._ready = True
             except Exception as exc:
@@ -510,6 +513,7 @@ class LarynxStudioEngine:
         params: VoiceParams | dict[str, Any] | None = None,
         *,
         clip_id: str | None = None,
+        clone_ceiling: str | None = None,
     ) -> ClipRecord:
         """Synthesize one text segment and store/update it in the in-memory clip store."""
         self.ensure_ready()
@@ -536,7 +540,11 @@ class LarynxStudioEngine:
                 )
             )
             eff_speed = float(np.clip(vp.speed * rate_ratio, 0.60, 1.60))
-            vp_for_ctrl = replace(vp, speed=eff_speed)
+            base_pause = max(40.0, float(getattr(self._base_profile, "mean_pause_ms", 120.0) or 120.0))
+            tgt_pause = float(getattr(tgt_prof, "mean_pause_ms", base_pause) or base_pause)
+            pause_ratio = float(np.clip(tgt_pause / base_pause, 0.72, 1.45)) if tgt_pause > 10.0 else 1.0
+            eff_pause = float(np.clip(vp.pause_scale * pause_ratio, 0.60, 1.80))
+            vp_for_ctrl = replace(vp, speed=eff_speed, pause_scale=eff_pause)
 
         active_rules = [
             self._all_rules[name]
@@ -547,6 +555,11 @@ class LarynxStudioEngine:
         cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]
         t0 = time.perf_counter()
 
+        use_native_en_clone = bool(
+            tgt_prof is not None
+            and self._en_source_profile is not None
+            and clone_ceiling not in ("baseline", "v8")
+        )
         with self._synth_lock:
             base_ctrl, meta = build_utterance_control(
                 clean_text,
@@ -555,17 +568,29 @@ class LarynxStudioEngine:
                 self._arbiter,
                 active_rules,
                 vp_for_ctrl,
+                project_pure_en_to_zh=not use_native_en_clone,
+                clone_target_profile=tgt_prof if use_native_en_clone else None,
             )
             eff_phasor = self._coh_phasor
+            clone_diag: dict[str, Any] = {}
             if tgt_prof is not None and self._base_profile is not None:
-                cloned_ctrl, eff_phasor, _ = apply_clone_to_control(
+                if use_native_en_clone and meta.get("en_native_source"):
+                    d_prof = meta.get("en_donor_source_profile")
+                    d_ph = meta.get("en_donor_phasor")
+                    src_prof = d_prof if d_prof is not None else self._en_source_profile
+                    base_ph = d_ph if d_ph is not None else self._coh_phasor
+                else:
+                    src_prof = self._base_profile
+                    base_ph = self._coh_phasor
+                cloned_ctrl, eff_phasor, clone_diag = apply_clone_to_control(
                     base_ctrl,
-                    self._base_profile,
+                    src_prof,
                     tgt_prof,
                     strength=vp.imitation_strength,
                     clone_f0=vp.clone_f0,
                     clone_glottal=True,
-                    base_coherent_phasor=self._coh_phasor,
+                    base_coherent_phasor=base_ph,
+                    ceiling=clone_ceiling,
                 )
             else:
                 cloned_ctrl = base_ctrl
@@ -581,6 +606,7 @@ class LarynxStudioEngine:
                         hoarse_fry,
                         float(meta.get("subharm_strength", 0.0)),
                         float(synth_info.get("subharm_strength", 0.0)),
+                        float(clone_diag.get("recommended_subharm_strength", 0.0)),
                     ),
                     0.0,
                     0.30,

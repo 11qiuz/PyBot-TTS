@@ -3,17 +3,17 @@
   "ml_weights_mb": 0.0,
   "allow_pickle": false,
   "n_train_utts": 2700,
-  "n_train_tokens": 134018,
+  "n_train_tokens": 136423,
   "n_zh_tokens": 88284,
-  "n_en_tokens": 45734,
-  "n_en_studio_warped_tokens": 45734,
-  "n_strict_tokens": 45466,
-  "npz_size_mb": 15.083,
+  "n_en_tokens": 48139,
+  "n_en_studio_warped_tokens": 48139,
+  "n_strict_tokens": 47894,
+  "npz_size_mb": 28.208,
   "speaker_f0_med_hz": 223.73,
   "ref_log_amp": -4.1984,
   "medoid_counts": {
-    "ctx_pns": 1771,
-    "ctx_pn": 591,
+    "ctx_pns": 4271,
+    "ctx_pn": 1036,
     "ctx_ps": 171,
     "ctx_p": 87,
     "ctx_base": 80,
@@ -24,8 +24,8 @@
     "w_base": 80,
     "w_phone": 86,
     "w_ps": 165,
-    "w_pns": 647,
-    "d_pns": 1124,
+    "w_pns": 1236,
+    "d_pns": 3035,
     "w_bap_ps": 210
   },
   "switch_stats": {
@@ -38,5 +38,5 @@
       "en_to_zh_med_f0_diff_st": 4.45
     }
   },
-  "build_time_s": 19.48
+  "build_time_s": 19.47
 }

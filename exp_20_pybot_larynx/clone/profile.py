@@ -1,21 +1,27 @@
 """Zero-ML compact speaker voice clone profile extraction and base Stage 5 calibration."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+import base64
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
+import struct
 from typing import Any, Iterable
 import uuid
+import zlib
 
 import numpy as np
-from scipy.fft import rfft, rfftfreq
+from scipy.cluster.vq import kmeans2
+from scipy.fft import dct, idct, rfft, rfftfreq
 from scipy.signal import butter, sosfiltfilt
 
-from exp_20_pybot_larynx import EXP_DIR, HOP, N_BAP, N_FFT, SR
+from exp_20_pybot_larynx import EXP_DIR, HOP, N_BAP, N_BINS, N_FFT, SR
 from exp_20_pybot_larynx.clone.audio_io import load_wav_file_to_24k_mono
+from exp_20_pybot_larynx.clone.lsf_ops import env_to_lpc
+from exp_20_pybot_larynx.larynx.synth import cep_to_log_env, log_env_to_cep
 from exp_v5_eval import metrics as eval_m
 from exp_v9_clarity_pro.hnm_v9 import analyze_v9
 from exp_v9_timbre_v3.eq_decoupler import DB_PER_NP, normalize_env_shared_band
@@ -29,11 +35,447 @@ from exp_v9_timbre_v3.timbre_cloner_v3 import (
     _measure_h1_h2_db,
     classify_acoustic_manner,
 )
+from exp_v12_natural_vocoder.v12_bank import _patch_unsmoothed_uv_env
 from exp_v12_natural_vocoder.vocoder_v12 import _compute_lpc_and_residual
 
 BASE_SPEAKER_PROFILE_PATH = EXP_DIR / "clone" / "base_speaker_profile.json"
+EN_SOURCE_PROFILE_PATH = EXP_DIR / "crossling_data" / "en_source_profile.json"
 _N_PHASE_CTRL = 32
 _PHASE_CTRL_HZ = 3000.0
+
+N_VOICED_ANCHORS = 12
+Q_ANCHOR_STORE = 18
+N_UV_STRATA = 6
+Q_UV_STORE = 16
+CHEST_BANDS_HZ: tuple[tuple[float, float], ...] = (
+    (80.0, 130.0),
+    (130.0, 190.0),
+    (190.0, 260.0),
+    (260.0, 350.0),
+    (350.0, 480.0),
+    (480.0, 650.0),
+    (650.0, 900.0),
+    (900.0, 1300.0),
+)
+CHEST_CENTERS_HZ = tuple(0.5 * (lo + hi) for lo, hi in CHEST_BANDS_HZ)
+
+# Fixed 12 articulatory prototypes in standardized speaker-invariant 4D coordinates:
+# [sonorant_oral, F1_openness, F2_frontness, F3_brightness]
+CANONICAL_VOICED_ANCHORS_12 = np.array(
+    [
+        [-1.5, -0.7, -0.5, -0.8],  # 0: nasal / dark sonorant
+        [-1.3, -0.5, +0.7, -0.3],  # 1: nasal / front sonorant
+        [+0.1, -1.2, -1.3, -1.0],  # 2: close-back rounded /u/
+        [+0.6, -1.1, +1.4, +0.8],  # 3: close-front /i/
+        [+0.2, -1.1, +0.9, -0.7],  # 4: close-front rounded /v,ü/
+        [+0.3, -0.1, -1.1, -0.5],  # 5: mid-back /o,ɤ/
+        [+0.1, +0.0, +0.0, +0.0],  # 6: mid-central /ə/
+        [+0.6, +0.1, +1.0, +0.4],  # 7: mid-front /e/
+        [+0.5, +1.2, -0.9, -0.3],  # 8: open-back /ɑ/
+        [+0.7, +1.3, +0.0, +0.3],  # 9: open-central /a/
+        [+0.8, +1.0, +0.9, +0.7],  # 10: open-front /æ,ai/
+        [+0.4, +0.2, -0.2, +1.3],  # 11: retroflex / bright sonorant
+    ],
+    dtype=np.float64,
+)
+
+
+def compute_canonical_voiced_coords(
+    env_norm: np.ndarray,
+    freqs: np.ndarray,
+    f1_med_hz: float,
+    f2_med_hz: float,
+    f3_med_hz: float,
+) -> np.ndarray:
+    """Project speaker-normalized voiced frames onto 4 speaker-invariant articulatory axes."""
+    n_fr = len(env_norm)
+    if n_fr == 0:
+        return np.zeros((0, 4), dtype=np.float64)
+    rel = env_norm - np.mean(env_norm, axis=0, keepdims=True)
+    f1 = float(np.clip(f1_med_hz if math.isfinite(f1_med_hz) else 480.0, 260.0, 820.0))
+    f2 = float(np.clip(f2_med_hz if math.isfinite(f2_med_hz) else 1850.0, 1100.0, 2600.0))
+    f3 = float(np.clip(f3_med_hz if math.isfinite(f3_med_hz) else 3000.0, 2100.0, 4400.0))
+
+    def _band(lo: float, hi: float) -> np.ndarray:
+        m = (freqs >= lo) & (freqs <= max(lo + 40.0, hi))
+        if not np.any(m):
+            idx = int(np.argmin(np.abs(freqs - 0.5 * (lo + hi))))
+            return rel[:, idx]
+        return np.mean(rel[:, m], axis=1)
+
+    b_f1_lo = _band(max(90.0, 0.30 * f1), max(180.0, 0.98 * f1))
+    b_f1_hi = _band(1.02 * f1, min(1450.0, 2.25 * f1))
+    b_f2_lo = _band(max(650.0, 0.48 * f2), max(800.0, 0.94 * f2))
+    b_f2_hi = _band(0.96 * f2, min(3600.0, 1.50 * f2))
+    b_oral = _band(min(1000.0, 0.55 * f2), min(4500.0, 1.40 * f3))
+    b_hf = _band(0.92 * f3, min(7200.0, 1.95 * f3))
+
+    return np.column_stack(
+        [
+            b_oral - b_f1_lo,
+            b_f1_hi - b_f1_lo,
+            b_f2_hi - b_f2_lo,
+            b_hf - b_f2_lo,
+        ]
+    )
+
+
+def voiced_anchor_weights(z: np.ndarray, tau: float = 1.15) -> np.ndarray:
+    """Compute soft (N, 12) assignment weights in canonical 4D articulatory space."""
+    if len(z) == 0:
+        return np.zeros((0, N_VOICED_ANCHORS), dtype=np.float64)
+    diff = z[:, None, :] - CANONICAL_VOICED_ANCHORS_12[None, :, :]
+    d2 = np.sum(diff * diff, axis=2)
+    logits = -d2 / (2.0 * max(0.25, float(tau)) ** 2)
+    logits -= np.max(logits, axis=1, keepdims=True)
+    ex = np.exp(logits)
+    return ex / np.maximum(np.sum(ex, axis=1, keepdims=True), 1e-12)
+
+
+def compute_uv_norm_and_centroids(
+    log_env_uv: np.ndarray,
+    freqs: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Normalize unvoiced spectra over [400, 9500] Hz and compute 400-10000 Hz centroids."""
+    if len(log_env_uv) == 0:
+        return np.zeros_like(log_env_uv), np.zeros(0, dtype=np.float64)
+    m_lvl = (freqs >= 400.0) & (freqs <= 9500.0)
+    lvl = np.mean(log_env_uv[:, m_lvl], axis=1, keepdims=True)
+    u_norm = log_env_uv - lvl
+    m_c = (freqs >= 400.0) & (freqs <= 10000.0)
+    mag = np.exp(np.clip(u_norm[:, m_c], -6.0, 4.0))
+    cent = (mag @ freqs[m_c]) / np.maximum(np.sum(mag, axis=1), 1e-12)
+    return u_norm, cent
+
+
+def _compute_chest_band_rel_np_8(env_voiced: np.ndarray, freqs: np.ndarray) -> list[float]:
+    """Measure median voiced log_env across 8 sub-1.3 kHz bands relative to [450, 1800] Hz."""
+    if len(env_voiced) == 0:
+        return []
+    m_ref = (freqs >= 450.0) & (freqs <= 1800.0)
+    ref = np.mean(env_voiced[:, m_ref], axis=1)
+    out: list[float] = []
+    for lo, hi in CHEST_BANDS_HZ:
+        m_b = (freqs >= lo) & (freqs < hi)
+        if not np.any(m_b):
+            idx = int(np.argmin(np.abs(freqs - 0.5 * (lo + hi))))
+            val = float(np.median(env_voiced[:, idx] - ref))
+        else:
+            val = float(np.median(np.mean(env_voiced[:, m_b], axis=1) - ref))
+        out.append(round(float(np.clip(val, -4.5, 4.5)), 3))
+    return out
+
+
+def _estimate_creak_subharm_score(
+    f0_all: np.ndarray,
+    bap6_all: np.ndarray,
+    hnr_med: float,
+) -> float:
+    """Estimate natural low-F0 subharmonic vocal fry / huskiness score in [0.0, 0.16]."""
+    if len(f0_all) < 8:
+        return 0.0
+    f0_med = float(np.median(f0_all))
+    if f0_med > 165.0 and float(np.percentile(f0_all, 15)) > 140.0:
+        return 0.0
+    f0_thresh = min(145.0, max(95.0, float(np.percentile(f0_all, 35))))
+    low_m = f0_all <= f0_thresh
+    if int(np.sum(low_m)) < 6:
+        return 0.0
+    bap0_low = float(np.median(bap6_all[low_m, 0]))
+    pitch_wt = float(np.clip((165.0 - f0_med) / 65.0, 0.0, 1.0))
+    bap_term = float(np.clip((bap0_low - 0.06) / 0.28, 0.0, 1.0))
+    hnr_term = float(np.clip((12.5 - float(hnr_med)) / 8.0, 0.0, 1.0))
+    score = 0.14 * pitch_wt * (0.55 * bap_term + 0.45 * hnr_term)
+    return round(float(np.clip(score, 0.0, 0.16)), 4)
+
+
+def _compute_true_harmonic_voiced_env(
+    wav: np.ndarray,
+    f0_hz: np.ndarray,
+    v_mask: np.ndarray,
+    *,
+    sr: int = SR,
+    hop: int = HOP,
+    n_fft: int = N_FFT,
+) -> np.ndarray:
+    """Extract CheapTrick-style true harmonic peak envelope on voiced frames without re-running analyze_v9."""
+    n_fr = len(f0_hz)
+    freqs = rfftfreq(n_fft, 1.0 / sr)
+    n_bins = len(freqs)
+    out_env = np.zeros((n_fr, n_bins), dtype=np.float64)
+    arr = np.asarray(wav, dtype=np.float64).ravel()
+    if n_fr == 0 or len(arr) == 0 or not np.any(v_mask):
+        return out_env
+
+    pad = 512
+    xp = np.pad(arr, (pad, pad))
+    nf_h = 2048
+    for i in np.where(v_mask)[0]:
+        f0 = float(f0_hz[i])
+        if f0 <= 45.0:
+            continue
+        c = int(i * hop + pad)
+        wlen = int(np.clip(round(3.0 * sr / f0), 288, 900))
+        s0 = max(0, min(len(xp) - wlen, c - wlen // 2))
+        seg = xp[s0 : s0 + wlen]
+        w = np.hanning(wlen)
+        w_rms = float(np.sum(w * w))
+        if w_rms <= 1e-18:
+            continue
+        w = w / math.sqrt(w_rms)
+        xw = (seg - float(np.mean(seg))) * w
+        mag = np.abs(rfft(xw, n=nf_h))
+
+        k_max = int((sr * 0.49) // f0)
+        if k_max < 1:
+            continue
+        hf = [0.0]
+        hm = [1e-9]
+        for k in range(1, k_max + 1):
+            fk = k * f0
+            b0 = max(1, int(math.floor((fk - 0.28 * f0) * nf_h / sr)))
+            b1 = min(len(mag) - 1, int(math.ceil((fk + 0.28 * f0) * nf_h / sr)))
+            pk = float(np.max(mag[b0 : b1 + 1])) if b1 >= b0 else float(mag[min(len(mag) - 1, int(round(fk * nf_h / sr)))])
+            hf.append(fk)
+            hm.append(max(pk, 1e-9))
+        hf.append(sr * 0.5)
+        hm.append(hm[-1])
+        hm[0] = max(1e-9, hm[1] * 0.15)
+
+        env_log = np.interp(freqs, hf, np.log(hm))
+        frame_pow = float(np.sum(xw * xw))
+        el = np.exp(env_log)
+        env_pow = float(el[0] ** 2 + 2.0 * np.sum(el[1 : n_bins - 1] ** 2) + el[-1] ** 2) / n_fft
+        if env_pow > 1e-18 and frame_pow > 1e-18:
+            env_log += 0.5 * math.log(frame_pow / env_pow)
+        out_env[i] = env_log
+    return out_env
+
+
+def _quantize_cep_int8(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    c_min = np.min(mat, axis=0)
+    c_max = np.max(mat, axis=0)
+    mid = (0.5 * (c_min + c_max)).astype(np.float16)
+    half = np.maximum(0.5 * (c_max - c_min), 1e-4).astype(np.float16)
+    q = np.clip(
+        np.round((mat - mid.astype(np.float64)) / half.astype(np.float64) * 127.0),
+        -127,
+        127,
+    ).astype(np.int8)
+    return mid, half, q
+
+
+def _dequantize_cep_int8(mid: np.ndarray, half: np.ndarray, q: np.ndarray) -> np.ndarray:
+    return mid.astype(np.float64)[None, :] + (q.astype(np.float64) / 127.0) * half.astype(np.float64)[None, :]
+
+
+@lru_cache(maxsize=8)
+def _mel600_dct_mats(
+    n_dim: int = 48,
+    n_bins: int = N_BINS,
+    sr: int = SR,
+    m_grid: int = 256,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build invertible Mel-600 warped DCT-II encode `(n_bins, n_dim)` & decode `(n_dim, n_bins)` matrices."""
+    n_fft = (n_bins - 1) * 2
+    freqs = rfftfreq(n_fft, 1.0 / sr)
+    z_lin = np.log(1.0 + freqs / 600.0)
+    u_lin = (z_lin - z_lin[0]) / max(1e-9, float(z_lin[-1] - z_lin[0]))
+    u_grid = np.linspace(0.0, 1.0, m_grid, dtype=np.float64)
+    f_grid = np.interp(u_grid, u_lin, freqs)
+
+    w_l2b = np.zeros((m_grid, n_bins), dtype=np.float64)
+    for i, fg in enumerate(f_grid):
+        idx = int(np.searchsorted(freqs, fg))
+        if idx <= 0:
+            w_l2b[i, 0] = 1.0
+        elif idx >= n_bins:
+            w_l2b[i, n_bins - 1] = 1.0
+        else:
+            t = (fg - freqs[idx - 1]) / max(1e-12, freqs[idx] - freqs[idx - 1])
+            w_l2b[i, idx - 1] = 1.0 - t
+            w_l2b[i, idx] = t
+
+    w_b2l = np.zeros((n_bins, m_grid), dtype=np.float64)
+    for i, u in enumerate(u_lin):
+        pos = u * (m_grid - 1)
+        j = int(math.floor(pos))
+        if j >= m_grid - 1:
+            w_b2l[i, m_grid - 1] = 1.0
+        else:
+            t = pos - j
+            w_b2l[i, j] = 1.0 - t
+            w_b2l[i, j + 1] = t
+
+    d_fwd = dct(np.eye(m_grid, dtype=np.float64), type=2, norm="ortho", axis=0)[:n_dim, :]
+    d_inv = idct(np.eye(n_dim, m_grid, dtype=np.float64), type=2, norm="ortho", axis=1).T
+    return (d_fwd @ w_l2b).T, (w_b2l @ d_inv).T
+
+
+def log_env_to_mel_dct(log_env: np.ndarray, *, n_dim: int = 48, sr: int = SR) -> np.ndarray:
+    """Project linear-frequency `(T, N_BINS)` or `(N_BINS,)` log-envelopes onto Mel-600 DCT basis."""
+    arr = np.asarray(log_env, dtype=np.float64)
+    is_1d = arr.ndim == 1
+    mat = arr[None, :] if is_1d else arr
+    enc, _ = _mel600_dct_mats(n_dim=n_dim, n_bins=mat.shape[1], sr=sr)
+    out = mat @ enc
+    return out[0] if is_1d else out
+
+
+def mel_dct_to_log_env(coeffs: np.ndarray, *, n_bins: int = N_BINS, sr: int = SR) -> np.ndarray:
+    """Reconstruct `(T, n_bins)` or `(n_bins,)` log-envelopes from `D <= 48` Mel-600 DCT coeffs."""
+    arr = np.asarray(coeffs, dtype=np.float64)
+    is_1d = arr.ndim == 1
+    mat = arr[None, :] if is_1d else arr
+    n_c = mat.shape[1]
+    _, dec = _mel600_dct_mats(n_dim=max(48, n_c), n_bins=n_bins, sr=sr)
+    out = mat @ dec[:n_c, :]
+    return out[0] if is_1d else out
+
+
+def extract_trueharm_f14_hz(
+    envs: np.ndarray,
+    f0_median_hz: float,
+    *,
+    sr: int = SR,
+    n_fft: int = N_FFT,
+    lpc_order: int = 24,
+    bw_max: float = 680.0,
+) -> list[float]:
+    """Extract F0-adaptive TrueHarmEnv LPC-24 median F1..F4 frequencies (Hz)."""
+    arr = np.asarray(envs, dtype=np.float64)
+    if arr.ndim != 2 or len(arr) < 8:
+        return []
+    freqs = rfftfreq(n_fft, 1.0 / sr)
+    hi_mask = freqs > 7500.0
+    m_ref = (freqs >= 5500.0) & (freqs <= 7500.0)
+    s = float(np.clip((max(65.0, float(f0_median_hz)) / 180.0) ** 0.22, 0.80, 1.16))
+    bands = (
+        (180.0 * s, 860.0 * s),
+        (760.0 * s, 2380.0 * s),
+        (2050.0 * s, 3450.0 * s),
+        (3050.0 * s, 4550.0 * s),
+    )
+
+    step = max(1, len(arr) // 240)
+    sub = arr[::step].copy()
+    if np.any(hi_mask) and np.any(m_ref):
+        hi_cap = (np.mean(sub[:, m_ref], axis=1) - 2.0)[:, None]
+        sub[:, hi_mask] = np.minimum(sub[:, hi_mask], hi_cap)
+
+    a_lpc, _ = env_to_lpc(sub, order=lpc_order, n_fft=n_fft)
+    f_lists: list[list[float]] = [[], [], [], []]
+    for row in a_lpc:
+        roots = np.roots(row)
+        roots = roots[np.imag(roots) > 1e-4]
+        if len(roots) == 0:
+            continue
+        frq = np.arctan2(np.imag(roots), np.real(roots)) * (sr / (2.0 * math.pi))
+        bw = -np.log(np.clip(np.abs(roots), 1e-6, 0.9999)) * (sr / math.pi)
+        valid = (bw > 20.0) & (bw < bw_max) & (frq >= 150.0) & (frq <= 5000.0)
+        cand = sorted(zip(frq[valid], bw[valid]), key=lambda x: x[0])
+        if len(cand) < 3:
+            continue
+        last_f = 0.0
+        for bi, (lo_b, hi_b) in enumerate(bands):
+            in_b = [(float(f), float(b)) for f, b in cand if max(lo_b, last_f + 220.0) <= f <= hi_b]
+            if not in_b:
+                continue
+            mid = 0.5 * (lo_b + hi_b)
+            best_f, _ = min(in_b, key=lambda x: x[1] + 0.12 * abs(x[0] - mid))
+            f_lists[bi].append(best_f)
+            last_f = best_f
+
+    if any(len(fl) < 5 for fl in f_lists):
+        return []
+    return [round(float(np.median(fl)), 1) for fl in f_lists]
+
+
+def encode_manifold_codebook_b64(
+    cb_v_cep: np.ndarray,
+    cb_v_bap6: np.ndarray,
+    cb_u_cep: np.ndarray,
+    tv_std_4_16: np.ndarray,
+    *,
+    magic: bytes = b"PBM5",
+) -> str:
+    """Serialize compact int8-quantized medoid codebook with pure stdlib struct+zlib+base64 (zero pickle)."""
+    if magic not in (b"PBM4", b"PBM5"):
+        raise ValueError(f"Unsupported manifold codebook magic: {magic!r}")
+    kv, n_cv = int(cb_v_cep.shape[0]), int(cb_v_cep.shape[1]) if cb_v_cep.size else 48
+    ku = int(cb_u_cep.shape[0]) if cb_u_cep.size else 0
+    n_cu = int(cb_u_cep.shape[1]) if cb_u_cep.size else 28
+    chunks = [struct.pack("<4sHHHH", magic, kv, n_cv, ku, n_cu)]
+
+    if kv > 0:
+        mv, hv, qv = _quantize_cep_int8(np.asarray(cb_v_cep, dtype=np.float64))
+        qb = np.clip(np.round(np.asarray(cb_v_bap6, dtype=np.float64) * 255.0), 0, 255).astype(np.uint8)
+        sd_f16 = np.asarray(tv_std_4_16, dtype=np.float16)
+        chunks.extend([mv.tobytes(), hv.tobytes(), np.ascontiguousarray(qv).tobytes(), np.ascontiguousarray(qb).tobytes(), sd_f16.tobytes()])
+
+    if ku > 0:
+        mu_u, hu_u, qu_u = _quantize_cep_int8(np.asarray(cb_u_cep, dtype=np.float64))
+        chunks.extend([mu_u.tobytes(), hu_u.tobytes(), np.ascontiguousarray(qu_u).tobytes()])
+
+    raw = b"".join(chunks)
+    return base64.b64encode(zlib.compress(raw, level=9)).decode("ascii")
+
+
+@lru_cache(maxsize=16)
+def decode_manifold_codebook_with_format_b64(
+    b64_str: str,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, bool]:
+    """Decode `PBM4` (linear cep48) or `PBM5` (Mel-600 DCT48) codebook into `(cb_v, cb_b, cb_u, tv_std, is_mel)`."""
+    if not b64_str:
+        return (
+            np.zeros((0, 48), dtype=np.float64),
+            np.zeros((0, N_BAP), dtype=np.float64),
+            np.zeros((0, 28), dtype=np.float64),
+            np.zeros(12, dtype=np.float64),
+            False,
+        )
+    raw = zlib.decompress(base64.b64decode(b64_str.encode("ascii")))
+    magic, kv, n_cv, ku, n_cu = struct.unpack_from("<4sHHHH", raw, 0)
+    if magic not in (b"PBM4", b"PBM5"):
+        raise ValueError(f"Unsupported manifold codebook header: {magic!r}")
+    is_mel_warped = magic == b"PBM5"
+    pos = 12
+    if kv > 0:
+        mv = np.frombuffer(raw, dtype=np.float16, count=n_cv, offset=pos)
+        pos += n_cv * 2
+        hv = np.frombuffer(raw, dtype=np.float16, count=n_cv, offset=pos)
+        pos += n_cv * 2
+        qv = np.frombuffer(raw, dtype=np.int8, count=kv * n_cv, offset=pos).reshape(kv, n_cv)
+        pos += kv * n_cv
+        cb_v = _dequantize_cep_int8(mv, hv, qv)
+        qb = np.frombuffer(raw, dtype=np.uint8, count=kv * N_BAP, offset=pos).reshape(kv, N_BAP)
+        pos += kv * N_BAP
+        cb_b = np.clip(qb.astype(np.float64) / 255.0, 0.004, 0.985)
+        tv_std = np.frombuffer(raw, dtype=np.float16, count=12, offset=pos).astype(np.float64).copy()
+        pos += 12 * 2
+    else:
+        cb_v = np.zeros((0, 48), dtype=np.float64)
+        cb_b = np.zeros((0, N_BAP), dtype=np.float64)
+        tv_std = np.zeros(12, dtype=np.float64)
+
+    if ku > 0:
+        mu_u = np.frombuffer(raw, dtype=np.float16, count=n_cu, offset=pos)
+        pos += n_cu * 2
+        hu_u = np.frombuffer(raw, dtype=np.float16, count=n_cu, offset=pos)
+        pos += n_cu * 2
+        qu_u = np.frombuffer(raw, dtype=np.int8, count=ku * n_cu, offset=pos).reshape(ku, n_cu)
+        cb_u = _dequantize_cep_int8(mu_u, hu_u, qu_u)
+    else:
+        cb_u = np.zeros((0, 28), dtype=np.float64)
+
+    return cb_v, cb_b, cb_u, tv_std, is_mel_warped
+
+
+@lru_cache(maxsize=16)
+def decode_manifold_codebook_b64(b64_str: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Decode compact V4/V5 medoid codebook into `(cb_v_coeffs, cb_v_bap6, cb_u_cep, tv_std_4_16)`."""
+    cb_v, cb_b, cb_u, tv_std, _ = decode_manifold_codebook_with_format_b64(b64_str)
+    return cb_v, cb_b, cb_u, tv_std
 
 
 @lru_cache(maxsize=2)
@@ -42,22 +484,22 @@ def _syl_band_sos(sr: int = SR) -> np.ndarray:
 
 
 def _estimate_syllable_rate_hz(waves_24k: list[np.ndarray], sr: int = SR) -> float:
-    """Estimate active syllable rate (Hz) via smoothed 300-3000 Hz envelope local peaks."""
+    """Estimate active syllable rate (Hz) via smoothed 300-3000 Hz envelope prominent peaks."""
     sos = _syl_band_sos(sr)
     step = max(1, int(round(0.010 * sr)))  # 10 ms step
-    win = max(step, int(round(0.020 * sr)))  # 20 ms RMS window
-    k_sm = np.hanning(6)
+    win = max(step, int(round(0.025 * sr)))  # 25 ms RMS window
+    k_sm = np.hanning(10)  # ~90 ms syllable-envelope smoothing prevents pitch-ripple false peaks
     k_sm /= np.sum(k_sm)
 
     tot_peaks = 0
     tot_active_s = 0.0
     for wav in waves_24k:
         arr = np.asarray(wav, dtype=np.float64).ravel()
-        if len(arr) < win * 4:
+        if len(arr) < win * 6:
             continue
         bp = sosfiltfilt(sos, arr)
         n_fr = 1 + (len(bp) - win) // step
-        if n_fr < 12:
+        if n_fr < 15:
             continue
         idx = np.arange(n_fr)[:, None] * step + np.arange(win)[None, :]
         rms = np.sqrt(np.mean(bp[idx] ** 2, axis=1) + 1e-18)
@@ -65,19 +507,21 @@ def _estimate_syllable_rate_hz(waves_24k: list[np.ndarray], sr: int = SR) -> flo
         p95 = float(np.percentile(sm, 95))
         if p95 <= 1e-6:
             continue
-        tot_active_s += float(np.sum(sm > 0.10 * p95)) * (step / float(sr))
+        tot_active_s += float(np.sum(sm > 0.12 * p95)) * (step / float(sr))
 
-        min_val = 0.18 * p95
+        min_val = 0.24 * p95
+        min_prom = 0.08 * p95
         last_pk = -100
         for j in range(1, len(sm) - 1):
             if sm[j] >= min_val and sm[j] > sm[j - 1] and sm[j] >= sm[j + 1]:
-                if j - last_pk >= 10:  # >= 100 ms spacing
+                loc_min = float(np.min(sm[max(0, j - 6) : min(len(sm), j + 7)]))
+                if (sm[j] - loc_min) >= min_prom and (j - last_pk >= 13):  # >= 130 ms spacing
                     tot_peaks += 1
                     last_pk = j
 
     if tot_active_s < 0.8 or tot_peaks < 2:
         return 4.3
-    return round(float(np.clip(tot_peaks / tot_active_s, 2.2, 7.0)), 3)
+    return round(float(np.clip(tot_peaks / tot_active_s, 2.2, 6.2)), 3)
 
 
 def _extract_chest_glottal_phasor_32(
@@ -99,6 +543,13 @@ def _extract_chest_glottal_phasor_32(
     ctrl_f = np.linspace(0.0, _PHASE_CTRL_HZ, _N_PHASE_CTRL)
     bins_norm = np.arange(n_fft // 2 + 1, dtype=np.float64) / float(n_fft)
 
+    bap01 = np.mean(bap6[:, :2], axis=1)
+    v_cand = voiced & (f0_hz > 50.0)
+    bap_thr = (
+        max(0.34, min(0.65, float(np.percentile(bap01[v_cand], 30)) + 0.08))
+        if np.any(v_cand)
+        else 0.34
+    )
     valid = []
     for i in range(2, max(2, n_fr - 2)):
         if (
@@ -106,7 +557,7 @@ def _extract_chest_glottal_phasor_32(
             and voiced[i]
             and voiced[i + 1]
             and f0_hz[i] > 50.0
-            and float(np.mean(bap6[i, :2])) < 0.34
+            and float(bap01[i]) < bap_thr
         ):
             valid.append(i)
 
@@ -203,6 +654,27 @@ class VoiceCloneProfile:
     glottal_phase_re: list[float]
     glottal_phase_im: list[float]
     glottal_phase_frames: int
+    f0_p10_hz: float = 0.0
+    f0_p90_hz: float = 0.0
+    q8_24_median: float = 0.0
+    voiced_coord_mean: list[float] = field(default_factory=list)
+    voiced_coord_std: list[float] = field(default_factory=list)
+    voiced_anchor_ceps_q18: list[list[float]] = field(default_factory=list)
+    voiced_anchor_bap6: list[list[float]] = field(default_factory=list)
+    voiced_anchor_counts: list[int] = field(default_factory=list)
+    chest_band_rel_np_8: list[float] = field(default_factory=list)
+    uv_strata_ceps_q16: list[list[float]] = field(default_factory=list)
+    uv_strata_centroids_hz: list[float] = field(default_factory=list)
+    uv_strata_count: int = 0
+    creak_subharm_score: float = 0.0
+    f0_agility_st: float = 0.0
+    phrase_declin_st_per_s: float = 0.0
+    pause_ratio: float = 0.0
+    mean_pause_ms: float = 0.0
+    manifold_codebook_b64: str = ""
+    true_f14_hz: list[float] = field(default_factory=list)
+    true_env_mel_q32: list[float] = field(default_factory=list)
+    source_codebook_b64: str = ""
 
     @property
     def voiced_env_mean(self) -> np.ndarray:
@@ -263,6 +735,27 @@ class VoiceCloneProfile:
             glottal_phase_re=[float(x) for x in doc["glottal_phase_re"]],
             glottal_phase_im=[float(x) for x in doc["glottal_phase_im"]],
             glottal_phase_frames=int(doc.get("glottal_phase_frames", 0)),
+            f0_p10_hz=float(doc.get("f0_p10_hz", 0.0)),
+            f0_p90_hz=float(doc.get("f0_p90_hz", 0.0)),
+            q8_24_median=float(doc.get("q8_24_median", 0.0)),
+            voiced_coord_mean=[float(x) for x in doc.get("voiced_coord_mean", [])],
+            voiced_coord_std=[float(x) for x in doc.get("voiced_coord_std", [])],
+            voiced_anchor_ceps_q18=[[float(x) for x in row] for row in doc.get("voiced_anchor_ceps_q18", [])],
+            voiced_anchor_bap6=[[float(x) for x in row] for row in doc.get("voiced_anchor_bap6", [])],
+            voiced_anchor_counts=[int(x) for x in doc.get("voiced_anchor_counts", [])],
+            chest_band_rel_np_8=[float(x) for x in doc.get("chest_band_rel_np_8", [])],
+            uv_strata_ceps_q16=[[float(x) for x in row] for row in doc.get("uv_strata_ceps_q16", [])],
+            uv_strata_centroids_hz=[float(x) for x in doc.get("uv_strata_centroids_hz", [])],
+            uv_strata_count=int(doc.get("uv_strata_count", 0)),
+            creak_subharm_score=float(doc.get("creak_subharm_score", 0.0)),
+            f0_agility_st=float(doc.get("f0_agility_st", 0.0)),
+            phrase_declin_st_per_s=float(doc.get("phrase_declin_st_per_s", 0.0)),
+            pause_ratio=float(doc.get("pause_ratio", 0.0)),
+            mean_pause_ms=float(doc.get("mean_pause_ms", 0.0)),
+            manifold_codebook_b64=str(doc.get("manifold_codebook_b64", "")),
+            true_f14_hz=[float(x) for x in doc.get("true_f14_hz", [])],
+            true_env_mel_q32=[float(x) for x in doc.get("true_env_mel_q32", [])],
+            source_codebook_b64=str(doc.get("source_codebook_b64", "")),
         )
 
     def to_json(self) -> str:
@@ -306,6 +799,8 @@ def extract_clone_profile(
     name: str = "自定义音色",
     profile_id: str | None = None,
     orig_sr_hint: int = SR,
+    include_codebook: bool = True,
+    max_kv: int = 128,
 ) -> VoiceCloneProfile:
     """Extract a compact (< 8 KB JSON) Stage-5-compatible voice clone profile from 1+ 24 kHz clips."""
     wave_list = [np.asarray(w, dtype=np.float64).ravel() for w in waves_24k if np.asarray(w).size > 0]
@@ -316,6 +811,9 @@ def extract_clone_profile(
     f0_list: list[np.ndarray] = []
     env_list: list[np.ndarray] = []
     bap6_list: list[np.ndarray] = []
+    tv_true_list: list[np.ndarray] = []
+    tb_true_list: list[np.ndarray] = []
+    tu_true_list: list[np.ndarray] = []
     manner_env_bins: dict[int, list[np.ndarray]] = {1: [], 2: [], 3: []}
     tilts: list[float] = []
     hnrs: list[float] = []
@@ -326,13 +824,22 @@ def extract_clone_profile(
     sharps: list[float] = []
     u_slopes: list[float] = []
     u_rels: list[float] = []
+    u_act_norm_list: list[np.ndarray] = []
+    u_act_cent_list: list[np.ndarray] = []
+    agility_runs: list[float] = []
+    declin_slopes: list[float] = []
+    pause_frames_tot = 0
+    active_span_tot = 0
+    pause_ms_list: list[float] = []
     phase_vecs: list[np.ndarray] = []
     phase_counts: list[int] = []
     n_fmt_total = 0
 
+    m_act_band = (freqs >= 150.0) & (freqs <= 7500.0)
     max_ph_per_clip = max(24, 80 // max(1, len(wave_list)))
     for wav in wave_list:
         feats, b_gt8 = analyze_v9(wav, sr=SR, hop_ms=5.0, n_fft=N_FFT)
+        feats_uv = _patch_unsmoothed_uv_env(wav, feats, sr=SR, n_fft=N_FFT)
         bap6 = np.clip(np.concatenate([feats.bap[:, :4], b_gt8], axis=1), 0.005, 0.99)
         assert bap6.shape[1] == N_BAP
 
@@ -343,6 +850,10 @@ def extract_clone_profile(
             ve_norm = normalize_env_shared_band(feats.log_env[v_mask], freqs)
             env_list.append(ve_norm)
             bap6_list.append(bap6[v_mask])
+            v_true_env = _compute_true_harmonic_voiced_env(wav, feats.f0_hz, v_mask, sr=SR, hop=HOP, n_fft=N_FFT)
+            tv_true_list.append(normalize_env_shared_band(v_true_env[v_mask], freqs))
+            if include_codebook:
+                tb_true_list.append(np.clip(bap6[v_mask] * 0.50, 0.004, 0.985))
             h1_h2s.append(_measure_h1_h2_db(wav, feats.f0_hz, v_mask, sr=SR, hop_samples=HOP))
             sh_db, _ = _measure_bri_stats(feats.log_env, v_mask, N_FFT, freqs)
             sharps.append(sh_db)
@@ -361,6 +872,50 @@ def extract_clone_profile(
                 phase_vecs.append(ph32 * float(n_ph))
                 phase_counts.append(n_ph)
 
+            # Frame-to-frame F0 agility and breath-group phrase declination
+            v_int = v_mask.astype(np.int8)
+            dv = np.diff(np.pad(v_int, (1, 1)))
+            v_starts = np.where(dv == 1)[0]
+            v_ends = np.where(dv == -1)[0]
+            for s_i, e_i in zip(v_starts, v_ends):
+                if e_i - s_i >= 6:
+                    abs_df0 = np.abs(np.diff(12.0 * np.log2(feats.f0_hz[s_i:e_i])))
+                    if abs_df0.size >= 4:
+                        agility_runs.append(float(np.percentile(abs_df0, 80)))
+
+            # Bridge short gaps <= 180 ms (36 frames) to measure breath-group declination
+            bridged = v_mask.copy()
+            for s_g, e_g in zip(v_ends[:-1], v_starts[1:]):
+                if (e_g - s_g) <= 36:
+                    bridged[s_g:e_g] = True
+            bi = np.diff(np.pad(bridged.astype(np.int8), (1, 1)))
+            for bs, be in zip(np.where(bi == 1)[0], np.where(bi == -1)[0]):
+                if (be - bs) * HOP / float(SR) >= 0.45:
+                    sub_idx = np.where(v_mask[bs:be])[0] + bs
+                    if sub_idx.size >= 24:
+                        t_s = sub_idx * (HOP / float(SR))
+                        y_st = 12.0 * np.log2(feats.f0_hz[sub_idx])
+                        slope_st_s, _ = np.polyfit(t_s - float(np.mean(t_s)), y_st, 1)
+                        if math.isfinite(float(slope_st_s)):
+                            declin_slopes.append(float(slope_st_s))
+
+            # Internal pause ratio & mean pause duration inside active utterance boundaries
+            e_frame = np.mean(feats.log_env[:, m_act_band], axis=1)
+            v_ref_lvl = float(np.median(e_frame[v_mask]))
+            noise_lvl = float(np.percentile(e_frame, 10))
+            active_m = v_mask | (e_frame > max(v_ref_lvl - 4.8, noise_lvl + 1.0))
+            act_idx = np.where(active_m)[0]
+            if act_idx.size >= 20:
+                a0, a1 = int(act_idx[0]), int(act_idx[-1]) + 1
+                active_span_tot += a1 - a0
+                sil_sub = (~active_m[a0:a1]).astype(np.int8)
+                ds = np.diff(np.pad(sil_sub, (1, 1)))
+                for ps, pe in zip(np.where(ds == 1)[0], np.where(ds == -1)[0]):
+                    plen = int(pe - ps)
+                    if 12 <= plen <= 200:  # 60 ms .. 1000 ms
+                        pause_frames_tot += plen
+                        pause_ms_list.append(plen * 1000.0 * HOP / float(SR))
+
         if int(np.sum(u_mask)) >= 3 and int(np.sum(v_mask)) >= 3:
             u_mean = np.mean(feats.log_env[u_mask], axis=0)
             m_hi = (freqs >= 1000.0) & (freqs <= 7200.0)
@@ -370,6 +925,20 @@ def extract_clone_profile(
             u_lvl = float(np.median(np.mean(feats.log_env[u_mask][:, m_uv_lvl], axis=1)))
             u_slopes.append(float(slope_np))
             u_rels.append(float(np.clip(u_lvl - v_lvl, -3.5, 0.5)))
+
+            # Active unvoiced consonant frames (excluding silence) for 6-stratum manifold
+            m_uv_act = (freqs >= 400.0) & (freqs <= 8500.0)
+            e_uv = np.mean(feats_uv.log_env[:, m_uv_act], axis=1)
+            v_uv_ref = float(np.median(e_uv[v_mask]))
+            n_uv_fl = float(np.percentile(e_uv, 10))
+            u_act_mask = u_mask & (e_uv > max(v_uv_ref - 4.5, n_uv_fl + 1.0))
+            if int(np.sum(u_act_mask)) >= 2:
+                u_norm, u_cent = compute_uv_norm_and_centroids(feats_uv.log_env[u_act_mask], freqs)
+                u_act_norm_list.append(u_norm)
+                u_act_cent_list.append(u_cent)
+                if include_codebook:
+                    u_env_sub = feats_uv.log_env[u_act_mask]
+                    tu_true_list.append(u_env_sub - np.mean(u_env_sub[:, m_uv_act], axis=1, keepdims=True))
 
         lt = eval_m.compute_ltas_metrics(wav, sr=SR)
         if lt and lt.get("tilt_db_oct") is not None and math.isfinite(float(lt["tilt_db_oct"])):
@@ -393,6 +962,8 @@ def extract_clone_profile(
 
     log_f0 = np.log(f0_all)
     f0_med = float(np.median(f0_all))
+    f0_p10 = round(float(np.percentile(f0_all, 10)), 2) if len(f0_all) > 4 else 0.0
+    f0_p90 = round(float(np.percentile(f0_all, 90)), 2) if len(f0_all) > 4 else 0.0
     f0_std = float(np.clip(np.std(log_f0), 0.05, 0.45)) if len(log_f0) > 2 else 0.14
     iqr_st = (
         float(12.0 * (np.percentile(log_f0, 75) - np.percentile(log_f0, 25)) / math.log(2.0))
@@ -401,6 +972,8 @@ def extract_clone_profile(
     )
 
     env_all = np.concatenate(env_list, axis=0)
+    cep_v = log_env_to_cep(env_all, n_cep=28) if len(env_all) > 0 else np.zeros((0, 28), dtype=np.float64)
+    q8_24_med = round(float(np.median(np.sqrt(np.sum(cep_v[:, 8:24] ** 2, axis=1)))), 3) if len(cep_v) > 0 else 0.0
     voiced_env_raw = normalize_env_shared_band(np.mean(env_all, axis=0), freqs)
     voiced_ceps_q32 = _ceps_encode(voiced_env_raw, n_fft=N_FFT, q_max=Q_ENV_STORE)
     voiced_env_smooth = _ceps_decode(voiced_ceps_q32, n_fft=N_FFT)
@@ -435,6 +1008,126 @@ def extract_clone_profile(
 
     pid = profile_id or uuid.uuid4().hex[:10]
     syl_rate = _estimate_syllable_rate_hz(wave_list, sr=SR)
+    f1_med = round(float(np.average([v for v, _ in f1s], weights=[w for _, w in f1s])) if f1s else 500.0, 1)
+    f2_med = round(float(np.average([v for v, _ in f2s], weights=[w for _, w in f2s])) if f2s else 1750.0, 1)
+    f3_med = round(float(np.average([v for v, _ in f3s], weights=[w for _, w in f3s])) if f3s else 2900.0, 1)
+    hnr_med = round(float(np.median(hnrs)) if hnrs else 14.0, 2)
+
+    # V3 speaker-agnostic 12-anchor voiced manifold & per-anchor BAP6
+    voiced_coord_mean_l: list[float] = []
+    voiced_coord_std_l: list[float] = []
+    voiced_anchor_ceps_q18: list[list[float]] = []
+    voiced_anchor_bap6: list[list[float]] = []
+    voiced_anchor_counts: list[int] = []
+    if len(env_all) >= 16:
+        raw_coords = compute_canonical_voiced_coords(env_all, freqs, f1_med, f2_med, f3_med)
+        c_mean = np.mean(raw_coords, axis=0)
+        c_std = np.maximum(np.std(raw_coords, axis=0), 0.08)
+        z_coords = (raw_coords - c_mean[None, :]) / c_std[None, :]
+        w_anc = voiced_anchor_weights(z_coords)
+        w_sums = np.sum(w_anc, axis=0)
+        resid_all = env_all - voiced_env_smooth[None, :]
+
+        voiced_coord_mean_l = [round(float(x), 4) for x in c_mean]
+        voiced_coord_std_l = [round(float(x), 4) for x in c_std]
+        voiced_anchor_counts = [int(round(float(x))) for x in w_sums]
+        for k in range(N_VOICED_ANCHORS):
+            wk = float(w_sums[k])
+            if wk >= 1.0:
+                dk = normalize_env_shared_band((w_anc[:, k] @ resid_all) / wk, freqs)
+                bk = np.clip((w_anc[:, k] @ bap6_all) / wk, 0.005, 0.985)
+            else:
+                dk = np.zeros_like(voiced_env_smooth)
+                bk = np.asarray(bap6_med, dtype=np.float64)
+            ceps_k = _ceps_encode(dk, n_fft=N_FFT, q_max=Q_ANCHOR_STORE)
+            voiced_anchor_ceps_q18.append([round(float(x), 3) for x in ceps_k])
+            voiced_anchor_bap6.append([round(float(x), 3) for x in bk])
+
+    # V3 8-band sub-1.3 kHz chest profile & V9 TrueHarmEnv descriptors
+    tv_cat = np.concatenate(tv_true_list, axis=0) if tv_true_list else None
+    if tv_cat is not None and len(tv_cat) >= 16:
+        chest_band_rel_np_8 = _compute_chest_band_rel_np_8(tv_cat, freqs)
+        true_f14_hz = extract_trueharm_f14_hz(tv_cat, f0_med, sr=SR, n_fft=N_FFT)
+        c_mel_all = log_env_to_mel_dct(tv_cat, n_dim=48, sr=SR)
+        true_env_mel_q32 = [round(float(x), 4) for x in np.mean(c_mel_all[:, :32], axis=0)]
+    else:
+        chest_band_rel_np_8 = _compute_chest_band_rel_np_8(env_all, freqs)
+        true_f14_hz = []
+        c_mel_all = np.zeros((0, 48), dtype=np.float64)
+        true_env_mel_q32 = []
+
+    # V3 6-stratum centroid-ordered unvoiced consonant manifold
+    uv_strata_ceps_q16: list[list[float]] = []
+    uv_strata_centroids_hz: list[float] = []
+    uv_strata_count = 0
+    if u_act_norm_list:
+        u_all = np.concatenate(u_act_norm_list, axis=0)
+        c_all = np.concatenate(u_act_cent_list)
+        uv_strata_count = int(len(c_all))
+        if uv_strata_count >= 12:
+            order = np.argsort(c_all)
+            bins = np.array_split(order, N_UV_STRATA)
+            for b_idx in bins:
+                if b_idx.size == 0:
+                    uv_strata_ceps_q16.append([0.0] * (Q_UV_STORE + 1))
+                    uv_strata_centroids_hz.append(3000.0)
+                else:
+                    ceps_u = _ceps_encode(np.mean(u_all[b_idx], axis=0), n_fft=N_FFT, q_max=Q_UV_STORE)
+                    uv_strata_ceps_q16.append([round(float(x), 3) for x in ceps_u])
+                    uv_strata_centroids_hz.append(round(float(np.median(c_all[b_idx])), 1))
+
+    # V3 source huskiness / low-F0 creak & prosody style descriptors
+    creak_score = _estimate_creak_subharm_score(f0_all, bap6_all, hnr_med)
+    f0_agility = round(float(np.median(agility_runs)), 4) if agility_runs else 0.0
+    phrase_declin = round(float(np.clip(np.median(declin_slopes), -8.0, 4.0)), 3) if declin_slopes else 0.0
+    pause_ratio_v = round(float(np.clip(pause_frames_tot / max(1, active_span_tot), 0.0, 0.45)), 4) if active_span_tot > 0 else 0.0
+    mean_pause_v = round(float(np.median(pause_ms_list)), 1) if pause_ms_list else 0.0
+
+    # V5/V9 True-Harmonic Mel-600 Medoid Codebook (`Kv<=128` voiced, `Ku<=20` unvoiced)
+    manifold_cb_b64 = ""
+    if include_codebook and tv_cat is not None and len(tv_cat) >= 64:
+        tv_mat = tv_cat
+        tb_mat = np.concatenate(tb_true_list, axis=0)
+        c_tv_cep = log_env_to_cep(tv_mat, n_cep=16)
+        tv_std_4_16 = np.std(c_tv_cep[:, 4:16], axis=0)
+        c_key = c_mel_all[:, 1:17]
+        z_tv = (c_key - np.mean(c_key, axis=0)) / np.maximum(np.std(c_key, axis=0), 0.04)
+        kv = min(int(max_kv), max(16, len(tv_mat) // 12))
+        init_v = z_tv[np.linspace(0, len(z_tv) - 1, kv, dtype=int)]
+        cent_v, lab_v = kmeans2(z_tv, init_v, iter=14, minit="matrix", missing="warn")
+        med_v_idx: list[int] = []
+        for k in range(kv):
+            members = np.where(lab_v == k)[0]
+            if len(members) == 0:
+                continue
+            d_m = np.sum((z_tv[members] - cent_v[k]) ** 2, axis=1)
+            med_v_idx.append(int(members[int(np.argmin(d_m))]))
+        cb_v_mel48 = c_mel_all[med_v_idx] if med_v_idx else c_mel_all[:kv]
+        cb_v_bap6 = tb_mat[med_v_idx] if med_v_idx else tb_mat[:kv]
+
+        cb_u_cep28 = np.zeros((0, 28), dtype=np.float64)
+        if tu_true_list:
+            tu_mat = np.concatenate(tu_true_list, axis=0)
+            if len(tu_mat) >= 18:
+                c_tu_all = log_env_to_cep(tu_mat, n_cep=28)
+                cu_key = c_tu_all[:, 1:10]
+                z_tu = (cu_key - np.mean(cu_key, axis=0)) / np.maximum(np.std(cu_key, axis=0), 0.04)
+                ku = min(20, max(6, len(tu_mat) // 24))
+                init_u = z_tu[np.linspace(0, len(z_tu) - 1, ku, dtype=int)]
+                cent_u, lab_u = kmeans2(z_tu, init_u, iter=12, minit="matrix", missing="warn")
+                med_u_idx: list[int] = []
+                for k in range(ku):
+                    members = np.where(lab_u == k)[0]
+                    if len(members) == 0:
+                        continue
+                    d_m = np.sum((z_tu[members] - cent_u[k]) ** 2, axis=1)
+                    med_u_idx.append(int(members[int(np.argmin(d_m))]))
+                if med_u_idx:
+                    cb_u_cep28 = c_tu_all[med_u_idx]
+
+        manifold_cb_b64 = encode_manifold_codebook_b64(
+            cb_v_mel48, cb_v_bap6, cb_u_cep28, tv_std_4_16, magic=b"PBM5"
+        )
 
     return VoiceCloneProfile(
         profile_id=str(pid),
@@ -447,12 +1140,12 @@ def extract_clone_profile(
         f0_log_std=round(f0_std, 4),
         f0_iqr_st=round(float(np.clip(iqr_st, 1.0, 9.0)), 3),
         syllable_rate_hz=syl_rate,
-        f1_median_hz=round(float(np.average([v for v, _ in f1s], weights=[w for _, w in f1s])) if f1s else 500.0, 1),
-        f2_median_hz=round(float(np.average([v for v, _ in f2s], weights=[w for _, w in f2s])) if f2s else 1750.0, 1),
-        f3_median_hz=round(float(np.average([v for v, _ in f3s], weights=[w for _, w in f3s])) if f3s else 2900.0, 1),
+        f1_median_hz=f1_med,
+        f2_median_hz=f2_med,
+        f3_median_hz=f3_med,
         n_formant_frames=int(n_fmt_total),
         tilt_db_per_oct=round(float(np.median(tilts)) if tilts else -3.6, 3),
-        hnr_median_db=round(float(np.median(hnrs)) if hnrs else 14.0, 2),
+        hnr_median_db=hnr_med,
         ope_h1_h2_db=round(float(np.median(h1_h2s)) if h1_h2s else 4.0, 3),
         bri_formant_sharp_db=round(float(np.median(sharps)) if sharps else 4.0, 3),
         bap6_voiced_median=bap6_med,
@@ -464,6 +1157,26 @@ def extract_clone_profile(
         glottal_phase_re=[round(float(x), 5) for x in ph_mean.real],
         glottal_phase_im=[round(float(x), 5) for x in ph_mean.imag],
         glottal_phase_frames=tot_ph_frames,
+        f0_p10_hz=f0_p10,
+        f0_p90_hz=f0_p90,
+        q8_24_median=q8_24_med,
+        voiced_coord_mean=voiced_coord_mean_l,
+        voiced_coord_std=voiced_coord_std_l,
+        voiced_anchor_ceps_q18=voiced_anchor_ceps_q18,
+        voiced_anchor_bap6=voiced_anchor_bap6,
+        voiced_anchor_counts=voiced_anchor_counts,
+        chest_band_rel_np_8=chest_band_rel_np_8,
+        uv_strata_ceps_q16=uv_strata_ceps_q16,
+        uv_strata_centroids_hz=uv_strata_centroids_hz,
+        uv_strata_count=uv_strata_count,
+        creak_subharm_score=creak_score,
+        f0_agility_st=f0_agility,
+        phrase_declin_st_per_s=phrase_declin,
+        pause_ratio=pause_ratio_v,
+        mean_pause_ms=mean_pause_v,
+        manifold_codebook_b64=manifold_cb_b64,
+        true_f14_hz=true_f14_hz,
+        true_env_mel_q32=true_env_mel_q32,
     )
 
 
@@ -488,18 +1201,73 @@ def extract_clone_profile_from_wavs(
     )
 
 
+def _populate_source_trueharm_fields(
+    prof: VoiceCloneProfile,
+    ctrl_envs: list[np.ndarray],
+    ctrl_baps: list[np.ndarray],
+    ctrl_f0s: list[np.ndarray],
+    *,
+    max_kv: int = 32,
+) -> VoiceCloneProfile:
+    """Attach synthesis-domain TrueHarmEnv F1-4, Mel-32 mean, and compact PBM5 calibration codebook."""
+    from dataclasses import replace as dc_replace
+
+    if not ctrl_envs:
+        return prof
+    env_mat = np.concatenate(ctrl_envs, axis=0)
+    bap_mat = np.concatenate(ctrl_baps, axis=0)
+    f0_cat = np.concatenate(ctrl_f0s)
+    if len(env_mat) < 32:
+        return prof
+    f0_m = float(np.median(f0_cat)) if len(f0_cat) > 0 else float(prof.f0_median_hz)
+    f14 = extract_trueharm_f14_hz(env_mat, f0_m, sr=SR, n_fft=N_FFT)
+    c_mel = log_env_to_mel_dct(env_mat, n_dim=48, sr=SR)
+    mel_q32 = [round(float(x), 4) for x in np.mean(c_mel[:, :32], axis=0)]
+
+    kv = min(int(max_kv), max(16, len(env_mat) // 16))
+    c_key = c_mel[:, 1:17]
+    z = (c_key - np.mean(c_key, axis=0)) / np.maximum(np.std(c_key, axis=0), 0.04)
+    init = z[np.linspace(0, len(z) - 1, kv, dtype=int)]
+    cent, lab = kmeans2(z, init, iter=14, minit="matrix", missing="warn")
+    med_idx = [
+        int(members[int(np.argmin(np.sum((z[members] - cent[k]) ** 2, axis=1)))])
+        for k in range(kv)
+        for members in (np.where(lab == k)[0],)
+        if len(members) > 0
+    ]
+    cb_mel = c_mel[med_idx] if med_idx else c_mel[:kv]
+    cb_bap = bap_mat[med_idx] if med_idx else bap_mat[:kv]
+    tv_std = np.std(log_env_to_cep(env_mat, n_cep=16)[:, 4:16], axis=0)
+    cb_b64 = encode_manifold_codebook_b64(
+        cb_mel, cb_bap, np.zeros((0, 28), dtype=np.float64), tv_std, magic=b"PBM5"
+    )
+    return dc_replace(
+        prof,
+        true_f14_hz=f14 if len(f14) == 4 else prof.true_f14_hz,
+        true_env_mel_q32=mel_q32,
+        source_codebook_b64=cb_b64,
+    )
+
+
 def build_base_speaker_profile(
     out_path: Path = BASE_SPEAKER_PROFILE_PATH,
     *,
     n_utts: int = 12,
 ) -> VoiceCloneProfile:
-    """Build analyzer-matched Stage 5 base speaker profile strictly from `TRAIN_IDS`."""
+    """Build analyzer-matched Stage 7/5 base speaker profile strictly from `TRAIN_IDS`."""
     from exp_20_pybot_larynx.acoustics.knowledge import get_splits, load_v15_index_cached
     from exp_20_pybot_larynx.acoustics.knowledge_stage5 import AcousticKnowledgeStage5
+    from exp_20_pybot_larynx.acoustics.knowledge_stage7 import (
+        DEFAULT_UV_LEVEL_BOOST_DB_S7,
+        STAGE7_KNOWLEDGE_PATH,
+        AcousticKnowledgeStage7,
+    )
     from exp_20_pybot_larynx.arbiter import Arbiter
     from exp_20_pybot_larynx.frontend.prosody_stage5 import render_stage5_utterance
+    from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
     from exp_20_pybot_larynx.rules import default_stage5_rules
     from exp_v14_fluent_zh_tts.eval_v14 import _rms_norm
+    from exp_v15_bznsyp_tts.index_bznsyp_v15 import load_speaker_assets_v15
 
     train_ids, dev_60, held_20 = get_splits()
     assert not (set(train_ids) & set(dev_60)) and not (set(train_ids) & set(held_20))
@@ -515,25 +1283,65 @@ def build_base_speaker_profile(
         if len(picked) >= n_utts:
             break
 
-    kb5 = AcousticKnowledgeStage5.load()
     arbiter = Arbiter()
     rules5 = default_stage5_rules()
-
+    freqs = rfftfreq(N_FFT, 1.0 / SR)
     waves: list[np.ndarray] = []
-    for idx_u, uid in enumerate(picked):
-        txt = str(metas[uid]["text"])
-        wav, _ = render_stage5_utterance(
-            txt,
-            f"base_prof_{uid}",
-            kb5,
-            arbiter=arbiter,
-            rules=rules5,
-            glottal_mode="parametric_lf",
-            seed=7000 + idx_u,
-        )
-        waves.append(_rms_norm(wav, target_dbfs=-20.0))
+    ctrl_envs: list[np.ndarray] = []
+    ctrl_baps: list[np.ndarray] = []
+    ctrl_f0s: list[np.ndarray] = []
 
-    prof = extract_clone_profile(waves, name="BZNSYP_STAGE5_BASE", profile_id="base_stage5", orig_sr_hint=SR)
+    if STAGE7_KNOWLEDGE_PATH.exists():
+        from pybot_webui.crossling import build_zh_run_control
+        from pybot_webui.presets import VoiceParams
+
+        kb7 = AcousticKnowledgeStage7.load(STAGE7_KNOWLEDGE_PATH)
+        coh = np.asarray(load_speaker_assets_v15()["glottal_bank"].coherent_phasor, dtype=np.complex128)
+        for idx_u, uid in enumerate(picked):
+            txt = str(metas[uid]["text"])
+            vp = VoiceParams(seed=7000 + idx_u)
+            ctrl, _ = build_zh_run_control(txt, f"base_prof_{uid}", kb7, arbiter, rules5, vp)
+            vm = ctrl.voiced & (ctrl.f0_hz > 40.0)
+            if np.any(vm):
+                ctrl_envs.append(normalize_env_shared_band(ctrl.log_env[vm], freqs))
+                ctrl_baps.append(np.clip(ctrl.bap[vm], 0.004, 0.985))
+                ctrl_f0s.append(ctrl.f0_hz[vm])
+            wav = synthesize_larynx_v2(
+                ctrl,
+                glottal_mode="dynamic_coherent",
+                coherent_phasor=coh,
+                uv_level_boost_db=DEFAULT_UV_LEVEL_BOOST_DB_S7,
+                seed=7000 + idx_u,
+            )
+            waves.append(_rms_norm(wav, target_dbfs=-20.0))
+    else:
+        kb5 = AcousticKnowledgeStage5.load()
+        for idx_u, uid in enumerate(picked):
+            txt = str(metas[uid]["text"])
+            wav, ctrl = render_stage5_utterance(
+                txt,
+                f"base_prof_{uid}",
+                kb5,
+                arbiter=arbiter,
+                rules=rules5,
+                glottal_mode="parametric_lf",
+                seed=7000 + idx_u,
+            )
+            vm = ctrl.voiced & (ctrl.f0_hz > 40.0)
+            if np.any(vm):
+                ctrl_envs.append(normalize_env_shared_band(ctrl.log_env[vm], freqs))
+                ctrl_baps.append(np.clip(ctrl.bap[vm], 0.004, 0.985))
+                ctrl_f0s.append(ctrl.f0_hz[vm])
+            waves.append(_rms_norm(wav, target_dbfs=-20.0))
+
+    prof = extract_clone_profile(
+        waves,
+        name="BZNSYP_STAGE5_BASE",
+        profile_id="base_stage5",
+        orig_sr_hint=SR,
+        include_codebook=False,
+    )
+    prof = _populate_source_trueharm_fields(prof, ctrl_envs, ctrl_baps, ctrl_f0s, max_kv=24)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(prof.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     load_base_speaker_profile.cache_clear()
@@ -542,8 +1350,79 @@ def build_base_speaker_profile(
 
 @lru_cache(maxsize=2)
 def load_base_speaker_profile(path: Path | str = BASE_SPEAKER_PROFILE_PATH) -> VoiceCloneProfile:
-    """Load the cached analyzer-matched Stage 5 base speaker profile (building if absent)."""
+    """Load the cached analyzer-matched Stage 5/7 base speaker profile (building if absent)."""
     p = Path(path)
     if not p.exists():
         return build_base_speaker_profile(p)
     return VoiceCloneProfile.from_json(p.read_text(encoding="utf-8"))
+
+
+_EN_SOURCE_CAL_TEXTS: tuple[str, ...] = (
+    "The quick brown fox jumps over the lazy dog near the quiet river.",
+    "Bright lanterns glowed along the harbor as cool autumn winds drifted inland.",
+    "Clear communication helps every team finish difficult engineering projects on schedule.",
+    "Warm coffee and fresh toasted bread filled the small kitchen every morning.",
+    "Scientists carefully measured the wooden acoustic chamber before recording each phrase.",
+    "Several musicians tuned their strings quietly while the audience waited patiently.",
+    "Modern digital filters shape resonant frequencies without needing heavy neural networks.",
+    "Heavy rain tapped steadily against the tall glass windows throughout the afternoon.",
+)
+
+
+def build_en_source_profile(out_path: Path = EN_SOURCE_PROFILE_PATH) -> VoiceCloneProfile:
+    """Build single-pass native Stage 10 EN source profile strictly from calibration sentences."""
+    from exp_20_pybot_larynx.acoustics.knowledge_stage7 import DEFAULT_UV_LEVEL_BOOST_DB_S7
+    from exp_20_pybot_larynx.crossling.en_stage10_renderer import build_stage10_en_control
+    from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
+    from exp_v14_fluent_zh_tts.eval_v14 import _rms_norm
+    from exp_v15_bznsyp_tts.index_bznsyp_v15 import load_speaker_assets_v15
+    from pybot_webui.presets import VoiceParams
+
+    coh = np.asarray(load_speaker_assets_v15()["glottal_bank"].coherent_phasor, dtype=np.complex128)
+    freqs = rfftfreq(N_FFT, 1.0 / SR)
+    waves: list[np.ndarray] = []
+    ctrl_envs: list[np.ndarray] = []
+    ctrl_baps: list[np.ndarray] = []
+    ctrl_f0s: list[np.ndarray] = []
+
+    for idx_u, txt in enumerate(_EN_SOURCE_CAL_TEXTS):
+        vp = VoiceParams(seed=8200 + idx_u)
+        ctrl, _ = build_stage10_en_control(txt, 205.0, vp, project_to_zh_speaker=False)
+        vm = ctrl.voiced & (ctrl.f0_hz > 40.0)
+        if np.any(vm):
+            ctrl_envs.append(normalize_env_shared_band(ctrl.log_env[vm], freqs))
+            ctrl_baps.append(np.clip(ctrl.bap[vm], 0.004, 0.985))
+            ctrl_f0s.append(ctrl.f0_hz[vm])
+        wav = synthesize_larynx_v2(
+            ctrl,
+            glottal_mode="dynamic_coherent",
+            coherent_phasor=coh,
+            uv_level_boost_db=DEFAULT_UV_LEVEL_BOOST_DB_S7,
+            seed=8200 + idx_u,
+        )
+        waves.append(_rms_norm(wav, target_dbfs=-20.0))
+
+    prof = extract_clone_profile(
+        waves,
+        name="STAGE10_EN_NATIVE",
+        profile_id="en_stage10_native",
+        orig_sr_hint=SR,
+        include_codebook=False,
+    )
+    prof = _populate_source_trueharm_fields(prof, ctrl_envs, ctrl_baps, ctrl_f0s, max_kv=24)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(prof.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    load_en_source_profile.cache_clear()
+    return prof
+
+
+@lru_cache(maxsize=2)
+def load_en_source_profile(path: Path | str = EN_SOURCE_PROFILE_PATH) -> VoiceCloneProfile | None:
+    """Load cached native Stage 10 EN source profile if present and valid."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        return VoiceCloneProfile.from_json(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
