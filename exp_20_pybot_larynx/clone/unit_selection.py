@@ -52,6 +52,7 @@ from exp_20_pybot_larynx.crossling.knowledge_en_stage10 import (
     get_en_stage10_knowledge,
     normalize_stress,
 )
+from exp_20_pybot_larynx.expressive.zh_direction import ZhDirection, apply_zh_direction
 from exp_20_pybot_larynx.larynx.synth import LarynxControl, cep_to_log_env, log_env_to_cep
 from exp_20_pybot_larynx.larynx.synth_v2 import analyze_true_harmonic_env
 from exp_20_pybot_larynx.rules import default_stage5_rules
@@ -528,6 +529,7 @@ def plan_zh_spans_and_control(
     base_coh_phasor: np.ndarray | None = None,
     ceiling: str = "release",
     clone_diag_out: dict[str, Any] | None = None,
+    direction: ZhDirection | None = None,
 ) -> tuple[LarynxControl, np.ndarray | None, list[SyllableSpan]]:
     """Synthesize Stage-7 ZH LarynxControl (+ cloned V10) alongside exact `SyllableSpan`s."""
     kb = kb7 if kb7 is not None else AcousticKnowledgeStage7.load(STAGE7_KNOWLEDGE_PATH)
@@ -554,6 +556,7 @@ def plan_zh_spans_and_control(
         )
         if clone_diag_out is not None:
             clone_diag_out.update(cdiag)
+    ctrl, spans = apply_zh_direction(ctrl, spans, direction)
     return ctrl, eff_ph, spans
 
 

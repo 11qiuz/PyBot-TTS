@@ -52,6 +52,33 @@ from exp_v9_timbre_v3.timbre_cloner_v3 import (
 
 _VTLN_PIVOT_HZ = 7500.0
 
+
+def _naturalize_highband_bap_untouched_b0(
+    bap_v: np.ndarray,
+    tgt_bap_med: np.ndarray,
+    strength: float,
+    alpha_hi: tuple[float, float, float, float, float] = (0.35, 0.55, 0.78, 0.88, 0.88),
+) -> np.ndarray:
+    """Shift voiced high-band BAP (1-12 kHz) toward true-scale target medians with Band 0 untouched.
+
+    Codebook voiced BAP frames were extracted with `bap_scale=0.50`, whereas `tgt.bap6_voiced_median`
+    records the speaker's true `bap_scale=1.0` aperiodicity medians. Keeping Band 0 (0-1 kHz) bit-exact
+    prevents adding low-frequency noise to clean voices while restoring natural HF phase/noise blend.
+    """
+    out_b = np.asarray(bap_v, dtype=np.float64).copy()
+    n_v = len(out_b)
+    if n_v < 4 or out_b.shape[1] != N_BAP or len(tgt_bap_med) != N_BAP:
+        return out_b
+    s_eff = float(np.clip(strength, 0.0, 1.0)) * (float(n_v) / (float(n_v) + 24.0))
+    if s_eff <= 1e-4:
+        return out_b
+    cur_med = np.median(out_b[:, 1:], axis=0)
+    tgt_hi = np.clip(np.asarray(tgt_bap_med[1:], dtype=np.float64), 0.005, 0.985)
+    alphas = np.asarray(alpha_hi, dtype=np.float64) * s_eff
+    shift = alphas * (tgt_hi - cur_med)
+    out_b[:, 1:] = np.clip(out_b[:, 1:] + shift[None, :], 0.005, 0.985)
+    return out_b
+
 # Stage 14c/V9 ceiling-release preset. Keep every knob in one place so V9, V8 (`ceiling="v8"`),
 # and pre-14c (`ceiling="baseline"`) remain directly comparable and reversible.
 _CEILING_PRESET: dict[str, float] = {
@@ -1348,6 +1375,7 @@ def apply_clone_to_control(
                 u_final = (1.0 - w_cb) * out.log_env[u_act_cb] + w_cb * recon_u
                 out.log_env[u_act_cb] = np.clip(u_final, -16.0, 5.0)
 
+    hi_bap_applied = False
     if clone_f0 and s > 0.15 and np.any(v_mask) and not is_self_clone:
         low_f0_rd_cfg = float(cfg.get("low_f0_rd_floor", 0.0))
         if low_f0_rd_cfg > 0.0 and out.rd is not None:
@@ -1382,6 +1410,16 @@ def apply_clone_to_control(
             if len(tgt_bap_arr) == N_BAP and tgt_bap_arr[0] <= 0.04:
                 bap_h[:, 0] = np.minimum(bap_h[:, 0], cfg["bap0_ceiling"])
             out.bap[v_mask] = bap_h
+
+        if ceiling != "baseline":
+            tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
+            if len(tgt_bap_arr) == N_BAP and np.all(np.isfinite(tgt_bap_arr)):
+                out.bap[v_mask] = _naturalize_highband_bap_untouched_b0(
+                    out.bap[v_mask],
+                    tgt_bap_arr,
+                    strength=s,
+                )
+                hi_bap_applied = True
 
         dyn_rd_gain = float(cfg.get("dyn_rd_gain", 0.0))
         if dyn_rd_gain > 0.0 and out.rd is not None and np.count_nonzero(v_mask) >= 4:
@@ -1424,5 +1462,6 @@ def apply_clone_to_control(
         "d_ope_db": round(d_ope_db, 3),
         "w_phasor": round(w_ph, 3),
         "manner_weights": manner_weights,
+        "highband_bap_naturalized": bool(hi_bap_applied),
         "eq_diag": eq_diag,
     }

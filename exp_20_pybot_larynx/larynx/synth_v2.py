@@ -124,6 +124,7 @@ def synthesize_larynx_v2(
     coh_mix: float = 0.55,
     subharm_strength: float = 0.0,
     uv_level_boost_db: float = 0.0,
+    pulse_edge_taper: int = 64,
 ) -> np.ndarray:
     """Synthesize 24 kHz mono speech with dynamic coherent glottal excitation & optional creak."""
     sr = int(ctrl.sr)
@@ -417,6 +418,14 @@ def synthesize_larynx_v2(
                 r1 = int(seg_starts[s_idx_i + 1]) if s_idx_i + 1 < len(seg_starts) else n_pulses
                 ar_hf_phases[r0:r1] = lfilter([ar_in], [1.0, -ar_p], eps_hf[r0:r1], axis=0)
 
+        edge_taper: np.ndarray | None = None
+        ew = min(max(0, int(pulse_edge_taper)), n_fft // 4)
+        if ew > 0:
+            edge_taper = np.ones(n_fft, dtype=np.float64)
+            ramp = 0.5 * (1.0 - np.cos(math.pi * np.arange(ew, dtype=np.float64) / float(ew)))
+            edge_taper[:ew] = ramp
+            edge_taper[-ew:] = ramp[::-1]
+
         chunk_sz = 256
         for c0 in range(0, n_pulses, chunk_sz):
             c1 = min(n_pulses, c0 + chunk_sz)
@@ -454,6 +463,9 @@ def synthesize_larynx_v2(
 
             pulses = irfft(spec_b, n=n_fft, axis=1)
             pulses -= np.mean(pulses, axis=1, keepdims=True)
+            if edge_taper is not None:
+                pulses *= edge_taper[None, :]
+                pulses -= np.mean(pulses, axis=1, keepdims=True)
             pulses *= arr_scale[c0:c1, None]
 
             for k in range(c1 - c0):

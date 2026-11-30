@@ -44,6 +44,10 @@ exp_20_pybot_larynx/acoustics/knowledge_stage5.npz
 exp_20_pybot_larynx/acoustics/knowledge_ctx.npz
 
 # Non-runtime audition HTML pages & historical intermediate stage logs inside Git
+docs/*-listen.html
+docs/voice-cue-*.html
+docs/sparkle-invisible-gf-upgrade.html
+exp_20_pybot_larynx/clone/*listen*.html
 exp_20_pybot_larynx/listen*.html
 exp_20_pybot_larynx/stage[0-9]_results.json
 exp_20_pybot_larynx/stage9b_*_results.json

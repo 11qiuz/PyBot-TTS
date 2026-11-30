@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 import io
@@ -54,7 +55,7 @@ from exp_20_pybot_larynx.larynx.timbre_synth import (
 from exp_20_pybot_larynx.rules import default_stage0_rules, default_stage5_rules
 from exp_v15_bznsyp_tts.index_bznsyp_v15 import load_speaker_assets_v15
 from pybot_webui import DEFAULT_SAVE_DIR, HOP, N_BINS, N_FFT, SR
-from pybot_webui.crossling import build_utterance_control, soften_mixed_onset_levels
+from pybot_webui.crossling import EnglishPhoneSpan, build_utterance_control, soften_mixed_onset_levels
 from pybot_webui.presets import (
     EMOTION_METADATA,
     INLINE_TAG_CHIPS,
@@ -273,6 +274,10 @@ class ClipRecord:
 
 class LarynxStudioEngine:
     """Thread-safe PyBot-Larynx Stage 4 synthesis engine with in-memory clip management."""
+
+    def _render_larynx_v2(self, control: LarynxControl, **kwargs: Any) -> np.ndarray:
+        """Render a Stage 7 control trajectory with the resolved Studio settings."""
+        return synthesize_larynx_v2(control, **kwargs)
 
     def __init__(
         self,
@@ -514,6 +519,8 @@ class LarynxStudioEngine:
         *,
         clip_id: str | None = None,
         clone_ceiling: str | None = None,
+        spectral_envelope_transform: Callable[[LarynxControl], np.ndarray] | None = None,
+        english_phone_transform: Callable[[LarynxControl, list[EnglishPhoneSpan]], LarynxControl] | None = None,
     ) -> ClipRecord:
         """Synthesize one text segment and store/update it in the in-memory clip store."""
         self.ensure_ready()
@@ -530,17 +537,28 @@ class LarynxStudioEngine:
             if tgt_prof is None:
                 raise ValueError(f"找不到音色模仿档案: {vp.clone_profile_id}")
 
+        use_native_en_clone = bool(
+            tgt_prof is not None
+            and self._en_source_profile is not None
+            and clone_ceiling not in ("baseline", "v8")
+        )
         vp_for_ctrl = vp
         if tgt_prof is not None and vp.clone_rate and self._base_profile is not None:
+            is_pure_en = detect_lang_tag(clean_text) == "en"
+            rate_ref_prof = (
+                self._en_source_profile
+                if (is_pure_en and use_native_en_clone and self._en_source_profile is not None)
+                else self._base_profile
+            )
             rate_ratio = float(
                 np.clip(
-                    tgt_prof.syllable_rate_hz / max(1.0, self._base_profile.syllable_rate_hz),
+                    tgt_prof.syllable_rate_hz / max(1.0, rate_ref_prof.syllable_rate_hz),
                     0.80,
                     1.25,
                 )
             )
             eff_speed = float(np.clip(vp.speed * rate_ratio, 0.60, 1.60))
-            base_pause = max(40.0, float(getattr(self._base_profile, "mean_pause_ms", 120.0) or 120.0))
+            base_pause = max(40.0, float(getattr(rate_ref_prof, "mean_pause_ms", 120.0) or 120.0))
             tgt_pause = float(getattr(tgt_prof, "mean_pause_ms", base_pause) or base_pause)
             pause_ratio = float(np.clip(tgt_pause / base_pause, 0.72, 1.45)) if tgt_pause > 10.0 else 1.0
             eff_pause = float(np.clip(vp.pause_scale * pause_ratio, 0.60, 1.80))
@@ -555,12 +573,8 @@ class LarynxStudioEngine:
         cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]
         t0 = time.perf_counter()
 
-        use_native_en_clone = bool(
-            tgt_prof is not None
-            and self._en_source_profile is not None
-            and clone_ceiling not in ("baseline", "v8")
-        )
         with self._synth_lock:
+            phone_spans = [] if english_phone_transform is not None else None
             base_ctrl, meta = build_utterance_control(
                 clean_text,
                 cid,
@@ -570,6 +584,7 @@ class LarynxStudioEngine:
                 vp_for_ctrl,
                 project_pure_en_to_zh=not use_native_en_clone,
                 clone_target_profile=tgt_prof if use_native_en_clone else None,
+                phone_spans=phone_spans,
             )
             eff_phasor = self._coh_phasor
             clone_diag: dict[str, Any] = {}
@@ -597,6 +612,16 @@ class LarynxStudioEngine:
             mod_ctrl = apply_voice_params(cloned_ctrl, vp, vp.seed)
             synth_params = TimbreSynthParams.from_dict(vp.to_dict())
             mod_ctrl, synth_info = apply_timbre_synth(mod_ctrl, synth_params, seed=vp.seed)
+            if english_phone_transform is not None:
+                if meta["n_zh"] or not phone_spans:
+                    raise ValueError("Phone calibration requires English text and a Stage 10 phone plan")
+                mod_ctrl = english_phone_transform(mod_ctrl, phone_spans)
+            if spectral_envelope_transform is not None:
+                # Expose a snapshot. Only the returned envelope can affect this render.
+                envelope = np.asarray(spectral_envelope_transform(mod_ctrl.copy()), dtype=np.float64)
+                if envelope.shape != mod_ctrl.log_env.shape or not np.all(np.isfinite(envelope)):
+                    raise ValueError("Spectral envelope must be finite and match the original frame and frequency dimensions")
+                mod_ctrl.log_env = envelope.copy()
             spectral_preview = extract_spectral_profile_preview(mod_ctrl, max_frames=16)
 
             hoarse_fry = min(0.15, 0.18 * max(0.0, float(vp.hoarseness) - 0.15)) if float(vp.hoarseness) > 0.15 else 0.0
@@ -614,7 +639,7 @@ class LarynxStudioEngine:
             )
             if isinstance(self._kb, AcousticKnowledgeStage7):
                 eff_gmode = "dynamic_coherent" if vp.glottal_mode == "speaker_coherent" else vp.glottal_mode
-                wav_raw = synthesize_larynx_v2(
+                wav_raw = self._render_larynx_v2(
                     mod_ctrl,
                     glottal_mode=eff_gmode,
                     coherent_phasor=eff_phasor,

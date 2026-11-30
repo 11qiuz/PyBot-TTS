@@ -17,7 +17,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
-from typing import Any, Sequence
+from typing import Any, NamedTuple, Sequence
 import zlib
 
 import numpy as np
@@ -755,6 +755,12 @@ def _project_en_to_bznsyp(
     return proj
 
 
+class EnglishPhoneSpan(NamedTuple):
+    phone: str
+    start: int
+    end: int
+
+
 def build_stage10_en_control(
     text_or_units: str | Sequence[dict[str, Any]],
     base_f0_hz: float,
@@ -775,6 +781,7 @@ def build_stage10_en_control(
     next_boundary_cls: int | None = None,
     clone_target_profile: VoiceCloneProfile | None = None,
     donor_meta_out: dict[str, Any] | None = None,
+    phone_spans: list[EnglishPhoneSpan] | None = None,
 ) -> tuple[LarynxControl, float]:
     """Render English text or EN unit run into Stage 10/12 `LarynxControl` (+ subharmonic strength)."""
     use_sf_pivot = bool(embedded_in_zh and en_kb is None and is_stage12_sf_ready())
@@ -840,6 +847,11 @@ def build_stage10_en_control(
         expressive_drive=expressive_drive if is_proj_pure_en else None,
     )
 
+    if phone_spans is not None:
+        phone_spans.extend(
+            EnglishPhoneSpan(plan["ipa"], int(plan["start_fr"]), int(plan["end_fr"]))
+            for plan in phone_plans if not plan.get("is_pause")
+        )
     eff_gain_scale = (0.055 + 0.080 * expressive_drive) if is_proj_pure_en else (0.14 if not project_to_zh_speaker else 0.08)
     en_ctrl, _ = build_en_stage10_control(
         phone_plans,

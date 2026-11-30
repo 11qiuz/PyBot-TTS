@@ -50,6 +50,7 @@ from exp_20_pybot_larynx.crossling import (
     get_speaker_donor_bank,
 )
 from exp_20_pybot_larynx.crossling.en_stage10_renderer import (
+    EnglishPhoneSpan,
     build_stage10_en_control,
     is_stage10_en_ready,
     load_sf_bilingual_consistency,
@@ -375,6 +376,7 @@ def build_en_run_control(
     next_boundary_cls: int | None = None,
     clone_target_profile: Any | None = None,
     donor_meta_out: dict[str, Any] | None = None,
+    phone_spans: list[EnglishPhoneSpan] | None = None,
 ) -> tuple[LarynxControl, float]:
     """Convert contiguous English units into an expressive 513-bin LarynxControl."""
     if kb is not None:
@@ -395,6 +397,7 @@ def build_en_run_control(
                 next_boundary_cls=next_boundary_cls,
                 clone_target_profile=clone_target_profile,
                 donor_meta_out=donor_meta_out,
+                phone_spans=phone_spans,
             )
         return build_speaker_anchored_en_control(
             en_units,
@@ -810,6 +813,7 @@ def build_utterance_control(
     use_stage10_en: bool = True,
     project_pure_en_to_zh: bool = True,
     clone_target_profile: Any | None = None,
+    phone_spans: list[EnglishPhoneSpan] | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build full expressive utterance LarynxControl supporting ZH, EN, ZH+EN & non-verbal tags."""
     allow_en = params.crossling_mode != "zh_only"
@@ -850,6 +854,7 @@ def build_utterance_control(
     n_voc_tot = 0
     subharm_max = 0.0
     donor_meta: dict[str, Any] = {}
+    phone_spans_by_chunk: dict[int, list[EnglishPhoneSpan]] = {}
 
     for s_idx, seg in enumerate(segs):
         if seg.kind == "pause":
@@ -983,6 +988,7 @@ def build_utterance_control(
                     prior_units = runs[r_idx - 1][1][-8:]
                     context = "".join(str(unit.get("hanzi") or unit.get("token") or "") for unit in prior_units)
                     r_units = [{**r_units[0], "preceding_mandarin": context}, *r_units[1:]]
+                run_spans = [] if phone_spans is not None else None
                 en_ctrl, en_subh = build_en_run_control(
                     r_units,
                     run_base_f0,
@@ -1000,7 +1006,10 @@ def build_utterance_control(
                     next_boundary_cls=next_b_cls,
                     clone_target_profile=clone_target_profile if native_en_mode else None,
                     donor_meta_out=donor_meta if native_en_mode else None,
+                    phone_spans=run_spans,
                 )
+                if run_spans:
+                    phone_spans_by_chunk[len(chunks)] = run_spans
                 if connected_to_mandarin:
                     _anchor_english_onset_pitch(chunks[-1][0], en_ctrl)
                     english_onset_chunks.add(len(chunks))
@@ -1017,12 +1026,17 @@ def build_utterance_control(
     chunks.append((_silence_control(14), 0.0))
     stitched = _concat_controls(chunks)
     level_onsets: list[tuple[int, int, int]] = []
-    if english_onset_chunks:
+    if english_onset_chunks or phone_spans_by_chunk:
         start = 0
         for index, (control, pause_ms) in enumerate(chunks):
             end = start + len(control.voiced)
             if index in english_onset_chunks:
                 level_onsets.append((start - len(chunks[index - 1][0].voiced), start, end))
+            if phone_spans is not None:
+                phone_spans.extend(
+                    EnglishPhoneSpan(s.phone, start + s.start, start + s.end)
+                    for s in phone_spans_by_chunk.get(index, ())
+                )
             start = end + (int(round(pause_ms / 5.0)) if pause_ms >= 20.0 else 0)
     uniq_emos = list(dict.fromkeys(detected_emotions)) or ["neutral"]
     return stitched, {

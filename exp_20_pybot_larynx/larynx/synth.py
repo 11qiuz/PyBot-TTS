@@ -90,6 +90,36 @@ class LarynxControl:
         )
 
 
+def retime(control: LarynxControl, positions: np.ndarray, sample_count: int | None) -> LarynxControl:
+    """Interpolate one frame map, choosing the nearest side at a voicing transition."""
+    lo = np.floor(positions).astype(int)
+    hi = np.ceil(positions).astype(int)
+    fraction = positions - lo
+    nearest = np.where(fraction < 0.5, lo, hi)
+    boundary = control.voiced[lo] != control.voiced[hi]
+    lo[boundary] = nearest[boundary]
+    hi[boundary] = nearest[boundary]
+
+    def map_array(values):
+        weight = fraction[:, None] if values.ndim == 2 else fraction
+        return (1.0 - weight) * values[lo] + weight * values[hi]
+
+    return LarynxControl(
+        f0_hz=np.exp(map_array(np.log(np.maximum(control.f0_hz, 1.0)))) * control.voiced[nearest],
+        voiced=control.voiced[nearest],
+        log_env=map_array(control.log_env),
+        bap=map_array(control.bap),
+        glottal_tilt_db_per_oct=map_array(control.glottal_tilt_db_per_oct),
+        jitter_frac=map_array(control.jitter_frac),
+        shimmer_frac=map_array(control.shimmer_frac),
+        sr=control.sr,
+        hop=control.hop,
+        n_fft=control.n_fft,
+        n_samples=sample_count,
+        rd=map_array(control.rd),
+    )
+
+
 def log_env_to_cep(log_env: np.ndarray, n_cep: int = N_CEP) -> np.ndarray:
     """Compress (..., 513) natural-log amplitude envelope to (..., n_cep) ortho DCT."""
     arr = np.asarray(log_env, dtype=np.float64)
