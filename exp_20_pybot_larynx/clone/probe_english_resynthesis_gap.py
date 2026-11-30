@@ -27,7 +27,7 @@ from exp_20_pybot_larynx.clone.probe_english_envelope import (
 )
 from exp_20_pybot_larynx.clone.verify_clone_melcd import _active_slice, _read_wav, _rms_norm
 from exp_20_pybot_larynx.clone.verify_studio_pairs import Recording
-from exp_20_pybot_larynx.larynx.synth import LarynxControl
+from exp_20_pybot_larynx.larynx.synth import LarynxControl, retime
 from exp_20_pybot_larynx.larynx.synth_v2 import analyze_true_harmonic_env, synthesize_larynx_v2
 from exp_v15_bznsyp_tts.eval_v15 import _dtw_align_path
 from exp_v5_eval.metrics import check_wav_sanity, compute_spectral_distances
@@ -47,36 +47,6 @@ def path_positions(destination, source, frame_count):
     if np.any(np.diff(positions) < 0):
         raise ValueError("The time map is not monotone")
     return positions
-
-
-def retime(control, positions, sample_count):
-    """Interpolate within one voicing class and keep the nearest side at a transition."""
-    lo = np.floor(positions).astype(int)
-    hi = np.ceil(positions).astype(int)
-    fraction = positions - lo
-    nearest = np.where(fraction < 0.5, lo, hi)
-    boundary = control.voiced[lo] != control.voiced[hi]
-    lo[boundary] = nearest[boundary]
-    hi[boundary] = nearest[boundary]
-
-    def map_array(values):
-        weight = fraction[:, None] if values.ndim == 2 else fraction
-        return (1.0 - weight) * values[lo] + weight * values[hi]
-
-    return LarynxControl(
-        f0_hz=np.exp(map_array(np.log(np.maximum(control.f0_hz, 1.0)))) * control.voiced[nearest],
-        voiced=control.voiced[nearest],
-        log_env=map_array(control.log_env),
-        bap=map_array(control.bap),
-        glottal_tilt_db_per_oct=map_array(control.glottal_tilt_db_per_oct),
-        jitter_frac=map_array(control.jitter_frac),
-        shimmer_frac=map_array(control.shimmer_frac),
-        sr=control.sr,
-        hop=control.hop,
-        n_fft=control.n_fft,
-        n_samples=sample_count,
-        rd=map_array(control.rd),
-    )
 
 
 def assemble(wav, base, reference):

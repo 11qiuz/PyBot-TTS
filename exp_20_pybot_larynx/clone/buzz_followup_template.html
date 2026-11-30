@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电流感与音色盲听 · PyBotTTS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#25322f;font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:760px;margin:auto;padding:32px 16px 48px}h1{font-size:clamp(24px,5vw,34px);margin:0}header p{color:#485957;margin:.4rem 0 1.5rem}article{border:1px solid #d6dfd8;border-radius:12px;background:white;padding:20px;margin:16px 0}h2{font-size:17px;margin:0}blockquote{margin:.5rem 0 1rem;font-size:19px}.reference{border-top:1px solid #e2e6df;margin:15px 0 10px;padding-top:12px}audio{height:35px;max-width:100%;display:block;margin-top:4px}.player{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.transport{display:flex;align-items:center;gap:8px;margin:8px 0}.transport input{flex:1;min-width:30px}.clock{font:14px monospace;color:#3d4e49}button{font:inherit;cursor:pointer;padding:6px 13px;border:1px solid #9caea6;color:inherit;background:#fff;border-radius:6px}button[aria-pressed=true],.play,.export{background:#254e44;color:white}.choices{display:inline-flex;gap:5px}.feedback{display:flex;gap:5px;flex-wrap:wrap}.feedback label{padding:2px 4px}fieldset{border:0;padding:0;margin:.75rem 0}legend{font-weight:600}.status{color:#9e422c}textarea{display:block;width:100%;resize:vertical;font:inherit;border:1px solid #b5c0ba;border-radius:5px;padding:6px}.note{display:block;margin-top:10px}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ce8927;outline-offset:2px}output{display:block;white-space:pre-wrap;margin-top:8px}
+</style></head><body><main><header><h1>电流感与音色盲听</h1><p>先听真人参考，再播放合成音。播放时点字母，声音会在同一个字上切换。拖动进度条可以重听一小段。</p></header>
+<div id="trials"></div><button class="export" id="export">汇总听感</button> <button id="download">保存听感</button> <button id="reveal" aria-expanded="false" aria-controls="answer-key">揭晓版本</button><output id="result" aria-live="polite"></output><section id="answer-key" hidden></section></main>
+<template id="card"><article><h2></h2><blockquote></blockquote><div class="player"><button class="play">播放</button><div class="choices" aria-label="切换合成版本"></div><label><input type="checkbox" class="loop"> 循环整句</label></div><div class="transport"><input class="seek" type="range" min="0" step=".005" value="0" aria-label="合成音播放位置"><span class="clock"></span></div><div class="status" role="status"></div><div class="reference">真人同句参考<audio controls preload="none"></audio></div><div class="questions"></div><label class="note">备注（可选）<textarea rows="1"></textarea></label></article></template>
+<script type="application/json" id="materials">__AUDIO_DATA__</script>
+<script>
+'use strict';
+const material = JSON.parse(document.getElementById('materials').textContent);
+const controllers = [];
+let context;
+const storageKey = 'pybot-listen-' + material.round;
+let saved;
+try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (_) { saved = {}; }
+function store(){try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch (_) {}}
+function letter(index){return String.fromCharCode(65+index);}
+function decodePcm(uri){
+  const raw = atob(uri.slice(uri.indexOf(',')+1));
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  return context.decodeAudioData(bytes.buffer);
+}
+function createCard(trial, i){
+  const card = document.querySelector('#card').content.firstElementChild.cloneNode(true);
+  const q = selector => card.querySelector(selector);
+  const real = q('audio'), play = q('.play'), seek = q('.seek'), loop = q('.loop');
+  const duration = trial.frames/trial.rate;
+  let buffers, sources=[], gains=[], index=0, pos=0, since=0, running=false, generation=0;
+  q('h2').textContent = trial.speaker+' · '+trial.sentence;
+  q('blockquote').textContent = trial.text;
+  if(trial.note){const note=document.createElement('p');note.textContent=trial.note;q('blockquote').after(note);}
+  real.src = trial.ref;
+  seek.max = duration;
+  const choices = trial.versions.map((_, j) => {
+    const b = document.createElement('button');
+    b.textContent=letter(j); b.setAttribute('aria-label','切换到 '+letter(j));
+    b.setAttribute('aria-pressed',String(j===0));
+    q('.choices').append(b);
+    b.onclick=()=>{index=j; choices.forEach((btn,k)=>btn.setAttribute('aria-pressed',String(k===index)));
+      if(running){const now=context.currentTime; gains.forEach((node,k)=>{
+        const gain=node.gain;
+        if(gain.cancelAndHoldAtTime){gain.cancelAndHoldAtTime(now);}
+        else {const current=gain.value;gain.cancelScheduledValues(now);gain.setValueAtTime(current,now);}
+        gain.linearRampToValueAtTime(k===index ? 1:0, now+.008);
+      });}
+    };
+    return b;
+  });
+  function position(){if(!running)return pos;const t=Math.max(0,context.currentTime-since);return loop.checked ? t%duration:Math.min(t,duration);}
+  function paint(){
+    const t=position(); seek.value=t.toFixed(3);
+    q('.clock').textContent=t.toFixed(2)+' / '+duration.toFixed(2)+' 秒';
+    play.textContent=running ? '暂停':'播放';
+  }
+  function stop(){
+    ++generation; pos=position(); running=false;
+    sources.forEach(s=>{s.onended=null;try{s.stop();}catch(_){}s.disconnect();});
+    gains.forEach(g=>g.disconnect()); sources=[];gains=[];paint();
+  }
+  function startAt(t){
+    if(t>=duration-.002)t=0;
+    const when=context.currentTime+.012;
+    sources=buffers.map((buffer,k)=>{
+      const source=context.createBufferSource(), gain=context.createGain();
+      source.buffer=buffer;source.loop=loop.checked;source.loopEnd=duration;
+      gain.gain.value=k===index ? 1:0;
+      source.connect(gain).connect(context.destination);gains.push(gain);
+      source.start(when,t);return source;
+    });
+    since=when-t;pos=t;running=true;
+    sources[0].onended=()=>{if(running && !loop.checked){stop();pos=0;paint();}};
+    paint();
+  }
+  function changeTime(t){const active=running;stop();pos=t;if(active)startAt(t);else paint();}
+  seek.oninput=()=>changeTime(Number(seek.value));
+  loop.onchange=()=>{if(running){const t=position();changeTime(t>=duration ? 0:t);}};
+  play.onclick=async()=>{
+    if(running){stop();return;}
+    controllers.forEach(c=>{if(c.card!==card)c.stop();c.real.pause();});
+    const ticket=++generation;
+    try{
+      context ||= new AudioContext({sampleRate:24000});
+      await context.resume();
+      if(!buffers)buffers=await Promise.all(trial.versions.map(decodePcm));
+      if(ticket!==generation)return;
+      if(!buffers.every(b=>Math.abs(b.duration-duration)<.001))throw Error('版本时长校验失败');
+      q('.status').textContent='';startAt(pos);
+    }catch(error){q('.status').textContent='音频播放失败。'+error.message;}
+  };
+  real.onplay=()=>controllers.forEach(c=>{c.stop();if(c.real!==real)c.real.pause();});
+  const answers = saved[i] ||= {};
+  function ask(key,title,values){
+    const field=document.createElement('fieldset'), legend=document.createElement('legend'), group=document.createElement('div');
+    legend.textContent=title;group.className='feedback';field.append(legend,group);
+    values.forEach(v=>{const label=document.createElement('label'), input=document.createElement('input');
+      input.type='radio';input.name=i+'-'+key;input.value=v;input.checked=answers[key]===v;
+      input.onchange=()=>{answers[key]=v;store();};
+      label.append(input,document.createTextNode(' '+v));group.append(label);});
+    q('.questions').append(field);
+  }
+  const labels=trial.versions.map((_,j)=>letter(j));
+  ask('buzz','哪个版本电流感更少？',[...labels,'听不出差别','各版都有明显电流感','各版都无明显电流感']);
+  ask('voice','哪个版本的音色更像本人？',[...labels,'听不出差别','各版都像','各版都不像']);
+  q('textarea').value=answers.note||'';q('textarea').oninput=e=>{answers.note=e.target.value;store();};
+  document.querySelector('#trials').append(card);paint();
+  controllers.push({card,real,stop,paint,active:()=>running});
+}
+material.trials.forEach(createCard);
+function tick(){controllers.forEach(c=>{if(c.active())c.paint();});requestAnimationFrame(tick);}requestAnimationFrame(tick);
+function report(){return [material.round,...material.trials.map((t,i)=>{
+  const a=saved[i]||{};return t.speaker+' '+t.sentence+'　电流感更少：'+(a.buzz||'未选')+'　音色更像：'+(a.voice||'未选')+(a.note?'　备注：'+a.note:'');
+})].join('\n');}
+document.querySelector('#export').onclick=()=>document.querySelector('#result').textContent=report();
+document.querySelector('#reveal').onclick=event=>{
+  const button=event.currentTarget, section=document.querySelector('#answer-key');
+  if(!section.childElementCount){
+    material.trials.forEach(trial=>{
+      const heading=document.createElement('h2'),list=document.createElement('ul');
+      heading.textContent=trial.speaker+' · '+trial.sentence;
+      trial.reveal.forEach((description,i)=>{const entry=document.createElement('li');
+        entry.textContent=letter(i)+'　'+description;list.append(entry);});
+      section.append(heading,list);
+    });
+  }
+  section.hidden=!section.hidden;
+  button.setAttribute('aria-expanded',String(!section.hidden));
+  button.textContent=section.hidden?'揭晓版本':'收起版本说明';
+};
+document.querySelector('#download').onclick=()=>{const url=URL.createObjectURL(new Blob([report()],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download=material.round+'-feedback.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);};
+</script></body></html>
