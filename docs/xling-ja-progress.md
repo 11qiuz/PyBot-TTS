@@ -229,22 +229,12 @@
 - **全量测试**：新增 [test_ja_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ja_plugin.py)，全仓测试 **`163 passed, 1 skipped, 1 deselected`**（含 [test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py) 零权重门禁）。
 - **自包含盲听对比页**：[voice-cue-12-p2-ja.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p2-ja.html)（由 [build_voice_cue_12_p2_ja.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p2_ja.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本与答案折叠对照）。
 
-### 4. P2 混读音色对齐修复（P2b-v2）
+### 4. P2b-v2 静态后均衡尝试与盲听否决说明
 
-针对首次 `VOICE-CUE-12-P2-JA` 盲听反馈（第 1–2 组偏好 P2b、第 3–4 组平局、**第 5 组混读 `seam_08` 选 P2a 因 P2b 日语段音色不够像 SF**），定位并修复了 Stage 14 日语声库在 0–12 kHz 长时平均谱与胸腔谐波结构上相对 SF 中文的偏移：
+- **实验尝试与否决结果**：针对初版混读 `seam_08` 音色差反馈，曾短时测试在 Stage 14 日语声库叠加静态 513-bin `lang_ltas_ja` 后均衡（`P2b-v2`）；虽然离线 `ECAPA(SF_ZH, JA)` 升至 `0.5736`，但在随机盲听 `voice-cue-12-p2-ja-timbre.html` 中被明确否决（第 2 组不敌 `P2b-v1`，第 1、4 组不敌 `P2a`），同时导致锁定跨语种 `Sparkle zh -> ja`（`ECAPA 0.4394 -> 0.4292`、CER `0.0599 -> 0.1116`）、`JVNV` 克隆（`0.3555 -> 0.3398`）及混读接缝 `seam_f0_st_p90`（`1.44 -> 3.97 st`）回退。
+- **处理决策**：已完整回退 `P2b-v2` 静态后均衡并保留 **`P2b-v1`** 作为 M2 正式基线，直接转入 P3 从真实动态声道/声门/全帧池检索追击音色上限。
 
-1. **根因诊断**：
-   - 旧版 `build_sf_native_stage14_ja_kb` 映射目标为缺少 `true_f14_hz` / `true_env_mel_q32` 的旧 `crossling_data/sf_zh_profile.json`；
-   - JSUT 语料残留 `+16.1 dB` 的 `10–12 kHz` 过亮能量（`-44.1 dB` vs SF 中文 `-60.2 dB`）及低频/中频偏移，导致合成日语 `cep_L2(ZH, JA)`（`c1..8`）高达 `19.129`、`ope_h1_h2_db` 仅 `1.58`（SF 中文 `5.83`）、`F1 = 405 Hz`（SF 中文 `346 Hz`）。
-2. **定点修复（[build_sf_native_multilingual_kb.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_sf_native_multilingual_kb.py)、[knowledge_ipa_native.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_ipa_native.py)、[ja_frontend.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/ja_frontend.py)）**：
-   - 映射目标切至完整 Stage 13 [sf_s13_zh_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_zh_profile.json)，并在 `knowledge_sf_native_stage14_ja.npz`（`42.65 MB`, `allow_pickle=False`）内校准并保存 `513` 维 `float32` 数组 `lang_ltas_ja`（`sigma=4.0`，由 20 句 TRAIN 开发句 `BASIC5000_4801..4820` 与 Stage 13 中文实测均值包络标定，幅度限幅 `[-0.85, +0.50]` Np），推理期**仅作用于 `ev.lang == "ja"` 的有声帧**。
-3. **修复前后实测对比（[metrics.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/p2_ja/metrics.json)）**：
-   - **频谱与声学参数收敛（15 句快速对比）**：`cep_L2(ZH, JA)`（`c1..8`）从 **`19.129 -> 0.801`**（`c1..24`: `20.782 -> 0.952`）；0–12 kHz 全 7 个频段相对 SF 中文差值全部缩至 **`[-0.37, +0.58, +0.57, +1.07, +1.11, +1.28, +0.94] dB`**；`F1/F2` 收敛至 `[353, 1757] Hz`（SF 中文 `[346, 1767] Hz`），`ope` 从 `1.58` 升至 **`3.75`**，`q8_24` 从 `10.26` 升至 **`11.81`**，`ECAPA(SF_ZH, JA)` 由 **`0.5370 -> 0.5863`**（95% CI `[0.5594, 0.6110]`）。
-   - **全量 `jsut_heldout`（`n=50`）**：`ja_fallback_rate = 0.0000`；Whisper `ja` CER 进一步降至 **`0.1469`**（P2a `0.5986`，配对差 **`-0.4517`**，95% CI **`[-0.5615, -0.3471]`**，GT 参考 `0.1068`）；50 句跨语言音色一致性 `ECAPA(SF_ZH, P2b)` = **`0.5736`**（`[0.5588, 0.5888]`）。
-   - **`sf_ja_seam`（`n=15`, 11 处边界切换）**：`seam_level_db_p90` 由 `13.0045` 降至 **`11.0972 dB`**，`seam_mcd_p90` 由 `96.3645` 降至 **`77.4396`**（`15/15 sanity ok`）。
-   - **中/英零回退（`n=20`）**：`zh_mel_lsd_max_db = 0.0 dB`、`en_mel_lsd_max_db = 0.0 dB`、`wav_max_abs_diff = 0.0`。
-   - **全量测试状态**：`162 passed, 1 skipped, 1 deselected`；唯一失败项为未触及的 Stage 10 既有墙上耗时基准 `test_stage10_bilingual.py::test_antiblur_and_dynamic_naturalness_forensics`（当前主机 CPU 负载下 `med_rtf = 0.1176 > 0.06`，前序同仓实测曾为 `< 0.06`），全部功能/声学及 AST 零权重门禁测试 100% 通过。
-- **混读音色复听盲测页**：[voice-cue-12-p2-ja-timbre.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p2-ja-timbre.html)（由 [build_voice_cue_12_p2_ja_timbre.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p2_ja_timbre.py) 生成，含第 1–5 组 P2a / 旧版 P2b-v1 / 新版 P2b-v2 盲序对比与 SF 中文参考）。
+---
 
 
 
