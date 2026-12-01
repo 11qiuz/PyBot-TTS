@@ -1,0 +1,25 @@
+{
+  "schema": "sf_native_multilingual_stage14_ja",
+  "ml_weights_mb": 0.0,
+  "allow_pickle": false,
+  "reused_stage13_from": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\knowledge_sf_native_stage13.npz",
+  "n_ja_warped_tokens": 42694,
+  "n_ja_strict_tokens": 42686,
+  "ja_c0_shift_to_zh": 7.6642,
+  "npz_size_mb": 42.614,
+  "medoid_counts": {
+    "ctx_pns": 5573,
+    "ctx_pn": 1228,
+    "ctx_ps": 209,
+    "ctx_p": 115,
+    "ctx_base": 108,
+    "ipa_shared": 69
+  },
+  "ja_counts": {
+    "ctx_pns": 1302,
+    "ctx_ps": 38,
+    "ctx_base": 28,
+    "w_pns": 846
+  },
+  "build_time_s": 25.25
+}

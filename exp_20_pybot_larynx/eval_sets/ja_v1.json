@@ -1,0 +1,1433 @@
+{
+  "schema": 1,
+  "name": "ja_v1",
+  "seed": 2026,
+  "jsut_lab_matched_count": 5000,
+  "excluded_train_ids": [
+    "BASIC5000_4901",
+    "BASIC5000_4902",
+    "BASIC5000_4903",
+    "BASIC5000_4904",
+    "BASIC5000_4905",
+    "BASIC5000_4906",
+    "BASIC5000_4907",
+    "BASIC5000_4908",
+    "BASIC5000_4909",
+    "BASIC5000_4910",
+    "BASIC5000_4911",
+    "BASIC5000_4912",
+    "BASIC5000_4913",
+    "BASIC5000_4914",
+    "BASIC5000_4915",
+    "BASIC5000_4916",
+    "BASIC5000_4917",
+    "BASIC5000_4918",
+    "BASIC5000_4919",
+    "BASIC5000_4920",
+    "BASIC5000_4921",
+    "BASIC5000_4922",
+    "BASIC5000_4923",
+    "BASIC5000_4924",
+    "BASIC5000_4925",
+    "BASIC5000_4926",
+    "BASIC5000_4927",
+    "BASIC5000_4928",
+    "BASIC5000_4929",
+    "BASIC5000_4930",
+    "BASIC5000_4931",
+    "BASIC5000_4932",
+    "BASIC5000_4933",
+    "BASIC5000_4934",
+    "BASIC5000_4935",
+    "BASIC5000_4936",
+    "BASIC5000_4937",
+    "BASIC5000_4938",
+    "BASIC5000_4939",
+    "BASIC5000_4940",
+    "BASIC5000_4941",
+    "BASIC5000_4942",
+    "BASIC5000_4943",
+    "BASIC5000_4944",
+    "BASIC5000_4945",
+    "BASIC5000_4946",
+    "BASIC5000_4947",
+    "BASIC5000_4948",
+    "BASIC5000_4949",
+    "BASIC5000_4950",
+    "BASIC5000_4951",
+    "BASIC5000_4952",
+    "BASIC5000_4953",
+    "BASIC5000_4954",
+    "BASIC5000_4955",
+    "BASIC5000_4956",
+    "BASIC5000_4957",
+    "BASIC5000_4958",
+    "BASIC5000_4959",
+    "BASIC5000_4960",
+    "BASIC5000_4961",
+    "BASIC5000_4962",
+    "BASIC5000_4963",
+    "BASIC5000_4964",
+    "BASIC5000_4965",
+    "BASIC5000_4966",
+    "BASIC5000_4967",
+    "BASIC5000_4968",
+    "BASIC5000_4969",
+    "BASIC5000_4970",
+    "BASIC5000_4971",
+    "BASIC5000_4972",
+    "BASIC5000_4973",
+    "BASIC5000_4974",
+    "BASIC5000_4975",
+    "BASIC5000_4976",
+    "BASIC5000_4977",
+    "BASIC5000_4978",
+    "BASIC5000_4979",
+    "BASIC5000_4980",
+    "BASIC5000_4981",
+    "BASIC5000_4982",
+    "BASIC5000_4983",
+    "BASIC5000_4984",
+    "BASIC5000_4985",
+    "BASIC5000_4986",
+    "BASIC5000_4987",
+    "BASIC5000_4988",
+    "BASIC5000_4989",
+    "BASIC5000_4990",
+    "BASIC5000_4991",
+    "BASIC5000_4992",
+    "BASIC5000_4993",
+    "BASIC5000_4994",
+    "BASIC5000_4995",
+    "BASIC5000_4996",
+    "BASIC5000_4997",
+    "BASIC5000_4998",
+    "BASIC5000_4999",
+    "BASIC5000_5000"
+  ],
+  "text_list_hashes": {
+    "xling_zh_to_ja_sha256": "51ca26fad0e8af2c2624df1f518c2a1407fe09dad24e3e5fb0519efd519e8dc6",
+    "sf_ja_seam_sha256": "b2fdcb5130fe593087024f52637839ae6540043879f6b9a89eca948c4cc5c0a2"
+  },
+  "jsut_heldout": [
+    {
+      "id": "BASIC5000_4901",
+      "text": "彼女は私を見るや否や、わっと泣き出した。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4901.wav",
+      "duration_s": 3.48,
+      "sha256": "81984971bb6270c642dec6a360aa5409eeeeda4245dfd121ee6150d32f0c23f9"
+    },
+    {
+      "id": "BASIC5000_4903",
+      "text": "彼女はいつも、床を綺麗に掃いています。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4903.wav",
+      "duration_s": 3.1,
+      "sha256": "b47cc74e73390f945dc49a4de6326807199d39310ffbfe141578c00a17574216"
+    },
+    {
+      "id": "BASIC5000_4905",
+      "text": "彼女のいうことは、的外れである。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4905.wav",
+      "duration_s": 2.81,
+      "sha256": "c068cc96dcd7c7c550e25487cc347161b33f9cab415eb132f2b6e2c0bf86024f"
+    },
+    {
+      "id": "BASIC5000_4907",
+      "text": "彼は、緻密に立てた計画を実行した。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4907.wav",
+      "duration_s": 3.409,
+      "sha256": "2f6e5eb9d89a36637da4805878aae7fe9b74a24a5537a3fbd6008d85e7a9d3d4"
+    },
+    {
+      "id": "BASIC5000_4909",
+      "text": "彼は、大尉以上の者を全員招集した。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4909.wav",
+      "duration_s": 3.37,
+      "sha256": "c0ec8d6632aaf7e8fdb681160f12777d859be4e9f4fa72b9d5ace68ae133fa43"
+    },
+    {
+      "id": "BASIC5000_4911",
+      "text": "彼は、重大な使命を任された。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4911.wav",
+      "duration_s": 2.67,
+      "sha256": "a34a3b21a6d4212c966a4b5944cd859e6e6bb71608808a5ff0a7773c3289ddd2"
+    },
+    {
+      "id": "BASIC5000_4913",
+      "text": "彼は玄人にちかい。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4913.wav",
+      "duration_s": 2.819,
+      "sha256": "c56b9f5193c2900640502da961aded3667ef0f96a96f1118e2750968383ec394"
+    },
+    {
+      "id": "BASIC5000_4915",
+      "text": "彼は、競争相手を落とし入れようと、虎視眈々としている。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4915.wav",
+      "duration_s": 4.41,
+      "sha256": "ade9d9aabdcafcfb9363596131e7035a46ba58f1f50d7399dafd5bb5e840d94a"
+    },
+    {
+      "id": "BASIC5000_4917",
+      "text": "彼は、過って親指を、金槌で打ち付けた。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4917.wav",
+      "duration_s": 3.41,
+      "sha256": "b40a78d79ca3a7c5119d1b582ef48ee36a56cc2ae9b29e52bdf0d0368fb32903"
+    },
+    {
+      "id": "BASIC5000_4919",
+      "text": "彼は、とてもその仕事が勤まらなかった。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4919.wav",
+      "duration_s": 3.13,
+      "sha256": "3fe39fbe0c2aa54c92e742063e19a6a483407fb284851c84adf3815693a20879"
+    },
+    {
+      "id": "BASIC5000_4921",
+      "text": "彼は６月に東京を離れて、関西に来る。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4921.wav",
+      "duration_s": 3.39,
+      "sha256": "cfb3b3974d7371995c81b12bbc1e8cfe5b8b80d50c96713b5cf360ea9a83efa6"
+    },
+    {
+      "id": "BASIC5000_4923",
+      "text": "彼、今日、精彩がないね、青菜に塩だね。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4923.wav",
+      "duration_s": 3.99,
+      "sha256": "826c8a29bf8776053a57412f0ae500abc4e43b487d806bf83458b2f1e442aa1a"
+    },
+    {
+      "id": "BASIC5000_4925",
+      "text": "乳母車で眠っている赤ちゃんは、天使のようにかわいい。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4925.wav",
+      "duration_s": 3.83,
+      "sha256": "ba23b1f24b8a40b7ab652f543479aa4d6be2843e6d68591ccdfb6de4a7e3e067"
+    },
+    {
+      "id": "BASIC5000_4927",
+      "text": "日本の最高峰は、富士山である。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4927.wav",
+      "duration_s": 2.77,
+      "sha256": "166e6d4602cf1629008b983e46a59221f6b5ee3a5a1e99faf39f752712bc561f"
+    },
+    {
+      "id": "BASIC5000_4929",
+      "text": "尼僧は、お祈りをして十字を切った。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4929.wav",
+      "duration_s": 2.83,
+      "sha256": "c3ce530c2f3b35172d627b35c90577d152382759dddd32ada29b8c0bc8157c46"
+    },
+    {
+      "id": "BASIC5000_4931",
+      "text": "突然の彼の訃報は、私を驚かせた。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4931.wav",
+      "duration_s": 3.31,
+      "sha256": "d2d009003a6c369b378c455c388066eec9c405f23ccf3ab73a4e11d0d81875dc"
+    },
+    {
+      "id": "BASIC5000_4933",
+      "text": "天才は、１パーセントが霊感であり、９９パーセントは精進である。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4933.wav",
+      "duration_s": 5.31,
+      "sha256": "bb087df3f9e66dd53b321f4e9cd7180e8c2c7ad115bf99dc4536d80d9d930e90"
+    },
+    {
+      "id": "BASIC5000_4935",
+      "text": "庭には、薔薇の花が香っている。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4935.wav",
+      "duration_s": 2.63,
+      "sha256": "09fda399dcf4a929f3fa1623cd6e5efd370097939916fb0fad43d4894529256e"
+    },
+    {
+      "id": "BASIC5000_4937",
+      "text": "長年の習慣は、なかなか改まらない。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4937.wav",
+      "duration_s": 3.19,
+      "sha256": "e0a1dbcf271ce7e98767278ad625f6104b05ef8b357cfa33e2268b1e45ffe5a5"
+    },
+    {
+      "id": "BASIC5000_4939",
+      "text": "暖かい天候の時は、発汗作用が体温の調節をする上で、役立つ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4939.wav",
+      "duration_s": 5.34,
+      "sha256": "255b49a699ff5befde9d6c049688562ead98b74b1eb4119fd469cbc68d602210"
+    },
+    {
+      "id": "BASIC5000_4941",
+      "text": "待てば、海路の、日和あり。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4941.wav",
+      "duration_s": 3.18,
+      "sha256": "3b9cdd3cf0527d723c790dd09cdcdec610ab0c1e631f900d50007e4e6bef0591"
+    },
+    {
+      "id": "BASIC5000_4943",
+      "text": "善き教師になるためには、自分の生徒たちが持っている能力を最大限生かしてやることを知らなければならない。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4943.wav",
+      "duration_s": 7.979,
+      "sha256": "4ccf820b04bf8dbe8a3a939a8f6e7b0492a8e0423b6927ee278c3bac09e230a9"
+    },
+    {
+      "id": "BASIC5000_4945",
+      "text": "青白い彼の顔が、興奮で赤らんだ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4945.wav",
+      "duration_s": 3.459,
+      "sha256": "a3e04972a94776a9c4c9f96a6172b39195a4e0a1725e32b32a55629e80891d69"
+    },
+    {
+      "id": "BASIC5000_4947",
+      "text": "食事の最中に、呼び鈴が鳴った。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4947.wav",
+      "duration_s": 3.069,
+      "sha256": "357ba80e0844c6ffe08dae1a9fb25192af6c8108b00e1408f395677e4eae113a"
+    },
+    {
+      "id": "BASIC5000_4949",
+      "text": "春になれば、花が甘く咲き匂う。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4949.wav",
+      "duration_s": 3.139,
+      "sha256": "adf0e77c994b77449b18d2fdc7b4385bebe4121c5ec0e807eea218d6279adad7"
+    },
+    {
+      "id": "BASIC5000_4951",
+      "text": "若い人たちは、戦禍というものを、頭でしか知らない。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4951.wav",
+      "duration_s": 3.91,
+      "sha256": "f1128cfdedac37c7e86f6bd6f32b916041f8d87f2c28fd42cbcb0185f43fa1b5"
+    },
+    {
+      "id": "BASIC5000_4953",
+      "text": "時がたつにつれて、悲しみは薄らぐ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4953.wav",
+      "duration_s": 3.39,
+      "sha256": "cbdce0cc93b52b5264296fd5f4fadee5a7b573a3b2c13bb79011d044a92eec8c"
+    },
+    {
+      "id": "BASIC5000_4955",
+      "text": "私は、八百屋の外で彼に出会った。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4955.wav",
+      "duration_s": 2.86,
+      "sha256": "c34e779b1f66db526616cff483cc7a43ac2edb3f1c43fd0cb3089ab8382f6196"
+    },
+    {
+      "id": "BASIC5000_4957",
+      "text": "私たちは、川下にある橋を渡って、回り道をしなければならなかった。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4957.wav",
+      "duration_s": 5.529,
+      "sha256": "72436a2b0696480ccd9f68a93187cfa9d870298c6517a4493438771703cb5ddf"
+    },
+    {
+      "id": "BASIC5000_4959",
+      "text": "子孫にきれいな、緑の地球を残したい。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4959.wav",
+      "duration_s": 4.01,
+      "sha256": "d995224b4bf03e0d52400cf334201c5afa6984421cbc7e58123ac848275a4c2f"
+    },
+    {
+      "id": "BASIC5000_4961",
+      "text": "今朝起きてみると、山の頂が、雪におおわれていた。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4961.wav",
+      "duration_s": 4.0,
+      "sha256": "86a51cabda4e8b6b7af815d330b3dc8750e77e6254b5aa61899432de2c5c2280"
+    },
+    {
+      "id": "BASIC5000_4963",
+      "text": "このところ日照り続きで、池の水も干る可能性がでてきた。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4963.wav",
+      "duration_s": 4.56,
+      "sha256": "5fec91526d01df81d8dfb7fbb09a53b0320cd43bda047584e61ce717705b8c93"
+    },
+    {
+      "id": "BASIC5000_4965",
+      "text": "君の言っていることは机上の空論にすぎないよ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4965.wav",
+      "duration_s": 3.54,
+      "sha256": "75574b835f5e528f58a9c880a9b5ec9278ca1949f0417eddb7871c872d799ab8"
+    },
+    {
+      "id": "BASIC5000_4967",
+      "text": "雨が降ると、必ず屋根から雨水が漏る。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4967.wav",
+      "duration_s": 3.3,
+      "sha256": "a3acc2ed39c5543fdfad44385fcdd2f97cace60d0dc846230c0fc69c70613d4a"
+    },
+    {
+      "id": "BASIC5000_4969",
+      "text": "もっと単刀直入に言ってくれないかな、隔靴掻痒の感なきにしもあらずだよ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4969.wav",
+      "duration_s": 5.93,
+      "sha256": "04b651a54d16028b621dc3e33cc8435108f207d442de7968fdc0f9aa0713262b"
+    },
+    {
+      "id": "BASIC5000_4971",
+      "text": "どこで邦貨をドルに変えられるか。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4971.wav",
+      "duration_s": 2.56,
+      "sha256": "32a6c490a29583ffe7257b84b5bb13a4c2e8a90d6704de2a5a3f71d9133257dd"
+    },
+    {
+      "id": "BASIC5000_4973",
+      "text": "タバコで煙った空気を部屋から出して、新鮮な空気を入れてちょうだい。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4973.wav",
+      "duration_s": 4.9,
+      "sha256": "d9c4b506f215a8aa21832e88ba5faf74b5fe638e327dad25d16c4bf1641ef5ac"
+    },
+    {
+      "id": "BASIC5000_4975",
+      "text": "その夜我々は、大エビに舌鼓を打った。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4975.wav",
+      "duration_s": 3.7,
+      "sha256": "d1568cb29d7ad7037f9dfb1028702cc81281afa23f41aa11ef200f875bc8ac51"
+    },
+    {
+      "id": "BASIC5000_4977",
+      "text": "その支払いは、２年間繰り延べられる。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4977.wav",
+      "duration_s": 2.92,
+      "sha256": "ecad50ebbdcebd71e99eb46877437b1654486ff132868ba89d7400e3def41137"
+    },
+    {
+      "id": "BASIC5000_4979",
+      "text": "その国では、日本製品を排斥する運動が起こっていた。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4979.wav",
+      "duration_s": 4.21,
+      "sha256": "95865b77d15ddc579a72e61b2ca10656124a256e30934b9c9462fb182d4e5166"
+    },
+    {
+      "id": "BASIC5000_4981",
+      "text": "この本は、興味津々たるものがあって飽きない。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4981.wav",
+      "duration_s": 3.51,
+      "sha256": "2ad3b2aba0d29fbfc9dcb242816ba0175852b1f1e0b55332886857118916e081"
+    },
+    {
+      "id": "BASIC5000_4983",
+      "text": "このスキャンダルで、一部の高官が、罷免される可能性がある。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4983.wav",
+      "duration_s": 4.4,
+      "sha256": "a49b395e951353dbf4f8e2749d787e5541611d61a042e22acb662b2ad8b13fe9"
+    },
+    {
+      "id": "BASIC5000_4985",
+      "text": "カレーのルーは、非常に滋養に富んでいる。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4985.wav",
+      "duration_s": 3.65,
+      "sha256": "687db6426b62690c3f33c793d1fdd6d4c559b4aa98591f9a0ab435049e690add"
+    },
+    {
+      "id": "BASIC5000_4987",
+      "text": "あなたの寄附は、小児病院を建設する補助として、大いに役立つでしょう。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4987.wav",
+      "duration_s": 5.08,
+      "sha256": "0246a73e7fc1366358562fdde87bb3c6fdd7f21bcc3ed89ce789245fe0ab4ca9"
+    },
+    {
+      "id": "BASIC5000_4989",
+      "text": "小林勇は、幸せだ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4989.wav",
+      "duration_s": 2.3,
+      "sha256": "6b3bc80f4c0365a4b2122d89625f87a35be7ccf71e749930db46b3b1c265fab1"
+    },
+    {
+      "id": "BASIC5000_4991",
+      "text": "最近、気分が萎え気味だ。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4991.wav",
+      "duration_s": 2.49,
+      "sha256": "de02e2a841f4823fb506d11e454c6b996ea34d7e5a86d4b79eecb483d2ecb10a"
+    },
+    {
+      "id": "BASIC5000_4993",
+      "text": "慰安旅行を、明日に控える。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4993.wav",
+      "duration_s": 2.58,
+      "sha256": "5ad715361308e1ed0ef0e4ca3174f933e5b19f672ae5efc41d52faee2c358313"
+    },
+    {
+      "id": "BASIC5000_4995",
+      "text": "弾劾裁判がひらかれる。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4995.wav",
+      "duration_s": 2.34,
+      "sha256": "f8daba06220c18618b2a5e9fa0284c33cf55fc61a8778581234432a15572f319"
+    },
+    {
+      "id": "BASIC5000_4997",
+      "text": "その王国は、最後の王に嗣子がおらず、滅亡した。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4997.wav",
+      "duration_s": 4.35,
+      "sha256": "56008f17d30c11d306bb143a21f520930f172bb52157c747ef7e28c28925c212"
+    },
+    {
+      "id": "BASIC5000_4999",
+      "text": "ドナーから腎臓の提供を受ける。",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jsut\\BASIC5000_4999.wav",
+      "duration_s": 2.7,
+      "sha256": "9f4d6b8d404a10822d534eb1c3147bb8c134e17e6a801814ecf816aa2855a464"
+    }
+  ],
+  "multi_ja_targets": {
+    "F1": {
+      "speaker_id": "F1",
+      "gender": "female",
+      "enroll_lang": "ja",
+      "enroll_dur_s": 58.566,
+      "enroll_wavs": [
+        {
+          "id": "F1_sad_regular_07",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_sad_regular_07.wav",
+          "style": "sad",
+          "duration_s": 8.162,
+          "sha256": "6ca669cbb2d86f4ac8014c1608857f1db631ad1b82e528eb9d48fc4a79a832d6"
+        },
+        {
+          "id": "F1_sad_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_sad_regular_45.wav",
+          "style": "sad",
+          "duration_s": 8.855,
+          "sha256": "fcf88e8ac1f2ed18545613c9c79ab89b5947863846f79a0e8e6abe6728d6c718"
+        },
+        {
+          "id": "F1_happy_regular_06",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_happy_regular_06.wav",
+          "style": "happy",
+          "duration_s": 8.904,
+          "sha256": "8b14ff887f1904e54dcf4afe084499b751727cc85d234b062120be024810d062"
+        },
+        {
+          "id": "F1_happy_regular_13",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_happy_regular_13.wav",
+          "style": "happy",
+          "duration_s": 8.609,
+          "sha256": "0dc7f059e67af8640f2c4a219a4d48af1b7d857d8c809b8689f333d5792dd179"
+        },
+        {
+          "id": "F1_happy_regular_27",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_happy_regular_27.wav",
+          "style": "happy",
+          "duration_s": 8.726,
+          "sha256": "9fd66399695c2cd03329ff42b1ab4fc43bca2c2193fbca13137fc984afa85fe8"
+        },
+        {
+          "id": "F1_happy_regular_29",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_happy_regular_29.wav",
+          "style": "happy",
+          "duration_s": 7.848,
+          "sha256": "5b673c4f5e6c84b7a8ac7e68d8b2f2d1dc7558aa7736802d2e95c00be71d3ea4"
+        },
+        {
+          "id": "F1_happy_regular_44",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\enroll\\F1_happy_regular_44.wav",
+          "style": "happy",
+          "duration_s": 7.462,
+          "sha256": "6c67dab81af015830d14313939210cdc1f8845f01cca2b85d1866977472349c2"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "F1_sad_regular_18",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_sad_regular_18.wav",
+          "style": "sad",
+          "duration_s": 7.411,
+          "sha256": "d49c768fd51b5d67f304ece90197db11e4120c1b7fd4a4467813d7c92b308842"
+        },
+        {
+          "id": "F1_happy_regular_05",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_05.wav",
+          "style": "happy",
+          "duration_s": 6.519,
+          "sha256": "9ca79d1e995a5ab4f168bc1f5d06c23bfcbd09fee2dac899cbc21960bfd204d3"
+        },
+        {
+          "id": "F1_happy_regular_10",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_10.wav",
+          "style": "happy",
+          "duration_s": 8.335,
+          "sha256": "311f54912de8f77e314d67f5eb6b3d739635adbb3b7ec331574da479fe09f205"
+        },
+        {
+          "id": "F1_happy_regular_17",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_17.wav",
+          "style": "happy",
+          "duration_s": 8.992,
+          "sha256": "7bdd37e4a2863a3ee00244bf655a48daba6b85ab247576cec0f33266e1d2b85d"
+        },
+        {
+          "id": "F1_happy_regular_28",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_28.wav",
+          "style": "happy",
+          "duration_s": 8.319,
+          "sha256": "1bcdad0a516257d1eb5667282e36ae22ece514424cc7ec8cc61d44b9f910a8ae"
+        },
+        {
+          "id": "F1_happy_regular_30",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_30.wav",
+          "style": "happy",
+          "duration_s": 8.464,
+          "sha256": "8db7d95046b1ad42c4a37276f472a47293eb4f2539a0ea0b39459b63bb8c635c"
+        },
+        {
+          "id": "F1_happy_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_45.wav",
+          "style": "happy",
+          "duration_s": 7.097,
+          "sha256": "3cec3e2a7b34f76d8a2cce6fcca3a678a347f25b2baf950fa42ee8e1fac22f62"
+        },
+        {
+          "id": "F1_happy_regular_46",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_happy_regular_46.wav",
+          "style": "happy",
+          "duration_s": 6.471,
+          "sha256": "c60c20b4fd845f1126bbff10fb70287ee75043e28e95c87766184923e3d9414c"
+        },
+        {
+          "id": "F1_surprise_regular_01",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_01.wav",
+          "style": "surprise",
+          "duration_s": 6.628,
+          "sha256": "51c6cacc78e40a17932ab2724bebf41de7a94406aa5be4b14c3cb0ed3f04b656"
+        },
+        {
+          "id": "F1_surprise_regular_02",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_02.wav",
+          "style": "surprise",
+          "duration_s": 6.205,
+          "sha256": "774bbe4dc289c9e265af52aaf7ea4bdc59abbe60b38b0627834eccc1c33157dd"
+        },
+        {
+          "id": "F1_surprise_regular_04",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_04.wav",
+          "style": "surprise",
+          "duration_s": 6.923,
+          "sha256": "227e786ca33a8a821c91d214bc7bcc3f18ce8f647653b4dda0176014e12da9a8"
+        },
+        {
+          "id": "F1_surprise_regular_05",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_05.wav",
+          "style": "surprise",
+          "duration_s": 6.51,
+          "sha256": "64bee54d4af7f33b8ca2d23798f9a5e540ba7cb8ab90174088f2f44c43576d34"
+        },
+        {
+          "id": "F1_surprise_regular_06",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_06.wav",
+          "style": "surprise",
+          "duration_s": 8.046,
+          "sha256": "531589db740b89366c58cc4fda0e107743783d8dca7c2d61327b1aaef83f66df"
+        },
+        {
+          "id": "F1_surprise_regular_07",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F1\\ref_test\\F1_surprise_regular_07.wav",
+          "style": "surprise",
+          "duration_s": 7.119,
+          "sha256": "88e989e9b251725b6321a4a7f10a0a940b28be655fd668dad58169326b81f636"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "BASIC5000_4901",
+          "text": "彼女は私を見るや否や、わっと泣き出した。"
+        },
+        {
+          "id": "BASIC5000_4903",
+          "text": "彼女はいつも、床を綺麗に掃いています。"
+        },
+        {
+          "id": "BASIC5000_4905",
+          "text": "彼女のいうことは、的外れである。"
+        },
+        {
+          "id": "BASIC5000_4907",
+          "text": "彼は、緻密に立てた計画を実行した。"
+        },
+        {
+          "id": "BASIC5000_4909",
+          "text": "彼は、大尉以上の者を全員招集した。"
+        },
+        {
+          "id": "BASIC5000_4911",
+          "text": "彼は、重大な使命を任された。"
+        },
+        {
+          "id": "BASIC5000_4913",
+          "text": "彼は玄人にちかい。"
+        },
+        {
+          "id": "BASIC5000_4915",
+          "text": "彼は、競争相手を落とし入れようと、虎視眈々としている。"
+        },
+        {
+          "id": "BASIC5000_4917",
+          "text": "彼は、過って親指を、金槌で打ち付けた。"
+        },
+        {
+          "id": "BASIC5000_4919",
+          "text": "彼は、とてもその仕事が勤まらなかった。"
+        },
+        {
+          "id": "BASIC5000_4921",
+          "text": "彼は６月に東京を離れて、関西に来る。"
+        },
+        {
+          "id": "BASIC5000_4923",
+          "text": "彼、今日、精彩がないね、青菜に塩だね。"
+        },
+        {
+          "id": "BASIC5000_4925",
+          "text": "乳母車で眠っている赤ちゃんは、天使のようにかわいい。"
+        },
+        {
+          "id": "BASIC5000_4927",
+          "text": "日本の最高峰は、富士山である。"
+        },
+        {
+          "id": "BASIC5000_4929",
+          "text": "尼僧は、お祈りをして十字を切った。"
+        }
+      ]
+    },
+    "F2": {
+      "speaker_id": "F2",
+      "gender": "female",
+      "enroll_lang": "ja",
+      "enroll_dur_s": 54.46,
+      "enroll_wavs": [
+        {
+          "id": "F2_sad_regular_04",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_04.wav",
+          "style": "sad",
+          "duration_s": 8.819,
+          "sha256": "dba9165a6f7297a5bcc5f43772dff262514a8524693936b7e9834aa9c56330bb"
+        },
+        {
+          "id": "F2_sad_regular_18",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_18.wav",
+          "style": "sad",
+          "duration_s": 6.643,
+          "sha256": "fb6955a06e6970f150e2948b53dbdd14dd335edf47a6fe845a3c6bdeb0346843"
+        },
+        {
+          "id": "F2_sad_regular_24",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_24.wav",
+          "style": "sad",
+          "duration_s": 8.206,
+          "sha256": "f284568ddfabf9803d657e5e42fb4539479fd2047ca02f27582ba5efbbc11293"
+        },
+        {
+          "id": "F2_sad_regular_43",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_43.wav",
+          "style": "sad",
+          "duration_s": 6.772,
+          "sha256": "5ba58dd727d6290738679a6abd02fd57f83aa1ab18e59dba2792237252a9cde6"
+        },
+        {
+          "id": "F2_sad_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_45.wav",
+          "style": "sad",
+          "duration_s": 6.703,
+          "sha256": "0bf2e7215b75d8ffdcd3044e626547c289cb84dc4cfc5d89e1702582d9b0d844"
+        },
+        {
+          "id": "F2_sad_regular_51",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_51.wav",
+          "style": "sad",
+          "duration_s": 8.488,
+          "sha256": "c20219b2ec8e6a798331f26c24f6e2f23ea7897e83987d4b68b0ce9a74775d2a"
+        },
+        {
+          "id": "F2_sad_regular_58",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\enroll\\F2_sad_regular_58.wav",
+          "style": "sad",
+          "duration_s": 8.829,
+          "sha256": "766d6881a35b532287a91e10939600c6ad387be3386051f6cf90e22cc34f1720"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "F2_sad_regular_07",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_07.wav",
+          "style": "sad",
+          "duration_s": 7.645,
+          "sha256": "fc3f8e7e875bc8f4d845e7aa96d5295301276a9e646093738a38fa6494372837"
+        },
+        {
+          "id": "F2_sad_regular_21",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_21.wav",
+          "style": "sad",
+          "duration_s": 6.786,
+          "sha256": "66bd8cc7983a8ec35cb9000669fff4979fb58c52863677bb4fa8dc19360abc45"
+        },
+        {
+          "id": "F2_sad_regular_38",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_38.wav",
+          "style": "sad",
+          "duration_s": 8.459,
+          "sha256": "be61229dcf80b7f6d20cd451e6ce57b3fe6f33f310dcfc7dc8091f9468a00909"
+        },
+        {
+          "id": "F2_sad_regular_44",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_44.wav",
+          "style": "sad",
+          "duration_s": 7.82,
+          "sha256": "bb53c02facc3323df5d2a918b835b43a9951ac9ebc6682c74e1a075c7b709c3d"
+        },
+        {
+          "id": "F2_sad_regular_48",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_48.wav",
+          "style": "sad",
+          "duration_s": 7.771,
+          "sha256": "82140114ed9069f0853682f51131847e6fb071a2dbff0c4f300b68d62a2aaafa"
+        },
+        {
+          "id": "F2_sad_regular_56",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_sad_regular_56.wav",
+          "style": "sad",
+          "duration_s": 7.341,
+          "sha256": "04d0b07a9c6c43339b3ae20eebb288e08112245b3b970aeb63ffb4ba2f128cf2"
+        },
+        {
+          "id": "F2_happy_regular_03",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_03.wav",
+          "style": "happy",
+          "duration_s": 6.511,
+          "sha256": "6d6fbaff4a5c9f7a865357e2bee9231bff2bb5f0a44d2f4de6e78390eda28fd2"
+        },
+        {
+          "id": "F2_happy_regular_05",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_05.wav",
+          "style": "happy",
+          "duration_s": 6.082,
+          "sha256": "b84d25e3e783ded9ce0f9137aa11f65504a4ddcbfe68fbded7887cd42fc251c5"
+        },
+        {
+          "id": "F2_happy_regular_06",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_06.wav",
+          "style": "happy",
+          "duration_s": 8.093,
+          "sha256": "ef1b6f05c53fb436193ec1eb06f022462f980d64c75c8f2ee5ee589fb48af624"
+        },
+        {
+          "id": "F2_happy_regular_10",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_10.wav",
+          "style": "happy",
+          "duration_s": 8.153,
+          "sha256": "f8d2297bdc1695c29aa2dd7a01fb9b9377e219ba12ce4058a96e108681b6ae16"
+        },
+        {
+          "id": "F2_happy_regular_11",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_11.wav",
+          "style": "happy",
+          "duration_s": 8.562,
+          "sha256": "952c86d67e96d57ab181c53f047fe467e42832b7ec5d406eb5105f848fa5a6af"
+        },
+        {
+          "id": "F2_happy_regular_13",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_13.wav",
+          "style": "happy",
+          "duration_s": 8.043,
+          "sha256": "8174b4037efe0e1ebf5e6a56ebe9179f46f3abb78b6d2ffe739aea77c7e3a158"
+        },
+        {
+          "id": "F2_happy_regular_17",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_17.wav",
+          "style": "happy",
+          "duration_s": 8.672,
+          "sha256": "3582f71f96425da2501efa8e5f466678069c616d6445b621922a427b5aab0684"
+        },
+        {
+          "id": "F2_happy_regular_28",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\F2\\ref_test\\F2_happy_regular_28.wav",
+          "style": "happy",
+          "duration_s": 8.519,
+          "sha256": "c0ee8b0f9767d623a76a8b285c59c4f61f015d91a7b8b5658c171616bea1d926"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "BASIC5000_4901",
+          "text": "彼女は私を見るや否や、わっと泣き出した。"
+        },
+        {
+          "id": "BASIC5000_4903",
+          "text": "彼女はいつも、床を綺麗に掃いています。"
+        },
+        {
+          "id": "BASIC5000_4905",
+          "text": "彼女のいうことは、的外れである。"
+        },
+        {
+          "id": "BASIC5000_4907",
+          "text": "彼は、緻密に立てた計画を実行した。"
+        },
+        {
+          "id": "BASIC5000_4909",
+          "text": "彼は、大尉以上の者を全員招集した。"
+        },
+        {
+          "id": "BASIC5000_4911",
+          "text": "彼は、重大な使命を任された。"
+        },
+        {
+          "id": "BASIC5000_4913",
+          "text": "彼は玄人にちかい。"
+        },
+        {
+          "id": "BASIC5000_4915",
+          "text": "彼は、競争相手を落とし入れようと、虎視眈々としている。"
+        },
+        {
+          "id": "BASIC5000_4917",
+          "text": "彼は、過って親指を、金槌で打ち付けた。"
+        },
+        {
+          "id": "BASIC5000_4919",
+          "text": "彼は、とてもその仕事が勤まらなかった。"
+        },
+        {
+          "id": "BASIC5000_4921",
+          "text": "彼は６月に東京を離れて、関西に来る。"
+        },
+        {
+          "id": "BASIC5000_4923",
+          "text": "彼、今日、精彩がないね、青菜に塩だね。"
+        },
+        {
+          "id": "BASIC5000_4925",
+          "text": "乳母車で眠っている赤ちゃんは、天使のようにかわいい。"
+        },
+        {
+          "id": "BASIC5000_4927",
+          "text": "日本の最高峰は、富士山である。"
+        },
+        {
+          "id": "BASIC5000_4929",
+          "text": "尼僧は、お祈りをして十字を切った。"
+        }
+      ]
+    },
+    "M1": {
+      "speaker_id": "M1",
+      "gender": "male",
+      "enroll_lang": "ja",
+      "enroll_dur_s": 56.851,
+      "enroll_wavs": [
+        {
+          "id": "M1_sad_regular_07",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_sad_regular_07.wav",
+          "style": "sad",
+          "duration_s": 8.637,
+          "sha256": "811c33cea2a976e9c8d5416fee9970c170f0d4e3585b516ecfc037e0085c6644"
+        },
+        {
+          "id": "M1_sad_regular_38",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_sad_regular_38.wav",
+          "style": "sad",
+          "duration_s": 8.877,
+          "sha256": "6cbbf2badbc1f716bcf1bba9eabd67af111e2e265b8887f0b50e49f0c8a0a019"
+        },
+        {
+          "id": "M1_sad_regular_43",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_sad_regular_43.wav",
+          "style": "sad",
+          "duration_s": 7.547,
+          "sha256": "b38534c91cae93b7caa1ff2d738397079ee4b237696eb3116ba51d5e91ba0c58"
+        },
+        {
+          "id": "M1_happy_regular_03",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_happy_regular_03.wav",
+          "style": "happy",
+          "duration_s": 6.857,
+          "sha256": "23f79df4b5fbdd897b8744a43547827550c4c11a36d608b9fb43b1e91fccd6f0"
+        },
+        {
+          "id": "M1_happy_regular_10",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_happy_regular_10.wav",
+          "style": "happy",
+          "duration_s": 8.445,
+          "sha256": "08feba887480549d1db81840393a4e142b00c658e1aba88f1ba3f09767c267c9"
+        },
+        {
+          "id": "M1_happy_regular_13",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_happy_regular_13.wav",
+          "style": "happy",
+          "duration_s": 7.958,
+          "sha256": "2868ac23a515e4d20d532adac84491f979dfc8dbcdd549154109b8ac7e8e3ac3"
+        },
+        {
+          "id": "M1_happy_regular_28",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\enroll\\M1_happy_regular_28.wav",
+          "style": "happy",
+          "duration_s": 8.53,
+          "sha256": "0628f735b64e5a3af1a2aa6b7a3bb8446f51d4637449c9be9e8018b5d7bd2d2d"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "M1_sad_regular_18",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_sad_regular_18.wav",
+          "style": "sad",
+          "duration_s": 7.595,
+          "sha256": "65dd139d8eb8c5c15d4039b81b445411dbc2ba89b34b2feada8748fc987e14e1"
+        },
+        {
+          "id": "M1_sad_regular_40",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_sad_regular_40.wav",
+          "style": "sad",
+          "duration_s": 8.957,
+          "sha256": "73899c6d81d6fa75092895211d44342eb629767e2e2f52705498bf46db24ae29"
+        },
+        {
+          "id": "M1_sad_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_sad_regular_45.wav",
+          "style": "sad",
+          "duration_s": 7.45,
+          "sha256": "5bb0c21d7fc9462a4761e854b3810bd1816df75903644c74a26bd32aedac3998"
+        },
+        {
+          "id": "M1_happy_regular_05",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_05.wav",
+          "style": "happy",
+          "duration_s": 6.122,
+          "sha256": "ae1ddb715e87d14b1a336fe7d7f64f35cd7ff494f8e6eca089bd4d62c89fbce8"
+        },
+        {
+          "id": "M1_happy_regular_11",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_11.wav",
+          "style": "happy",
+          "duration_s": 8.834,
+          "sha256": "6ef1778083cde69b000b3dffae44d9fccffc78ed799b097826c9ea437428d01b"
+        },
+        {
+          "id": "M1_happy_regular_17",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_17.wav",
+          "style": "happy",
+          "duration_s": 8.178,
+          "sha256": "a4ae9e19adb4a7250962032763ca07e70432c89be9c68cd86b20b9b50e7307c9"
+        },
+        {
+          "id": "M1_happy_regular_29",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_29.wav",
+          "style": "happy",
+          "duration_s": 7.762,
+          "sha256": "26d6ff37cd59477da79e9fa92c35fc19741d6d2cdfdf5f8f30cba71f953edf13"
+        },
+        {
+          "id": "M1_happy_regular_30",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_30.wav",
+          "style": "happy",
+          "duration_s": 8.748,
+          "sha256": "0012ddb4ea8097447eacfa03b214f7ec4b3d89d8bc1066d52a7f07d6dd46fe5d"
+        },
+        {
+          "id": "M1_happy_regular_33",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_33.wav",
+          "style": "happy",
+          "duration_s": 8.67,
+          "sha256": "c834ae6b0e5fc3d530f06c1cb796640cc5d2d49e82eb9ffea27edcc3803a52b9"
+        },
+        {
+          "id": "M1_happy_regular_39",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_39.wav",
+          "style": "happy",
+          "duration_s": 8.792,
+          "sha256": "816e8f019750e9c6cc3ffefc3a7f276d41b4fca96819e7ba6faf355a364428af"
+        },
+        {
+          "id": "M1_happy_regular_43",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_43.wav",
+          "style": "happy",
+          "duration_s": 8.893,
+          "sha256": "e88e51682e2ef81134e9d93efed64dd9ff009aea8e9280584768a5c1e2f5ef90"
+        },
+        {
+          "id": "M1_happy_regular_44",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_44.wav",
+          "style": "happy",
+          "duration_s": 8.445,
+          "sha256": "3145c6dedc3de80d0c39b66d002147435c07f1f54894fdcd436f9fef4d488329"
+        },
+        {
+          "id": "M1_happy_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_45.wav",
+          "style": "happy",
+          "duration_s": 7.704,
+          "sha256": "730534509203a578b96edbc2bd8fdcf05a85732ee6ef90167c6397292314e7d7"
+        },
+        {
+          "id": "M1_happy_regular_46",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M1\\ref_test\\M1_happy_regular_46.wav",
+          "style": "happy",
+          "duration_s": 7.165,
+          "sha256": "801967724fa2a45b2f023536c2301a1e900cff841927781931f38ca926121f56"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "BASIC5000_4901",
+          "text": "彼女は私を見るや否や、わっと泣き出した。"
+        },
+        {
+          "id": "BASIC5000_4903",
+          "text": "彼女はいつも、床を綺麗に掃いています。"
+        },
+        {
+          "id": "BASIC5000_4905",
+          "text": "彼女のいうことは、的外れである。"
+        },
+        {
+          "id": "BASIC5000_4907",
+          "text": "彼は、緻密に立てた計画を実行した。"
+        },
+        {
+          "id": "BASIC5000_4909",
+          "text": "彼は、大尉以上の者を全員招集した。"
+        },
+        {
+          "id": "BASIC5000_4911",
+          "text": "彼は、重大な使命を任された。"
+        },
+        {
+          "id": "BASIC5000_4913",
+          "text": "彼は玄人にちかい。"
+        },
+        {
+          "id": "BASIC5000_4915",
+          "text": "彼は、競争相手を落とし入れようと、虎視眈々としている。"
+        },
+        {
+          "id": "BASIC5000_4917",
+          "text": "彼は、過って親指を、金槌で打ち付けた。"
+        },
+        {
+          "id": "BASIC5000_4919",
+          "text": "彼は、とてもその仕事が勤まらなかった。"
+        },
+        {
+          "id": "BASIC5000_4921",
+          "text": "彼は６月に東京を離れて、関西に来る。"
+        },
+        {
+          "id": "BASIC5000_4923",
+          "text": "彼、今日、精彩がないね、青菜に塩だね。"
+        },
+        {
+          "id": "BASIC5000_4925",
+          "text": "乳母車で眠っている赤ちゃんは、天使のようにかわいい。"
+        },
+        {
+          "id": "BASIC5000_4927",
+          "text": "日本の最高峰は、富士山である。"
+        },
+        {
+          "id": "BASIC5000_4929",
+          "text": "尼僧は、お祈りをして十字を切った。"
+        }
+      ]
+    },
+    "M2": {
+      "speaker_id": "M2",
+      "gender": "male",
+      "enroll_lang": "ja",
+      "enroll_dur_s": 55.335,
+      "enroll_wavs": [
+        {
+          "id": "M2_sad_regular_04",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_04.wav",
+          "style": "sad",
+          "duration_s": 8.608,
+          "sha256": "cb96898e20ac280d2e3e390a3fab082b91de44b300f6d3b4801137479d1d5aa5"
+        },
+        {
+          "id": "M2_sad_regular_18",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_18.wav",
+          "style": "sad",
+          "duration_s": 6.954,
+          "sha256": "00803770443af4d86b2636be9f2734ee201f6ac63b26b01e303d218f5078cb24"
+        },
+        {
+          "id": "M2_sad_regular_24",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_24.wav",
+          "style": "sad",
+          "duration_s": 7.801,
+          "sha256": "5c492556bc335fb16f2cf752062a14b8fcdbf6ae5839880a73bc5bb0e5779184"
+        },
+        {
+          "id": "M2_sad_regular_38",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_38.wav",
+          "style": "sad",
+          "duration_s": 7.496,
+          "sha256": "bf0db8d17e9634b65941e45336042a5a5207c656327329059bc63e73c46ab891"
+        },
+        {
+          "id": "M2_sad_regular_42",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_42.wav",
+          "style": "sad",
+          "duration_s": 8.733,
+          "sha256": "55a5c6d7e113f610e78268950911f14da07f6ae54887edd46f3b056af93f78c1"
+        },
+        {
+          "id": "M2_sad_regular_44",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_44.wav",
+          "style": "sad",
+          "duration_s": 8.462,
+          "sha256": "7935c11174ebd8b2fe176090b808b4a3d54fe0fb9411be949b24c80af122cc5c"
+        },
+        {
+          "id": "M2_sad_regular_48",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\enroll\\M2_sad_regular_48.wav",
+          "style": "sad",
+          "duration_s": 7.281,
+          "sha256": "3782e00ebe7903ec737f0a1d56c3f877d983c190bf5f5f283a96a0c1dc413f82"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "M2_sad_regular_07",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_07.wav",
+          "style": "sad",
+          "duration_s": 8.293,
+          "sha256": "34483eb643f29231511cf388766f11c694fa2f68a57597050dd89906ccc576a0"
+        },
+        {
+          "id": "M2_sad_regular_21",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_21.wav",
+          "style": "sad",
+          "duration_s": 6.398,
+          "sha256": "cc7056ee1d476fd2d1da39f018641b2c6d2b60d4d43acd36822053d9ce012c0b"
+        },
+        {
+          "id": "M2_sad_regular_29",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_29.wav",
+          "style": "sad",
+          "duration_s": 8.929,
+          "sha256": "5d8cad9cc3966997c7954b63f512987f1d08b5c92123fcf0c923901b27b4ec33"
+        },
+        {
+          "id": "M2_sad_regular_40",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_40.wav",
+          "style": "sad",
+          "duration_s": 8.361,
+          "sha256": "26ecd19f12b6d5cf63840cd6c96e323192f83e45625542f570fc7db726aeaa4b"
+        },
+        {
+          "id": "M2_sad_regular_43",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_43.wav",
+          "style": "sad",
+          "duration_s": 6.258,
+          "sha256": "182ed215d8bef5481d286b3ea2c1cc080cfd3df774b90d9bd67c3680fd1b1421"
+        },
+        {
+          "id": "M2_sad_regular_45",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_45.wav",
+          "style": "sad",
+          "duration_s": 6.731,
+          "sha256": "ef87deade4aca79f88f622e39b7d613a913d81976b002f7638777d45eda65d66"
+        },
+        {
+          "id": "M2_sad_regular_56",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_56.wav",
+          "style": "sad",
+          "duration_s": 6.992,
+          "sha256": "388cd901832efcc0204208737faa57a402fb9d3745571806d0c2a09f8089466b"
+        },
+        {
+          "id": "M2_sad_regular_58",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_sad_regular_58.wav",
+          "style": "sad",
+          "duration_s": 8.447,
+          "sha256": "57e3cad8cbe88546c62fad38f416d951230de3a4028de2c710117af840a73594"
+        },
+        {
+          "id": "M2_happy_regular_03",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_03.wav",
+          "style": "happy",
+          "duration_s": 6.741,
+          "sha256": "4b25df40efe8f3b817d4c88da5f2b34765602d6b36d51c06548df001b5545697"
+        },
+        {
+          "id": "M2_happy_regular_05",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_05.wav",
+          "style": "happy",
+          "duration_s": 6.011,
+          "sha256": "030ece9c16ad3671c7d0964c6ff4385c8cbb7aa8b745865d2923d46d1087f26e"
+        },
+        {
+          "id": "M2_happy_regular_06",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_06.wav",
+          "style": "happy",
+          "duration_s": 7.714,
+          "sha256": "7003bc1d414005e33ae1f9852b1d4c40bf56d0b52a1d90d51ed3f6681e65260b"
+        },
+        {
+          "id": "M2_happy_regular_10",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_10.wav",
+          "style": "happy",
+          "duration_s": 7.075,
+          "sha256": "e74a3b7f5374ab900b543d7cf7b26fae40beb836274d6e89510f75721653ea93"
+        },
+        {
+          "id": "M2_happy_regular_11",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_11.wav",
+          "style": "happy",
+          "duration_s": 8.531,
+          "sha256": "d889de1738b5d080d83aef25865da165302661ab9b43b984302a936f7aa635c0"
+        },
+        {
+          "id": "M2_happy_regular_13",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ja_corpora\\eval_wavs\\jvnv\\M2\\ref_test\\M2_happy_regular_13.wav",
+          "style": "happy",
+          "duration_s": 7.794,
+          "sha256": "5b0abc38aa997416319f6a2ff5dedef9057c015ce4d34a59d4f688699fc55d74"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "BASIC5000_4901",
+          "text": "彼女は私を見るや否や、わっと泣き出した。"
+        },
+        {
+          "id": "BASIC5000_4903",
+          "text": "彼女はいつも、床を綺麗に掃いています。"
+        },
+        {
+          "id": "BASIC5000_4905",
+          "text": "彼女のいうことは、的外れである。"
+        },
+        {
+          "id": "BASIC5000_4907",
+          "text": "彼は、緻密に立てた計画を実行した。"
+        },
+        {
+          "id": "BASIC5000_4909",
+          "text": "彼は、大尉以上の者を全員招集した。"
+        },
+        {
+          "id": "BASIC5000_4911",
+          "text": "彼は、重大な使命を任された。"
+        },
+        {
+          "id": "BASIC5000_4913",
+          "text": "彼は玄人にちかい。"
+        },
+        {
+          "id": "BASIC5000_4915",
+          "text": "彼は、競争相手を落とし入れようと、虎視眈々としている。"
+        },
+        {
+          "id": "BASIC5000_4917",
+          "text": "彼は、過って親指を、金槌で打ち付けた。"
+        },
+        {
+          "id": "BASIC5000_4919",
+          "text": "彼は、とてもその仕事が勤まらなかった。"
+        },
+        {
+          "id": "BASIC5000_4921",
+          "text": "彼は６月に東京を離れて、関西に来る。"
+        },
+        {
+          "id": "BASIC5000_4923",
+          "text": "彼、今日、精彩がないね、青菜に塩だね。"
+        },
+        {
+          "id": "BASIC5000_4925",
+          "text": "乳母車で眠っている赤ちゃんは、天使のようにかわいい。"
+        },
+        {
+          "id": "BASIC5000_4927",
+          "text": "日本の最高峰は、富士山である。"
+        },
+        {
+          "id": "BASIC5000_4929",
+          "text": "尼僧は、お祈りをして十字を切った。"
+        }
+      ]
+    }
+  },
+  "xling_zh_to_ja": {
+    "speaker_id": "sparkle",
+    "enroll_lang": "zh",
+    "enroll_wavs": [
+      {
+        "id": "VO_ZH_Archive_Sparkle_1",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_1.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 12.487,
+        "sha256": "5a97e51a2ae62ab93d8547c9d2026172bc5ea9ee9c9f751b6c1d613f5c414108"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_10",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_10.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 16.073,
+        "sha256": "a47235c6709464f536d6ef498392adb97ba2d78aa3c442776538db1cd7e6bdd9"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_2",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_2.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 9.362,
+        "sha256": "d09e419067af8b9543df41a368706d6e58123cb6a31a2b1f92ada6b7f4d8c753"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_3",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_3.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 9.274,
+        "sha256": "d3dfb828eff813d4a78cf126570d993c32d624a90481d802123984cf6c8bd422"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_4",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_4.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 19.155,
+        "sha256": "88a4e65d0277a29f81a39607934a31bb4021010525763296cb907107187c8654"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_6",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_6.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 10.67,
+        "sha256": "26860217c37cd970a2297117b91b704e2eff3f53294f9f18cdc9f055beee9016"
+      }
+    ],
+    "texts_ja": [
+      "今日はいい天気ですね。",
+      "雨が降ってきました。",
+      "命を大切にしてください。",
+      "新しい本を買いました。",
+      "桜の花が咲いています。",
+      "すき焼きを食べましょう。",
+      "図書館で静かに勉強します。",
+      "ちょっと待ってくださいね。",
+      "さっき学校へ行きました。",
+      "東京から大阪まで新幹線で行きます。",
+      "お父さんは毎日コーヒーを飲みます。",
+      "明日の会議は何時からですか？",
+      "この電車は渋谷に止まりますか？",
+      "どうぞよろしくお願いします。",
+      "昨日はありがとうございました。"
+    ]
+  },
+  "sf_ja_seam": {
+    "speaker_id": "sparkle_or_sf",
+    "texts_zh_ja": [
+      "今天去東京駅坐新干线。",
+      "她说ありがとう然后转身离开了。",
+      "这首歌的メロディ非常温柔。",
+      "我在カフェ点了一杯热拿铁。",
+      "周末想和朋友一起去看さくら。",
+      "请帮我查一下明天的天気予報。",
+      "刚才路过コンビニ顺便买了点心。",
+      "这部アニメ的配乐让人印象深刻。",
+      "老师说[ja]おはようございます[/ja]，大家立刻坐好了。",
+      "他在信的最后写了[ja]また会いましょう[/ja]。",
+      "门口的牌子上写着[ja]本日休業[/ja]四个大字。",
+      "她笑着回答[ja]大丈夫ですよ[/ja]，别担心。",
+      "活动开场时主持人用日语说了[ja]ようこそ東京へ[/ja]。",
+      "电脑屏幕上突然弹出[ja]接続が完了しました[/ja]的提示。",
+      "节目结束前他向观众鞠躬说[ja]本当にありがとうございました[/ja]。"
+    ]
+  }
+}
