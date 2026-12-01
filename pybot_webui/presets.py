@@ -106,6 +106,8 @@ class VoiceParams:
     pause_scale: float = 1.0
     glottal_mode: str = "speaker_coherent"
     crossling_mode: str = "auto"
+    engine_mode: str = "studio"
+    primary_lang: str = "auto"
     rules_enabled: dict[str, bool] = field(default_factory=_default_rules_enabled)
     seed: int = 123
     target_dbfs: float = -18.0
@@ -151,6 +153,14 @@ class VoiceParams:
         if crossling not in ("auto", "zh_only"):
             crossling = "auto"
 
+        engine_mode = str(merged.get("engine_mode") or "studio").strip().lower()
+        if engine_mode not in ("studio", "multilingual_s13"):
+            engine_mode = "studio"
+
+        primary_lang = str(merged.get("primary_lang") or "auto").strip().lower()
+        if primary_lang not in ("auto", "zh", "en", "ja"):
+            primary_lang = "auto"
+
         emo_mode = str(merged.get("emotion_mode") or "auto").strip().lower()
         if emo_mode not in EMOTION_MODE_NAMES:
             emo_mode = "auto"
@@ -187,6 +197,8 @@ class VoiceParams:
             pause_scale=_clamp(merged.get("pause_scale", 1.0), "pause_scale", 1.0),
             glottal_mode=glottal,
             crossling_mode=crossling,
+            engine_mode=engine_mode,
+            primary_lang=primary_lang,
             rules_enabled=rules,
             seed=seed,
             target_dbfs=_clamp(merged.get("target_dbfs", -18.0), "target_dbfs", -18.0),

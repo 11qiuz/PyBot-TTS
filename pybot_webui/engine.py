@@ -551,12 +551,17 @@ class LarynxStudioEngine:
 
     def status_dict(self) -> dict[str, Any]:
         """Return engine readiness, presets, knob schema, emotion & synth metadata."""
+        from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import SF_NATIVE_KB_PATH
+
         return {
             "ready": self._ready,
             "loading": self._loading,
             "loading_error": self._loading_error,
             "engine_stage": "stage8" if isinstance(self._kb, AcousticKnowledgeStage7) else ("stage5" if isinstance(self._kb, AcousticKnowledgeStage5) else "stage4"),
             "crossling_engine": "stage9_donor_transfer",
+            "multilingual_s13_ready": bool(SF_NATIVE_KB_PATH.is_file()),
+            "engine_modes": ["studio", "multilingual_s13"],
+            "primary_langs": ["auto", "zh", "en", "ja"],
             "en_articulation_loaded": bool(get_en_articulation_table() is not None),
             "en_stage10_loaded": bool(is_stage10_en_ready()),
             "default_save_dir": str(self.default_save_dir),
@@ -597,6 +602,75 @@ class LarynxStudioEngine:
             tgt_prof = self.get_clone_profile(vp.clone_profile_id)
             if tgt_prof is None:
                 raise ValueError(f"找不到音色模仿档案: {vp.clone_profile_id}")
+
+        if vp.engine_mode == "multilingual_s13":
+            from exp_20_pybot_larynx.multilingual.renderer import (
+                DEFAULT_SEAM_PARAMS,
+                register_default_frontends,
+                synthesize_multilingual_native,
+            )
+            from exp_20_pybot_larynx.multilingual.schema import get_language_frontend
+
+            register_default_frontends()
+            synth_text = clean_text
+            if vp.primary_lang != "auto" and "[lang:" not in clean_text:
+                if vp.primary_lang == "ja" and get_language_frontend("ja") is None:
+                    raise ValueError("日语前端尚未安装（计划在 P2 引入）")
+                synth_text = f"[lang:{vp.primary_lang}]{clean_text}[/lang]"
+
+            cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]
+            t0 = time.perf_counter()
+            with self._synth_lock:
+                wav_s13, mod_ctrl, meta = synthesize_multilingual_native(
+                    synth_text,
+                    params=vp,
+                    target_profile=tgt_prof,
+                    clone_strength=vp.imitation_strength,
+                    seam_params=DEFAULT_SEAM_PARAMS,
+                    xling_clone=(tgt_prof is not None),
+                    seed=vp.seed,
+                    rms_target_db=vp.target_dbfs,
+                )
+                spectral_preview = extract_spectral_profile_preview(mod_ctrl, max_frames=16)
+            elapsed = time.perf_counter() - t0
+            wav_norm = normalize_audio(wav_s13, target_dbfs=vp.target_dbfs, max_peak=0.95)
+            wav_bytes = encode_wav_bytes(wav_norm, sr=SR)
+            dur_s = len(wav_norm) / float(SR)
+            rtf = elapsed / max(1e-6, dur_s)
+            v_mask = mod_ctrl.voiced & (mod_ctrl.f0_hz > 40.0)
+            f0_med = float(np.median(mod_ctrl.f0_hz[v_mask])) if np.any(v_mask) else 0.0
+            preset_info = PRESET_MAP.get(vp.preset_id)
+            preset_name = f"模仿:{tgt_prof.name}" if tgt_prof is not None else (preset_info["name"] if preset_info else vp.preset_id)
+            n_by_lang = meta.get("n_phones_by_lang", {}) or {}
+            with self._clips_lock:
+                old = self._clips.get(cid)
+                version = (old.version + 1) if old is not None else 1
+                rec = ClipRecord(
+                    clip_id=cid,
+                    text=clean_text,
+                    normalized_text=clean_text,
+                    lang_tag=detect_lang_tag(clean_text),
+                    params=vp.to_dict(),
+                    preset_name=preset_name,
+                    samples=wav_norm,
+                    wav_bytes=wav_bytes,
+                    duration_s=dur_s,
+                    rtf=rtf,
+                    f0_median_hz=f0_med,
+                    n_zh=int(n_by_lang.get("zh", 0)),
+                    n_en=int(n_by_lang.get("en", 0)),
+                    version=version,
+                    saved_path=None,
+                    created_at=datetime.now().strftime("%H:%M:%S"),
+                    detected_emotions=list(meta.get("detected_emotions", ["neutral"])),
+                    spectral_preview=spectral_preview,
+                )
+                if cid in self._clips:
+                    self._clips.move_to_end(cid)
+                self._clips[cid] = rec
+                while len(self._clips) > self.max_clips:
+                    self._clips.popitem(last=False)
+            return rec
 
         use_native_en_clone = bool(
             tgt_prof is not None

@@ -489,5 +489,73 @@ class TestWebUIHttpAPI(unittest.TestCase):
                 srv.server_close()
 
 
+class TestWebUIMultilingualS13(unittest.TestCase):
+    def test_voice_params_engine_mode_and_primary_lang_validation(self) -> None:
+        vp_def = VoiceParams()
+        self.assertEqual(vp_def.engine_mode, "studio")
+        self.assertEqual(vp_def.primary_lang, "auto")
+
+        vp_bad = VoiceParams.from_dict({"engine_mode": "unknown", "primary_lang": "fr"})
+        self.assertEqual(vp_bad.engine_mode, "studio")
+        self.assertEqual(vp_bad.primary_lang, "auto")
+
+        vp_s13 = VoiceParams.from_dict({"engine_mode": "multilingual_s13", "primary_lang": "en"})
+        self.assertEqual(vp_s13.engine_mode, "multilingual_s13")
+        self.assertEqual(vp_s13.primary_lang, "en")
+
+    def test_engine_multilingual_s13_native_clone_and_studio_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            eng = LarynxStudioEngine(
+                default_save_dir=Path(tmpdir),
+                clone_dir=Path(tmpdir) / "clones",
+            )
+            eng.ensure_ready()
+            st = eng.status_dict()
+            self.assertTrue(st["multilingual_s13_ready"])
+            self.assertIn("multilingual_s13", st["engine_modes"])
+            self.assertIn("ja", st["primary_langs"])
+
+            # Default studio engine unchanged
+            rec_st = eng.synthesize_segment("你好世界。", {"preset_id": "female_std", "seed": 77})
+            _check_wav_bytes(rec_st.wav_bytes)
+            self.assertEqual(rec_st.params["engine_mode"], "studio")
+
+            # Native Stage 13 bilingual synthesis via WebUI engine
+            rec_s13 = eng.synthesize_segment(
+                "这个 API 的 latency 明显降低了。",
+                {"engine_mode": "multilingual_s13", "seed": 78},
+            )
+            _check_wav_bytes(rec_s13.wav_bytes)
+            self.assertEqual(rec_s13.params["engine_mode"], "multilingual_s13")
+            self.assertGreater(rec_s13.n_zh, 0)
+            self.assertGreater(rec_s13.n_en, 0)
+
+            # Cloned Stage 13 synthesis via WebUI engine
+            sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
+            prof = eng.extract_and_save_clone_profile("TestMale", [sample_path.read_bytes()], save_to_disk=False)
+            rec_cl = eng.synthesize_segment(
+                "Please open the config file.",
+                {
+                    "engine_mode": "multilingual_s13",
+                    "primary_lang": "en",
+                    "clone_profile_id": prof.profile_id,
+                    "imitation_strength": 0.90,
+                    "seed": 79,
+                },
+            )
+            _check_wav_bytes(rec_cl.wav_bytes)
+            self.assertLess(rec_cl.f0_median_hz, 165.0)
+
+            # Japanese frontend before P2 raises a clear ValueError
+            from unittest.mock import patch
+
+            with patch("exp_20_pybot_larynx.multilingual.schema.get_language_frontend", return_value=None):
+                with self.assertRaises(ValueError):
+                    eng.synthesize_segment(
+                        "こんにちは",
+                        {"engine_mode": "multilingual_s13", "primary_lang": "ja"},
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()

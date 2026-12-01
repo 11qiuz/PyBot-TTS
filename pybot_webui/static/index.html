@@ -891,6 +891,20 @@
               <option value="zh_only">仅普通话</option>
             </select>
           </label>
+          <label>引擎模式
+            <select id="engineModeSelect">
+              <option value="studio">默认引擎（Studio Stage 8）</option>
+              <option value="multilingual_s13">多语种引擎（Stage 13）</option>
+            </select>
+          </label>
+          <label>主语言
+            <select id="primaryLangSelect">
+              <option value="auto">自动（auto）</option>
+              <option value="zh">中文（zh）</option>
+              <option value="en">英语（en）</option>
+              <option value="ja">日语（ja，P2）</option>
+            </select>
+          </label>
           <label>种子
             <input id="seedInput" type="number" min="0" max="9999999" value="123" style="width:76px;" />
           </label>
@@ -991,6 +1005,8 @@
       pause_scale: 1.0,
       glottal_mode: "speaker_coherent",
       crossling_mode: "auto",
+      engine_mode: "studio",
+      primary_lang: "auto",
       emotion_mode: "auto",
       emotion_intensity: 0.75,
       stability: 0.55,
@@ -1614,6 +1630,8 @@
     $("autoBreathChk").checked = state.params.auto_breath !== false;
     $("glottalModeSelect").value = state.params.glottal_mode;
     $("crosslingModeSelect").value = state.params.crossling_mode;
+    $("engineModeSelect").value = state.params.engine_mode || "studio";
+    $("primaryLangSelect").value = state.params.primary_lang || "auto";
     $("seedInput").value = state.params.seed;
     for (const r of state.rules) {
       const chk = $(`rule_${r.id}`);
@@ -2334,6 +2352,8 @@
 
     $("glottalModeSelect").onchange = (e) => { state.params.glottal_mode = e.target.value; };
     $("crosslingModeSelect").onchange = (e) => { state.params.crossling_mode = e.target.value; };
+    $("engineModeSelect").onchange = (e) => { state.params.engine_mode = e.target.value; };
+    $("primaryLangSelect").onchange = (e) => { state.params.primary_lang = e.target.value; };
     $("seedInput").onchange = (e) => { state.params.seed = Math.max(0, parseInt(e.target.value || "123", 10) || 0); };
     $("randSeedBtn").onclick = () => {
       state.params.seed = Math.floor(Math.random() * 900000) + 100;
