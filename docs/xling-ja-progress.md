@@ -96,3 +96,58 @@
 - **`sparkle` 口径**：6 句参考无官方转写文本，因此 `real` 与 `c0` 仅统计留一法 ECAPA 相似度（不计 CER）；合成测试使用 10 句固定中文与 10 句固定英文。
 - **ASCEND 口语停顿词**：ASCEND 为自然双语对话，包含 `um`、`uh` 及中英连写等真实口语转写，导致 `real` 自身亦有约 `0.10–0.20` 的基准错率，对比时以 `synth` vs `real`/`base` 差值为准。
 - **Stage 13 中文基准 CER 提示**：Stage 13 原生底座在固定中文 10 句上 `CER = 0.105`（高于 WebUI Stage 7 的 `0.022`），后续接入 WebUI 时需一并监控中文可懂度。
+
+---
+
+## P1 跨语种结果（M1）
+
+### 1. 实现与架构变更
+
+1. **P1a 语段响度均衡与接缝过渡（[renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py)、[native_rules.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/native_rules.py)）**
+   - 新增 `SeamParams` / `DEFAULT_SEAM_PARAMS` 与 `return_events: bool = False`，仅在包含 2 种以上语言的句段生效（单语 `zh`/`en` 严格零改动）。
+   - `_equalize_language_run_levels`：按整句主语种有声段中位响度平衡次语种语段电平，消除英文插词偏低 2–8 dB 的问题；`_bridge_language_seam`：基于切换点双侧有声边界做前轻后重 F0 平滑锚定、相邻有声电平过渡与仅限非清阻塞音边界的 `cep[1:18]` 余弦过渡。
+
+2. **P1b 跨语种克隆与全字段 Stage 13 源档案（[build_sf_s13_source_profiles.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_sf_s13_source_profiles.py)、[xling_profile.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/xling_profile.py)、[adapter.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/adapter.py)）**
+   - 构建全字段 Stage 13 SF 源档案 [sf_s13_zh_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_zh_profile.json)（`f0_med=224.12 Hz`）与 [sf_s13_en_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_en_profile.json)（`f0_med=224.85 Hz`），同语种片段直接启用完整 V9 路径（`trueharm_v9=True`）。
+   - 基于独立开发集（`spk_1` / `spk_15` / `spk_24` / `slt`）多轮物理消融，跨语种片段采用 **分频段 V5 LSF（保护低阶 `lsf[0:6]` F1–F2 元音、强化高阶 `lsf[6:24]` 与残差 `res_w=0.80`、`k_top=4`、`cep[6:28]` 对比度恢复 `0.22`）+ 闭环 Mel-36 LTAS 对齐（`alpha_ltas=0.80`）**，并在 `synthesize_multilingual_native(..., xling_clone=True)` 中传递 `recommended_subharm_strength` 以保留男声次谐波质感。
+
+3. **WebUI 引擎模式与主语言切换（[presets.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/presets.py)、[engine.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/engine.py)、[index.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/static/index.html)）**
+   - `VoiceParams` 新增 `engine_mode`（默认 `"studio"`，可选 `"multilingual_s13"`）与 `primary_lang`（默认 `"auto"`，可选 `"zh"` / `"en"` / `"ja"`），默认引擎行为零变化；`ja` 在 P2 前端未注册前会给出清晰 `ValueError`。
+
+### 2. P1a 接缝指标对比（锁定 `sf_seam` 30 句 · 59 切换点 + 20 句单语回归）
+
+| 指标 | P0 (`seam_params=None`) | P1a (`DEFAULT_SEAM_PARAMS`) | 成对变化 / 95% CI | 门禁状态 |
+|---|---:|---:|---|---|
+| 语段间有声响度差均值 (`|zh-en|`) | `5.1261 dB` | `0.2702 dB` | **`-94.7%`** (`-4.8559 dB`, `[-5.444, -4.230]`) | **PASS**（目标降 >=50%） |
+| 严格有声切换电平跳变 p90 (`vL>=6 & vR>=6`) | `10.0977 dB` | `1.6228 dB` | **`-83.9%`** (`-5.7184 dB`, `[-7.016, -4.340]`) | **PASS**（严格有声边界大幅收口） |
+| 有声切换电平跳变中位数 / p90 (`n=24/26`) | `7.1647 / 10.4763 dB` | `1.1442 / 9.1084 dB` | `-84.0% / -13.1%` (`-4.6445 dB`, `[-6.215, -2.870]`) | **PARTIAL**（中位数降 84%，全 finite-F0 p90 含弱浊尾降至 `9.11`） |
+| 切换点 F0 跳变中位数 / p90 | `1.6029 / 3.2019 st` | `1.0534 / 2.7102 st` | `-34.3% / -15.4%` (`-0.2881 st`, `[-0.644, +0.214]`) | **PARTIAL**（中位数降 34%，p90 降 15.4%） |
+| `sf_seam` CER / ECAPA `spk_sim` | `0.2882 / 0.6467` | `0.3148 / 0.6395` | `CER +0.0266 [-0.026, +0.078]` | **PASS**（CI 跨零） |
+| 20 句纯 `zh`/`en` 无切换回归 (`Mel-LSD`) | — | **`0.0000 dB`** | `max_wav_diff = 0.0` | **PASS**（完美位一致） |
+
+### 3. P1b 跨语种音色与可懂度对比（锁定 `xling_v1.json` · 5 目标 120 句）
+
+| 目标说话人 | 语向 | P0 `s13_clone` (`sim / err`) | P0 `webui` (`sim / err`) | **P1 `s13_p1_xling` (`sim / err`)** | P1 `gap_closure` | P1 - P0 (`s13_clone`) 95% CI | `s13_native` 错率 |
+|---|---|---:|---:|---:|---:|---|---:|
+| `ascend_17` (女) | `zh -> en` | `0.2814 / 0.329` | `0.2707 / 0.278` | **`0.2883 / 0.3344`** | `0.3814` | `+0.0069 [-0.0104, +0.0239]` | `0.1904` |
+| `ascend_2` (男) | `zh -> en` | `0.3033 / 0.254` | `0.3032 / 0.234` | **`0.3089 / 0.2931`** | `0.4014` | `+0.0057 [-0.0086, +0.0203]` | `0.0834` |
+| `bdl` (男) | `en -> zh` | `0.3283 / 0.223` | `0.0987 / 0.095` | **`0.3193 / 0.2171`** | — | `-0.0091 [-0.0236, +0.0048]` | `0.1051` |
+| `rms` (男) | `en -> zh` | `0.2062 / 0.250` | `0.1314 / 0.169` | **`0.2313 / 0.3201`** | — | **`+0.0250 [+0.0115, +0.0373]`** | `0.1051` |
+| `sparkle` (女) | `zh -> en` | `0.4075 / 0.108` | `0.2913 / 0.034` | **`0.4309 / 0.0837`** | — | **`+0.0233 [+0.0103, +0.0363]`** | `0.0174` |
+| **汇总 5 目标跨语种 (`n=70`)** | 跨语种 | — | — | — | — | **`+0.0092 [+0.0016, +0.0165]`** (vs `webui`: **`+0.0724 [+0.0509, +0.0948]`**) | `d_err vs s13`: `+0.0184 [-0.021, +0.058]` |
+
+同语种对照补充：`sparkle (zh->zh)` `0.4700 -> 0.5276`（`+0.0576 [+0.0310, +0.0847]`），`rms (en->en)` `0.2207 -> 0.2749`（`+0.0542 [+0.0312, +0.0784]`）。
+
+- **P1b 门禁结论（诚实口径）**：全 5 跨语种目标合并后 `s13_p1_xling` 显著优于 `s13_clone`（`+0.0092`, 95% CI 全正）与 `webui`（`+0.0724`, 95% CI 全正），其中 `rms` 与 `sparkle` 单项置信区间全正；但仅看 `ascend_17 + ascend_2 (zh->en)` 时提升为 `+0.0063 [-0.0048, +0.0179]`（跨越零点），且 5 目标平均跨语种错率较 `s13_native` 高 `+15.72 pp`（仍明显受单源克隆耦合限制，为 **PARTIAL**）。
+
+### 4. 开发集物理上限洞察（指向 P3 音色追上限）
+
+在非锁定开发集（`spk_1`、`spk_15`、`spk_24`）上的真声声码器 `C0` 对照测得：
+- 直接从跨语种真录提取声学控制的声码器上限 **`c0_full` 可达 ECAPA `0.54–0.67`（平均 `0.5963`）**；
+- 即使把真录 `log_env` 强制量化回 45 秒纯中文码本（`c0_zhcb_k5`），ECAPA 仍可达 **`0.4916`**；
+- 而单源克隆管线受限于基声学 `F0` 韵律分布压缩（`f0_std` 减半）、`c0` 与合成 `log_env` 动态范围差异（`c_sd: 5.02 -> 2.83`）及 `VTLN/LSF` 对发音-音色耦合的制约，目前停在 `0.23–0.31`（`gap_closure ≈ 0.38–0.40`）。P3 将直接以拉高真实动态包络对比度与跨语种 `F0` 表达范围为突破口追击 `c0` 上限。
+
+### 5. 盲听试听页（VOICE-CUE-12）
+
+- 自包含盲听对比页：[voice-cue-12-p1-xling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p1-xling.html)（含 5 组随机盲序 A/B 样本、`-20 dBFS` 归一化、真声参考、C0 锚点与“都不像”选项，由 [build_voice_cue_12_p1.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p1.py) 生成）。
+
