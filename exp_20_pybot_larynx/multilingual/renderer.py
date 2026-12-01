@@ -69,10 +69,13 @@ from exp_20_pybot_larynx.frontend.prosody_rules import (
 from exp_20_pybot_larynx.frontend.prosody_stage7 import predict_prosody_stage7
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
+from exp_20_pybot_larynx.multilingual.ja_frontend import JapaneseFrontend, is_ja_frontend_ready
 from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     MultilingualIPAKnowledge,
+    SF_NATIVE_JA_KB_PATH,
     SF_NATIVE_KB_PATH,
     build_multilingual_native_control,
+    get_default_multilingual_kb,
     get_sf_native_multilingual_kb,
 )
 from exp_20_pybot_larynx.multilingual.native_rules import apply_multilingual_native_rules
@@ -87,6 +90,10 @@ from exp_v5_arch import crossling_frontend as cf
 
 _PUNCT_AFTER_RE = re.compile(r"^[，,、。\.！!？\?；;：:…—\"'\u201d\u2019\u300d\u300f\uff09\u3011\]) ]+")
 _LANG_TAG_RE = re.compile(r"\[lang:([a-zA-Z]{2,4})\](.*?)\[/lang\]", re.DOTALL)
+_SHORT_LANG_TAG_RE = re.compile(r"\[(zh|en|ja|ko)\](.*?)\[/\1\]", re.DOTALL | re.IGNORECASE)
+_KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]")
+_JA_CLAUSE_SPLIT_RE = re.compile(r"([^，,、。！？!?；;]+[，,、。！？!?；;]*)")
+_EN_WORD_RUN_RE = re.compile(r"([A-Za-z][A-Za-z0-9'\-]*(?:\s+[A-Za-z][A-Za-z0-9'\-]*)*)")
 _GLIDES_ZH = frozenset({"j", "w", "ɥ"})
 _NASALS_ZH = frozenset({"n", "ŋ"})
 _SF_PHASOR_CACHE: np.ndarray | None = None
@@ -565,26 +572,32 @@ class EnglishFrontend:
 
 
 def register_default_frontends() -> None:
-    """Ensure built-in `zh` and `en` frontends are registered without clobbering user overrides."""
+    """Ensure built-in `zh`, `en`, and ready `ja` frontends are registered without clobbering user overrides."""
     if get_language_frontend("zh") is None:
         register_language_frontend("zh", MandarinFrontend())
     if get_language_frontend("en") is None:
         register_language_frontend("en", EnglishFrontend())
+    if get_language_frontend("ja") is None and is_ja_frontend_ready():
+        register_language_frontend("ja", JapaneseFrontend())
 
 
 register_default_frontends()
 
 
+def _normalize_short_lang_tags(text: str) -> str:
+    return _SHORT_LANG_TAG_RE.sub(lambda m: f"[lang:{m.group(1).lower()}]{m.group(2)}[/lang]", str(text or ""))
+
+
 def _parse_language_runs(text: str, allow_english: bool = True) -> tuple[str, list[tuple[str, Any]]]:
-    """Split a clean text clause into ordered `(lang, payload)` runs supporting `[lang:xx]...[/lang]` tags."""
-    # Check explicit language plugin tags (enables registered ja/ko/... plugins directly from text!)
-    tagged_matches = list(_LANG_TAG_RE.finditer(text))
+    """Split a clean text clause into ordered `(lang, payload)` runs supporting `[lang:xx]` & kana."""
+    norm_tags = _normalize_short_lang_tags(text)
+    tagged_matches = list(_LANG_TAG_RE.finditer(norm_tags))
     if tagged_matches:
         runs: list[tuple[str, Any]] = []
         cursor = 0
         for m in tagged_matches:
             if m.start() > cursor:
-                prefix = text[cursor : m.start()].strip()
+                prefix = norm_tags[cursor : m.start()].strip()
                 if prefix:
                     _norm, sub_runs = _parse_language_runs(prefix, allow_english=allow_english)
                     runs.extend(sub_runs)
@@ -593,12 +606,41 @@ def _parse_language_runs(text: str, allow_english: bool = True) -> tuple[str, li
             if inner:
                 runs.append((lang_code, inner))
             cursor = m.end()
-        if cursor < len(text):
-            tail = text[cursor:].strip()
+        if cursor < len(norm_tags):
+            tail = norm_tags[cursor:].strip()
             if tail:
                 _norm, sub_runs = _parse_language_runs(tail, allow_english=allow_english)
                 runs.extend(sub_runs)
         return text, runs
+
+    if _KANA_RE.search(norm_tags):
+        runs_ja: list[tuple[str, Any]] = []
+        clauses = _JA_CLAUSE_SPLIT_RE.findall(norm_tags) or [norm_tags]
+        for cl in clauses:
+            cl_s = cl.strip()
+            if not cl_s:
+                continue
+            if _KANA_RE.search(cl_s):
+                if allow_english and re.search(r"[A-Za-z]", cl_s):
+                    pos = 0
+                    for wm in _EN_WORD_RUN_RE.finditer(cl_s):
+                        if wm.start() > pos:
+                            sub_j = cl_s[pos : wm.start()].strip()
+                            if sub_j:
+                                runs_ja.append(("ja", sub_j))
+                        runs_ja.append(("en", wm.group(1).strip()))
+                        pos = wm.end()
+                    if pos < len(cl_s):
+                        sub_j = cl_s[pos:].strip()
+                        if sub_j:
+                            runs_ja.append(("ja", sub_j))
+                else:
+                    runs_ja.append(("ja", cl_s))
+            else:
+                _sn, sub_r = _parse_language_runs(cl_s, allow_english=allow_english)
+                runs_ja.extend(sub_r)
+        if runs_ja:
+            return norm_tags, runs_ja
 
     try:
         from pybot_webui.splitter import normalize_text_for_larynx
@@ -972,7 +1014,7 @@ def build_multilingual_native_utterance(
     text: str,
     *,
     knowledge: MultilingualIPAKnowledge | None = None,
-    kb_path: Path | str = SF_NATIVE_KB_PATH,
+    kb_path: Path | str | None = None,
     runs_override: Sequence[tuple[str, Any]] | None = None,
     params: Any | None = None,
     speed: float = 1.0,
@@ -988,9 +1030,11 @@ def build_multilingual_native_utterance(
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
     register_default_frontends()
-    kb = knowledge or get_sf_native_multilingual_kb(kb_path)
+    kb = knowledge or (
+        get_sf_native_multilingual_kb(kb_path) if kb_path is not None else get_default_multilingual_kb()
+    )
     if kb is None:
-        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path}")
+        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path or SF_NATIVE_KB_PATH}")
 
     if params is not None:
         speed = float(getattr(params, "speed", speed))
@@ -1015,9 +1059,9 @@ def build_multilingual_native_utterance(
                 self.stability = st
         vp_drive_proxy = _DriveProxy(emotion_mode, emotion_intensity, stability)
 
-    # Preserve [lang:xx]...[/lang] blocks across parse_expressive_text (which tokenizes [brackets] individually)
+    # Preserve [lang:xx]...[/lang] and [ja]/[zh]/[en] blocks across parse_expressive_text
     lang_placeholders: dict[str, str] = {}
-    masked_text = text
+    masked_text = _normalize_short_lang_tags(text)
     if runs_override is None and "[lang:" in masked_text:
         def _mask_lang(m: re.Match[str]) -> str:
             key = f"LANGTAG{len(lang_placeholders)}END"
@@ -1106,6 +1150,10 @@ def build_multilingual_native_utterance(
                 extra_kw["expressive_drive"] = e_drive
                 extra_kw["range_scale"] = pitch_range
                 extra_kw["expressive_seg"] = seg if (seg.intensity > 1e-4 or getattr(seg, "focus_spans", None)) else None
+            elif lang == "ja" and isinstance(fe, JapaneseFrontend):
+                extra_kw["is_question"] = (is_last_r and seg_q)
+                extra_kw["embedded_in_zh"] = has_zh
+                extra_kw["expressive_seg"] = seg if seg.intensity > 1e-4 else None
 
             r_evs, r_f0, r_voi = fe.plan_run(
                 payload,
@@ -1195,7 +1243,7 @@ def synthesize_multilingual_native(
     text: str,
     *,
     knowledge: MultilingualIPAKnowledge | None = None,
-    kb_path: Path | str = SF_NATIVE_KB_PATH,
+    kb_path: Path | str | None = None,
     runs_override: Sequence[tuple[str, Any]] | None = None,
     params: Any | None = None,
     target_profile: VoiceCloneProfile | None = None,
@@ -1210,9 +1258,11 @@ def synthesize_multilingual_native(
     rms_target_db: float = -19.5,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
     """Synthesize native bilingual/multilingual speech (0 projections by default; optional single-exit clone)."""
-    kb = knowledge or get_sf_native_multilingual_kb(kb_path)
+    kb = knowledge or (
+        get_sf_native_multilingual_kb(kb_path) if kb_path is not None else get_default_multilingual_kb()
+    )
     if kb is None:
-        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path}")
+        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path or SF_NATIVE_KB_PATH}")
 
     need_events = bool(return_events or (xling_clone and target_profile is not None))
     ctrl, meta = build_multilingual_native_utterance(

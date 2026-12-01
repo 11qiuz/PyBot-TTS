@@ -6,6 +6,9 @@ from typing import Any
 
 _HANZI_RE = re.compile(r"[\u3400-\u9fff]")
 _ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
+_KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]")
+_JA_TAG_RE = re.compile(r"\[(?:lang:)?ja\]", re.IGNORECASE)
+_ZH_TAG_RE = re.compile(r"\[(?:lang:)?zh\]", re.IGNORECASE)
 _TAG_MASK_RE = re.compile(
     r"\[(?:breath|inhale|吸气|换气|gasp|倒吸气|惊呼|sigh|叹气|叹息|laugh|笑|大笑|哈哈|chuckle|轻笑|"
     r"neutral|calm|平静|正常|自然|happy|cheerful|开心|高兴|喜悦|愉快|excited|激动|兴奋|热情|"
@@ -36,10 +39,16 @@ _STANDALONE_NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?)(?![A-Za-z0
 
 
 def detect_lang_tag(text: str) -> str:
-    """Detect whether a segment contains Mandarin ('zh'), English ('en'), or both ('zh+en')."""
-    cleaned = _TAG_MASK_RE.sub(" ", str(text or "")).replace("*", "")
+    """Detect whether a segment contains Mandarin ('zh'), English ('en'), Japanese ('ja'), or mixed."""
+    raw = str(text or "")
+    cleaned = _TAG_MASK_RE.sub(" ", raw).replace("*", "")
     has_zh = bool(_HANZI_RE.search(cleaned))
     has_en = bool(_ASCII_LETTER_RE.search(cleaned))
+    has_ja = bool(_KANA_RE.search(cleaned) or _JA_TAG_RE.search(raw))
+    if has_ja:
+        if _ZH_TAG_RE.search(raw):
+            return "zh+ja"
+        return "ja+en" if has_en else "ja"
     if has_zh and has_en:
         return "zh+en"
     if has_en:
@@ -138,6 +147,8 @@ def normalize_text_for_larynx(text: str, *, allow_english: bool = True) -> str:
         return ""
 
     stripped = _TAG_MASK_RE.sub(" ", src).replace("*", "")
+    if _KANA_RE.search(stripped) or _JA_TAG_RE.search(src):
+        return src
     has_zh = bool(_HANZI_RE.search(stripped))
     if not has_zh and allow_english:
         return src

@@ -116,7 +116,7 @@ class IPAGlottalAntiBuzzRule:
             a, b = _clipped_event_span(ev, n_fr)
             if b <= a:
                 continue
-            if ev.lang == "en":
+            if ev.lang in ("en", "ja"):
                 is_en[a:b] = True
             info = lookup_ipa_info(ev.ipa)
             if info.voiced and info.manner in _OBSTRUENT_MANNERS:

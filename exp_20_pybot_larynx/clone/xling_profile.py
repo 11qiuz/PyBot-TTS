@@ -40,6 +40,7 @@ from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
 MULTILINGUAL_DIR = EXP_DIR / "multilingual"
 SF_S13_ZH_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_zh_profile.json"
 SF_S13_EN_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_en_profile.json"
+SF_S13_JA_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_ja_profile.json"
 SF_LEGACY_ZH_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_zh_profile.json"
 
 _FREQS = rfftfreq(N_FFT, 1.0 / SR)
@@ -75,10 +76,12 @@ DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
 
 @lru_cache(maxsize=4)
 def load_sf_s13_source_profile(lang: str) -> VoiceCloneProfile:
-    """Load cached full-schema Stage 13 SF source profile for `zh` or `en`."""
+    """Load cached full-schema Stage 13/14 SF source profile for `zh`, `en`, or `ja`."""
     norm_lang = str(lang or "zh").strip().lower()
     if norm_lang == "en" and SF_S13_EN_PROFILE_PATH.is_file():
         return VoiceCloneProfile.from_json(SF_S13_EN_PROFILE_PATH.read_text(encoding="utf-8"))
+    if norm_lang == "ja" and SF_S13_JA_PROFILE_PATH.is_file():
+        return VoiceCloneProfile.from_json(SF_S13_JA_PROFILE_PATH.read_text(encoding="utf-8"))
     if SF_S13_ZH_PROFILE_PATH.is_file():
         return VoiceCloneProfile.from_json(SF_S13_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
     return load_base_speaker_profile()
@@ -377,7 +380,7 @@ def _clone_single_run(
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
         )
-        if run_lang == "en" and float(cfg.en_post_f0_max_step_st) > 0.0:
+        if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
             slew_limit_voiced_f0(c_out.f0_hz, c_out.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
         return c_out, eff_ph, {
             **clone_meta,
@@ -416,7 +419,7 @@ def _clone_single_run(
             c_pre, c_full, adapted_tgt, strength=eff_s, cfg=cfg
         )
 
-    if run_lang == "en" and float(cfg.en_post_f0_max_step_st) > 0.0:
+    if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
         slew_limit_voiced_f0(c_full.f0_hz, c_full.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
 
     return c_full, eff_ph, {

@@ -28,6 +28,21 @@ from exp_20_pybot_larynx.multilingual.schema import (
 MULTILINGUAL_DIR = Path(__file__).resolve().parent
 SF_NATIVE_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage13.npz"
 SF_NATIVE_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage13_summary.json"
+SF_NATIVE_JA_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja.npz"
+SF_NATIVE_JA_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja_summary.json"
+
+_IPA_ART_FALLBACK: dict[str, str] = {
+    "ɯ": "u",
+    "ɾ": "l",
+    "ɴ": "ŋ",
+    "ɲ": "n",
+    "ɸ": "f",
+    "ç": "ɕ",
+    "ʑ": "ʒ",
+    "dʑ": "dʒ",
+    "dz": "z",
+    "g": "ɡ",
+}
 
 N_BINS_M = 5
 N_COARSE_CEP_M = 24
@@ -215,6 +230,10 @@ class MultilingualIPAKnowledge:
             self.w_phone.get(phone_key, self.w_base.get(lang_base, self.w_shared.get(base_ipa))),
         )
         if w_parent is None:
+            alt_ipa = _IPA_ART_FALLBACK.get(base_ipa)
+            if alt_ipa is not None:
+                w_parent = self.w_shared.get(alt_ipa)
+        if w_parent is None:
             return None
         pred = (x_feat @ w_parent).reshape(N_BINS_M, self.c_dim)
         d_rare = self.d_pns.get(k_pns)
@@ -230,6 +249,10 @@ class MultilingualIPAKnowledge:
             f"{phone_key}|{prosody_tag}",
             self.w_bap_ps.get(f"{lang_base}|{prosody_tag}", self.w_bap_ps.get(f"{base_ipa}|0")),
         )
+        if w is None:
+            alt_ipa = _IPA_ART_FALLBACK.get(base_ipa)
+            if alt_ipa is not None:
+                w = self.w_bap_ps.get(f"{alt_ipa}|0")
         if w is None:
             return None
         return np.clip((x_feat @ w).reshape(N_BINS_M, N_BAP), 0.004, 0.995)
@@ -273,7 +296,20 @@ class MultilingualIPAKnowledge:
         g = self.ipa_shared.get(base_ipa)
         if g is not None and g.total_tokens >= 1:
             return g, "ipa_shared"
+
+        alt_ipa = _IPA_ART_FALLBACK.get(base_ipa)
+        if alt_ipa is not None:
+            g = self.ipa_shared.get(alt_ipa)
+            if g is not None and g.total_tokens >= 1:
+                return g, "ipa_art_fallback"
         return None, "fallback"
+
+
+def get_default_multilingual_kb() -> MultilingualIPAKnowledge | None:
+    """Load Stage 14 multilingual KB (with Japanese) if present, else fallback to Stage 13 KB."""
+    if SF_NATIVE_JA_KB_PATH.is_file():
+        return get_sf_native_multilingual_kb(SF_NATIVE_JA_KB_PATH)
+    return get_sf_native_multilingual_kb(SF_NATIVE_KB_PATH)
 
 
 def get_sf_native_multilingual_kb(path: Path | str = SF_NATIVE_KB_PATH) -> MultilingualIPAKnowledge | None:
@@ -331,6 +367,7 @@ def build_multilingual_native_control(
         "ctx_p": 0,
         "ctx_base": 0,
         "ipa_shared": 0,
+        "ipa_art_fallback": 0,
         "fallback": 0,
         "ridge_pns": 0,
         "ridge_parent": 0,
@@ -653,4 +690,18 @@ def build_multilingual_native_control(
         n_samples=n_fr * HOP,
         rd=rd,
     )
-    return ctrl, {"mode": "sf_native_multilingual", "hits": hit_counts}
+    ja_total = 0
+    ja_fb = 0
+    for idx in nonpause_indices:
+        ev = events[idx]
+        if ev.lang == "ja":
+            ja_total += 1
+            _, _tag = knowledge.lookup_candidates(
+                ev_meta[idx][2], ev_meta[idx][9], ev_meta[idx][3], ev_meta[idx][4]
+            )
+            if _tag in ("ipa_shared", "ipa_art_fallback", "fallback"):
+                ja_fb += 1
+    out_info: dict[str, Any] = {"mode": "sf_native_multilingual", "hits": hit_counts}
+    if ja_total > 0:
+        out_info["ja_fallback_rate"] = round(float(ja_fb) / float(ja_total), 4)
+    return ctrl, out_info

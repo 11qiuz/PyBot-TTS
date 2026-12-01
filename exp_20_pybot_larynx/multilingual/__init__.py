@@ -1,12 +1,19 @@
 """Stage 13 Zero-Mapping Multilingual Native IPA Acoustic & Rule Package."""
 from __future__ import annotations
 
+from exp_20_pybot_larynx.multilingual.ja_frontend import (
+    JapaneseFrontend,
+    is_ja_frontend_ready,
+)
 from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     MultilingualIPAKnowledge,
+    SF_NATIVE_JA_KB_PATH,
+    SF_NATIVE_JA_SUMMARY_PATH,
     SF_NATIVE_KB_PATH,
     SF_NATIVE_SUMMARY_PATH,
     build_multilingual_native_control,
     clear_sf_native_multilingual_cache,
+    get_default_multilingual_kb,
     get_sf_native_multilingual_kb,
 )
 from exp_20_pybot_larynx.multilingual.native_rules import (
@@ -51,10 +58,13 @@ __all__ = [
     "IPANasalAntiresonanceRule",
     "IPAObstruentCrispnessRule",
     "IPA_ARTICULATORY_TABLE",
+    "JapaneseFrontend",
     "LanguageFrontend",
     "MandarinFrontend",
     "MultilingualIPAKnowledge",
     "PhoneEvent",
+    "SF_NATIVE_JA_KB_PATH",
+    "SF_NATIVE_JA_SUMMARY_PATH",
     "SF_NATIVE_KB_PATH",
     "SF_NATIVE_SUMMARY_PATH",
     "SeamParams",
@@ -63,9 +73,11 @@ __all__ = [
     "build_multilingual_native_utterance",
     "classify_universal_art_class",
     "clear_sf_native_multilingual_cache",
+    "get_default_multilingual_kb",
     "get_language_frontend",
     "get_sf_coherent_phasor",
     "get_sf_native_multilingual_kb",
+    "is_ja_frontend_ready",
     "list_registered_languages",
     "lookup_ipa_info",
     "normalize_prosody_tag",
