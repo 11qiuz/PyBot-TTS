@@ -266,6 +266,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     print("[probe_p2_ja] 5/5 Checking ZH+EN zero regression (n=20) Stage 14 vs Stage 13...", flush=True)
     zh_lsds, en_lsds, wav_diffs = [], [], []
+    sf_zh_refs: list[str] = []
     for lang_key, text_list, bucket in (
         ("zh", xling_eval["fixed_texts_zh"], zh_lsds),
         ("en", xling_eval["fixed_texts_en"], en_lsds),
@@ -278,6 +279,9 @@ def main() -> None:
             lsd_db = float(np.mean(np.sqrt(np.mean((8.685889638065035 * (c13.log_env - c14.log_env)) ** 2, axis=1))))
             bucket.append(lsd_db)
             wav_diffs.append(float(np.max(np.abs(y13 - y14))))
+            if lang_key == "zh":
+                sf_zh_refs.append(_write_wav_24k(out_dir / "sf_zh_refs" / f"zh_{idx:02d}.wav", y13))
+    references["jsut_sf"] = sf_zh_refs
 
     manifest = {
         "schema": 1,

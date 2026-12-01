@@ -17,6 +17,7 @@ import time
 from typing import Any
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -51,6 +52,7 @@ from exp_v6_vocoder import vocoder as v6_voc  # noqa: E402
 SF_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "sf_bilingual_train_tokens.pkl"
 SF_EN_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_en_profile.json"
 SF_ZH_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_zh_profile.json"
+SF_S13_ZH_PROFILE_PATH = EXP_DIR / "multilingual" / "sf_s13_zh_profile.json"
 LJ_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "en_stage10_train_tokens.pkl"
 LJ_SOURCE_PROFILE_PATH = EXP_DIR / "crossling_data" / "en_source_profile.json"
 JA_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "ja_jsut_train_tokens.pkl"
@@ -277,6 +279,7 @@ def _warp_studio_ja_tokens_jsut_to_sf(
     sf_zh_prof: VoiceCloneProfile,
     sf_ref_log_amp: float,
     target_zh_voiced_c0: float | None = None,
+    target_zh_voiced_log_env: np.ndarray | None = None,
     ja_tokens_path: Path = JA_TRAIN_TOKENS_PATH,
     ja_profile_path: Path = JA_SOURCE_PROFILE_PATH,
     max_total_tokens: int = 50000,
@@ -395,14 +398,34 @@ def _warp_studio_ja_tokens_jsut_to_sf(
         rd=np.ones(n_tok * N_BINS_M, dtype=np.float64),
     )
     warped_ctrl, _, _ = apply_clone_to_control(
-        ctrl, jsut_prof, sf_zh_prof, strength=0.92, clone_f0=False, clone_glottal=False
+        ctrl, jsut_prof, sf_zh_prof, strength=0.94, clone_f0=False, clone_glottal=False
     )
-    warped_flat = log_env_to_cep(warped_ctrl.log_env - sf_ref_log_amp, n_cep=N_CEP)
+    warped_log_env = np.asarray(warped_ctrl.log_env, dtype=np.float64).copy()
 
-    # Guard q8_24 spectral formant contrast (same as Stage 13 EN warp)
+    # Align 0-12 kHz LTAS & microphone rolloff cleanly to SF native ZH sonorant average
+    if target_zh_voiced_log_env is not None and np.any(flat_vp):
+        cur_mean_env = np.mean(warped_log_env[flat_vp], axis=0)
+        raw_delta = np.asarray(target_zh_voiced_log_env, dtype=np.float64) - cur_mean_env
+
+        d_cep = log_env_to_cep(raw_delta[None, :], n_cep=10)[0]
+        d_cep[6:10] *= np.array([0.85, 0.65, 0.45, 0.25], dtype=np.float64)
+        low_ltas = np.clip(cep_to_log_env(d_cep[None, :], n_bins=N_BINS)[0], -0.85, 0.85)
+
+        freqs = np.linspace(0.0, 0.5 * float(SR), N_BINS, dtype=np.float64)
+        hf_ramp = np.clip((freqs - 6500.0) / 2500.0, 0.0, 1.0)
+        w_hf = 0.5 * (1.0 - np.cos(math.pi * hf_ramp))
+        hf_shelf = np.clip(gaussian_filter1d(raw_delta, sigma=8), -2.8, 1.0)
+
+        ltas_voiced = (1.0 - w_hf) * low_ltas + w_hf * hf_shelf
+        warped_log_env[flat_vp] += ltas_voiced[None, :]
+        warped_log_env[~flat_vp] += (0.85 * w_hf * hf_shelf)[None, :]
+
+    warped_flat = log_env_to_cep(warped_log_env - sf_ref_log_amp, n_cep=N_CEP)
+
+    # Guard q8_24 spectral formant contrast (preserve SF sharpness)
     orig_q = np.sqrt(np.sum(ceps_flat[:, 8:24] ** 2, axis=1) + 1e-12)
     warp_q = np.sqrt(np.sum(warped_flat[:, 8:24] ** 2, axis=1) + 1e-12)
-    scale_q = np.where(flat_vp, np.clip(orig_q / warp_q, 0.96, 1.07), 1.0)
+    scale_q = np.where(flat_vp, np.clip(orig_q / warp_q, 0.96, 1.10), 1.0)
     warped_flat[:, 8:24] *= scale_q[:, None]
 
     # Align voiced c0 level cleanly to SF native ZH reference level
@@ -920,7 +943,7 @@ def build_sf_native_stage14_ja_kb(
     summary_path: Path | str = SF_NATIVE_JA_SUMMARY_PATH,
     ja_tokens_path: Path | str = JA_TRAIN_TOKENS_PATH,
     ja_profile_path: Path | str = JA_SOURCE_PROFILE_PATH,
-    sf_zh_profile_path: Path | str = SF_ZH_PROFILE_PATH,
+    sf_zh_profile_path: Path | str = SF_S13_ZH_PROFILE_PATH,
     c_dim: int = N_COARSE_CEP_M,
     k_max: int = 6,
     max_ja_tokens: int = 50000,
@@ -938,7 +961,7 @@ def build_sf_native_stage14_ja_kb(
     kb13 = MultilingualIPAKnowledge.load(stage13_p)
     sf_zh_prof = VoiceCloneProfile.from_json(Path(sf_zh_profile_path).read_text(encoding="utf-8"))
 
-    # Compute SF ZH voiced vowel median c0 from Stage 13 ctx_ps for exact loudness parity
+    # Compute SF ZH voiced vowel median c0 & 513-bin empirical mean log_env directly from Stage 13 ZH speech
     zh_c0_vals: list[float] = []
     for k, grp in kb13.ctx_ps.items():
         if not k.startswith("zh:"):
@@ -948,10 +971,32 @@ def build_sf_native_stage14_ja_kb(
             zh_c0_vals.extend(grp.cep[:, :, 0].ravel().astype(np.float64).tolist())
     target_zh_voiced_c0 = float(np.median(zh_c0_vals)) if zh_c0_vals else None
 
+    from exp_20_pybot_larynx.multilingual.renderer import synthesize_multilingual_native  # local pure-DSP import
+    _zh_ref_texts = [
+        "今天天气真好，我们去公园散步吧。",
+        "桌上的那杯热茶已经慢慢凉下来了。",
+        "他把雨伞靠在门边，换上了拖鞋。",
+        "图书馆三楼靠窗的位置总是很安静。",
+        "下周二的会议改在上午十点开始。",
+        "妈妈在厨房里熬了一锅香浓的小米粥。",
+        "地铁刚过江的时候，手机信号突然变弱了。",
+        "我把新买的那本书放在了书架第二层。",
+        "晚饭后沿着河边走一圈，心情会轻松很多。",
+        "明天早上别忘了提前十分钟出门坐车。",
+    ]
+    _zh_envs = []
+    for _zi, _zt in enumerate(_zh_ref_texts):
+        _, _zc, _ = synthesize_multilingual_native(_zt, knowledge=kb13, seed=2400 + _zi)
+        _zvm = np.asarray(_zc.voiced, dtype=bool) & (np.asarray(_zc.f0_hz, dtype=np.float64) > 40.0)
+        if np.any(_zvm):
+            _zh_envs.append(_zc.log_env[_zvm])
+    target_zh_voiced_log_env = np.mean(np.concatenate(_zh_envs, axis=0), axis=0) if _zh_envs else None
+
     ja_toks, c0_shift = _warp_studio_ja_tokens_jsut_to_sf(
         sf_zh_prof=sf_zh_prof,
         sf_ref_log_amp=float(kb13.ref_log_amp),
         target_zh_voiced_c0=target_zh_voiced_c0,
+        target_zh_voiced_log_env=target_zh_voiced_log_env,
         ja_tokens_path=Path(ja_tokens_path),
         ja_profile_path=Path(ja_profile_path),
         max_total_tokens=max_ja_tokens,
@@ -1213,11 +1258,46 @@ def build_sf_native_stage14_ja_kb(
     out_p.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_p, **payload)
     clear_sf_native_multilingual_cache()
-    size_mb = out_p.stat().st_size / (1024.0 * 1024.0)
     kb_chk = MultilingualIPAKnowledge.load(out_p)
     assert any(k.startswith("ja:") for k in kb_chk.ctx_base)
     assert any(k.startswith("zh:") for k in kb_chk.ctx_base)
     assert any(k.startswith("en:") for k in kb_chk.ctx_base)
+
+    # Calibrate crisp 513-bin `lang_ltas_ja` directly from 20 strictly-TRAIN JSUT utterances (4801..4820)
+    if target_zh_voiced_log_env is not None:
+        import pyarrow.parquet as pq
+        import re as _re
+        jsut_pq_dir = Path(r"D:\ZaWu\PyBotTTS\.cache\ja_corpora\jsut_parquet")
+        dev_ids = {f"BASIC5000_{i:04d}" for i in range(4801, 4821)}
+        dev_texts: dict[str, str] = {}
+        for p in sorted(jsut_pq_dir.glob("*.parquet")):
+            tbl = pq.read_table(p, columns=["audio", "transcription"])
+            for a_obj, t_obj in zip(tbl["audio"].to_pylist(), tbl["transcription"].to_pylist()):
+                m = _re.search(r"(BASIC5000_\d{4})", str((a_obj or {}).get("path") or ""))
+                if m and m.group(1) in dev_ids:
+                    dev_texts[m.group(1)] = str(t_obj).strip()
+        ja_dev_envs = []
+        for idx_d, uid_d in enumerate(sorted(dev_texts.keys())):
+            _, _jc, _ = synthesize_multilingual_native(f"[ja]{dev_texts[uid_d]}[/ja]", knowledge=kb_chk, seed=2450 + idx_d)
+            _jvm = np.asarray(_jc.voiced, dtype=bool) & (np.asarray(_jc.f0_hz, dtype=np.float64) > 40.0)
+            if np.any(_jvm):
+                ja_dev_envs.append(_jc.log_env[_jvm])
+        if ja_dev_envs:
+            ej_ja_dev = np.mean(np.concatenate(ja_dev_envs, axis=0), axis=0)
+            raw_ja_ltas = np.asarray(target_zh_voiced_log_env, dtype=np.float64) - ej_ja_dev
+            lang_ltas_ja = np.clip(gaussian_filter1d(raw_ja_ltas, sigma=4.0), -0.85, 0.50).astype(np.float32)
+            payload["lang_ltas_ja"] = lang_ltas_ja
+            np.savez_compressed(out_p, **payload)
+            clear_sf_native_multilingual_cache()
+            kb_chk = MultilingualIPAKnowledge.load(out_p)
+            assert kb_chk.lang_ltas_ja is not None
+            print(
+                f"[SF-Stage14 JA] Calibrated lang_ltas_ja across {len(ja_dev_envs)} TRAIN utts "
+                f"(dB range [{float(lang_ltas_ja.min() * 8.686):.2f}, {float(lang_ltas_ja.max() * 8.686):.2f}])",
+                flush=True,
+            )
+
+    size_mb = out_p.stat().st_size / (1024.0 * 1024.0)
 
     summary = {
         "schema": "sf_native_multilingual_stage14_ja",

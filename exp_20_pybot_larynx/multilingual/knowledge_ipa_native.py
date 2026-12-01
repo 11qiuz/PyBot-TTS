@@ -173,6 +173,7 @@ class MultilingualIPAKnowledge:
 
     gv_ps: dict[str, np.ndarray] = field(default_factory=dict)
     gv_glob: np.ndarray = field(default_factory=lambda: np.ones(40, dtype=np.float64))
+    lang_ltas_ja: np.ndarray | None = None
 
     @classmethod
     def load(cls, path: Path | str = SF_NATIVE_KB_PATH) -> "MultilingualIPAKnowledge":
@@ -207,6 +208,7 @@ class MultilingualIPAKnowledge:
                 c_dim=c_dim,
                 gv_ps=_load_gv_table(d, "gv_ps"),
                 gv_glob=d["gv_glob"].astype(np.float64) if "gv_glob" in d else np.ones(40),
+                lang_ltas_ja=d["lang_ltas_ja"].astype(np.float64) if "lang_ltas_ja" in d else None,
             )
 
     def predict_ridge(
@@ -641,6 +643,18 @@ def build_multilingual_native_control(
                 bap[s_h:e_h] = (1.0 - alpha_b) * bap[s_h - 1 : s_h] + alpha_b * bap[e_h : e_h + 1]
 
     log_env = cep_to_log_env(cep, n_bins=N_BINS) + knowledge.ref_log_amp
+
+    if knowledge.lang_ltas_ja is not None and len(knowledge.lang_ltas_ja) == log_env.shape[1]:
+        ja_vm = np.zeros(n_fr, dtype=bool)
+        for ev in events:
+            if not ev.is_pause and ev.lang == "ja":
+                a = max(0, min(n_fr, int(ev.start_fr)))
+                b = max(a, min(n_fr, int(ev.end_fr)))
+                if b > a:
+                    ja_vm[a:b] = True
+        ja_vm &= voi_arr & (f0_arr > 40.0)
+        if np.any(ja_vm):
+            log_env[ja_vm] += knowledge.lang_ltas_ja[None, :]
 
     g_sc = float(np.clip(gain_scale, 0.0, 1.0))
     if g_sc > 0.0:

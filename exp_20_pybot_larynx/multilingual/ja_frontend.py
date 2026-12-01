@@ -243,7 +243,7 @@ class JapaneseFrontend:
         dur_tbl = load_ja_prosody_tables()
         eff_speed = max(0.60, min(1.60, float(speed)))
         eff_pause = max(0.40, min(2.00, float(pause_scale)))
-        eff_base = float(np.clip(base_f0_hz * (1.01 if embedded_in_zh else 1.0), 65.0, 440.0))
+        eff_base = float(np.clip(base_f0_hz, 65.0, 440.0))
         q_txt = txt.rstrip().endswith(("?", "？"))
         q_flag = bool(is_question) if is_question is not None else q_txt
 
