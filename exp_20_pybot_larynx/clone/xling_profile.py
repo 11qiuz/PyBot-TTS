@@ -1,0 +1,502 @@
+"""Cross-lingual voice cloning adapter for Stage 13 synthesis.
+
+Uses full-schema Stage 13 SF source profiles (`sf_s13_{zh,en}_profile.json`) for
+same-language cloning, and split-band V5 LSF + closed-loop Mel-36 LTAS alignment for
+cross-lingual cloning so timbre improves across F/M/en->zh speakers without harming pronunciation.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace as dc_replace
+from functools import lru_cache
+import math
+from typing import Any, Sequence
+
+import numpy as np
+from numpy.fft import rfftfreq
+
+from exp_20_pybot_larynx import EXP_DIR, HOP, N_FFT, SR
+from exp_20_pybot_larynx.clone.adapter import (
+    _cached_codebook_lsf,
+    apply_clone_to_control,
+    enforce_lsf_spacing,
+    env_to_lpc,
+    lpc_to_log_env,
+    lpc_to_lsf_fast,
+    lsf_to_lpc_batch,
+    sharpen_lsf_formant_gaps_2band,
+)
+from exp_20_pybot_larynx.clone.profile import (
+    VoiceCloneProfile,
+    cep_to_log_env,
+    load_base_speaker_profile,
+    log_env_to_cep,
+    log_env_to_mel_dct,
+    mel_dct_to_log_env,
+    normalize_env_shared_band,
+)
+from exp_20_pybot_larynx.larynx.synth import LarynxControl
+from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
+
+MULTILINGUAL_DIR = EXP_DIR / "multilingual"
+SF_S13_ZH_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_zh_profile.json"
+SF_S13_EN_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_en_profile.json"
+SF_LEGACY_ZH_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_zh_profile.json"
+
+_FREQS = rfftfreq(N_FFT, 1.0 / SR)
+_N_BINS = N_FFT // 2 + 1
+_M_NORM_CB = (_FREQS >= 250.0) & (_FREQS <= 7200.0)
+_HI_TAPER = np.where(_FREQS > 8500.0, np.clip(1.0 - (_FREQS - 8500.0) / 2200.0, 0.0, 1.0), 1.0)
+_LO_BP = np.clip((_FREQS - 60.0) / 80.0, 0.0, 1.0) * _HI_TAPER
+
+
+@dataclass(frozen=True)
+class XlingCloneConfig:
+    """Parameters governing cross-lingual split-band V5 LSF + closed-loop LTAS cloning."""
+
+    strength_scale: float = 1.022
+    ot_lo: float = 0.45
+    ot_hi: float = 0.75
+    xfer_lo: float = 0.68
+    xfer_hi: float = 0.84
+    res_w: float = 0.80
+    k_top: int = 4
+    temp_scale: float = 0.42
+    cep_contrast_w: float = 0.22
+    alpha_ltas: float = 0.80
+    uv_blend: float = 0.0
+    env_mel_blend: float = 0.0
+    ceiling: str | None = None
+
+
+DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
+
+
+@lru_cache(maxsize=4)
+def load_sf_s13_source_profile(lang: str) -> VoiceCloneProfile:
+    """Load cached full-schema Stage 13 SF source profile for `zh` or `en`."""
+    norm_lang = str(lang or "zh").strip().lower()
+    if norm_lang == "en" and SF_S13_EN_PROFILE_PATH.is_file():
+        return VoiceCloneProfile.from_json(SF_S13_EN_PROFILE_PATH.read_text(encoding="utf-8"))
+    if SF_S13_ZH_PROFILE_PATH.is_file():
+        return VoiceCloneProfile.from_json(SF_S13_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
+    return load_base_speaker_profile()
+
+
+@lru_cache(maxsize=2)
+def _load_xling_source_profile(fallback_lang: str) -> VoiceCloneProfile:
+    if SF_LEGACY_ZH_PROFILE_PATH.is_file():
+        return VoiceCloneProfile.from_json(SF_LEGACY_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
+    return load_sf_s13_source_profile(fallback_lang)
+
+
+def _blend_rows(tgt_rows: list[list[float]], src_rows: list[list[float]], keep_tgt_w: float) -> list[list[float]]:
+    if not tgt_rows or not src_rows or len(tgt_rows) != len(src_rows):
+        return tgt_rows
+    w = float(np.clip(keep_tgt_w, 0.0, 1.0))
+    out: list[list[float]] = []
+    for t_r, s_r in zip(tgt_rows, src_rows):
+        if len(t_r) != len(s_r):
+            out.append(list(t_r))
+        else:
+            out.append([round(w * float(tv) + (1.0 - w) * float(sv), 5) for tv, sv in zip(t_r, s_r)])
+    return out
+
+
+def _blend_vec(tgt_vec: list[float], src_vec: list[float], keep_tgt_w: float) -> list[float]:
+    if not tgt_vec or not src_vec or len(tgt_vec) != len(src_vec):
+        return tgt_vec
+    w = float(np.clip(keep_tgt_w, 0.0, 1.0))
+    return [round(w * float(tv) + (1.0 - w) * float(sv), 5) for tv, sv in zip(tgt_vec, src_vec)]
+
+
+def build_xling_adapted_target(
+    src_prof: VoiceCloneProfile,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    is_cross_lingual: bool,
+    cfg: XlingCloneConfig = DEFAULT_XLING_CLONE_CONFIG,
+) -> VoiceCloneProfile:
+    """Adapt target profile for cross-lingual synthesis while preserving speaker invariants."""
+    if not is_cross_lingual:
+        return tgt_prof
+
+    keep_uv = 1.0 - float(np.clip(cfg.uv_blend, 0.0, 1.0))
+    keep_mel = 1.0 - float(np.clip(cfg.env_mel_blend, 0.0, 1.0))
+    if keep_uv >= 0.9999 and keep_mel >= 0.9999:
+        return tgt_prof
+
+    uv_ceps = _blend_rows(list(tgt_prof.uv_strata_ceps_q16), list(src_prof.uv_strata_ceps_q16), keep_uv)
+    uv_rel = keep_uv * float(tgt_prof.unvoiced_rel_level_np) + (1.0 - keep_uv) * float(src_prof.unvoiced_rel_level_np)
+    uv_tilt = keep_uv * float(tgt_prof.unvoiced_tilt_slope) + (1.0 - keep_uv) * float(src_prof.unvoiced_tilt_slope)
+    mel_q32 = (
+        _blend_vec(list(tgt_prof.true_env_mel_q32), list(src_prof.true_env_mel_q32), keep_mel)
+        if keep_mel < 0.9999
+        else tgt_prof.true_env_mel_q32
+    )
+    return dc_replace(
+        tgt_prof,
+        uv_strata_ceps_q16=uv_ceps,
+        unvoiced_rel_level_np=round(float(uv_rel), 5),
+        unvoiced_tilt_slope=round(float(uv_tilt), 5),
+        true_env_mel_q32=mel_q32,
+    )
+
+
+def _apply_xling_split_v5_lsf_and_ltas(
+    c_pre_lsf: LarynxControl,
+    c_full: LarynxControl,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    strength: float,
+    cfg: XlingCloneConfig,
+) -> tuple[LarynxControl, bool]:
+    """Apply split-band V5 LSF medoid transfer (F1-F2 guard, F3-F12 push) + Mel-36 LTAS alignment."""
+    cb_b64 = str(getattr(tgt_prof, "manifold_codebook_b64", "") or "")
+    vm = c_full.voiced & (c_full.f0_hz > 40.0)
+    if not cb_b64 or not np.any(vm) or strength <= 0.15:
+        return c_full, False
+
+    (
+        cb_v_cep,
+        _cb_v_bap,
+        _cb_u_cep,
+        _tv_std_4_16,
+        cb_v_env,
+        lsf_cb,
+        res_cb,
+        cb_v_env_mean,
+        sd_lsf,
+        mu_cep_k,
+        sd_cep_k,
+        f_cb,
+        f_cb_norm2,
+        cb_gap_med_2b,
+        cb_std_6_28,
+        *_rest,
+    ) = _cached_codebook_lsf(cb_b64, N_FFT, SR)
+    codebook_kv = int(len(cb_v_cep))
+    if codebook_kv < 8 or len(lsf_cb) != codebook_kv:
+        return c_full, False
+
+    out = c_full.copy()
+    v_env_in = c_pre_lsf.log_env[vm]
+    pre_pwr = np.sum(np.exp(2.0 * v_env_in), axis=1)
+    q_v3 = v_env_in - np.mean(v_env_in[:, _M_NORM_CB], axis=1, keepdims=True)
+    n_cv = int(cb_v_cep.shape[1])
+
+    ltas_raw = np.clip(cb_v_env_mean - np.mean(q_v3, axis=0), -1.35, 1.35)
+    q_ltas_ord = 20 if len(q_v3) >= 120 else 12
+    ltas_sm = cep_to_log_env(log_env_to_cep(ltas_raw[None, :], n_cep=q_ltas_ord), n_bins=_N_BINS)[0]
+    q_ltas = q_v3 + (0.92 * np.clip(ltas_sm, -1.35, 1.35) * _HI_TAPER)[None, :]
+    c_q = log_env_to_cep(q_ltas, n_cep=n_cv)
+
+    a_q, g_q = env_to_lpc(q_ltas, order=24, n_fft=N_FFT)
+    lsf_q = lpc_to_lsf_fast(a_q)
+    res_q = q_ltas - lpc_to_log_env(a_q, g_q, n_fft=N_FFT)
+
+    ot_vec = np.full(24, float(cfg.ot_hi), dtype=np.float64)
+    ot_vec[:6] = float(cfg.ot_lo)
+    ramp = float(np.clip((len(lsf_q) - 12) / 60.0, 0.0, 1.0))
+    lsf_q_ot = lsf_q
+    if ramp > 1e-4 and len(lsf_q) >= 16:
+        mu_q, sd_q = np.mean(lsf_q, axis=0), np.maximum(np.std(lsf_q, axis=0), 0.015)
+        mu_c, sd_c = np.mean(lsf_cb, axis=0), np.maximum(np.std(lsf_cb, axis=0), 0.015)
+        sd_rat = np.clip(sd_c / sd_q, 0.72, 1.40)
+        d_lsf = (mu_c - mu_q)[None, :] + (sd_rat - 1.0)[None, :] * (lsf_q - mu_q[None, :])
+        lsf_q_ot = enforce_lsf_spacing(
+            np.sort(
+                np.clip(
+                    lsf_q + (ramp * ot_vec)[None, :] * np.clip(d_lsf, -0.26, 0.26),
+                    0.01,
+                    math.pi - 0.01,
+                ),
+                axis=1,
+            ),
+            min_sep=0.012,
+        )
+
+    if len(c_q) >= 16:
+        mu_qk = 0.5 * np.mean(c_q[:, 2:16], axis=0) + 0.5 * mu_cep_k
+        sd_qk = np.maximum(0.5 * np.std(c_q[:, 2:16], axis=0) + 0.5 * sd_cep_k, 0.04)
+    else:
+        mu_qk, sd_qk = mu_cep_k, sd_cep_k
+
+    f_q = np.hstack([lsf_q_ot[:, :14] / sd_lsf, ((c_q[:, 2:16] - mu_qk) / sd_qk) * 0.65])
+    d2 = np.maximum(
+        np.sum(f_q * f_q, axis=1, keepdims=True) + f_cb_norm2[None, :] - 2.0 * (f_q @ f_cb.T),
+        0.0,
+    )
+    kt = min(max(2, int(cfg.k_top)), codebook_kv)
+    ik = np.argpartition(d2, kt - 1, axis=1)[:, :kt]
+    d2k = np.take_along_axis(d2, ik, axis=1)
+    temp = max(1.0, float(np.median(d2k[:, 0])) * float(cfg.temp_scale))
+    wk = np.exp(-(d2k - np.min(d2k, axis=1, keepdims=True)) / temp)
+    wk /= np.maximum(np.sum(wk, axis=1, keepdims=True), 1e-12)
+    lsf_ex = np.einsum("nk,nkp->np", wk, lsf_cb[ik])
+    res_ex = np.einsum("nk,nkb->nb", wk, res_cb[ik])
+
+    xfer_vec = np.full(24, float(cfg.xfer_hi), dtype=np.float64)
+    xfer_vec[:6] = float(cfg.xfer_lo)
+    lsf_out = (1.0 - xfer_vec[None, :]) * lsf_q_ot + xfer_vec[None, :] * lsf_ex
+
+    vi = vm.astype(np.int8)
+    dv = np.diff(np.pad(vi, (1, 1)))
+    pos = 0
+    for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+        sl = int(e_i - s_i)
+        if sl >= 4:
+            seg = lsf_out[pos : pos + sl]
+            pad = np.pad(seg, ((1, 1), (0, 0)), mode="edge")
+            lsf_out[pos : pos + sl] = 0.06 * pad[:-2] + 0.88 * pad[1:-1] + 0.06 * pad[2:]
+        pos += sl
+
+    lsf_out = enforce_lsf_spacing(lsf_out, min_sep=0.012)
+    lsf_out = sharpen_lsf_formant_gaps_2band(
+        lsf_out, lsf_cb, sr=SR, strength=1.20, min_sep=0.013, ref_gap_meds=cb_gap_med_2b
+    )
+    a_out = lsf_to_lpc_batch(lsf_out)
+    res_w = float(np.clip(cfg.res_w, 0.0, 0.92))
+    recon_v = lpc_to_log_env(a_out, g_q, n_fft=N_FFT) + ((1.0 - res_w) * res_q + res_w * res_ex)
+
+    cep_cw = float(cfg.cep_contrast_w)
+    if cep_cw > 0.0 and len(recon_v) >= 16 and len(cb_std_6_28) == 22:
+        c_rec = log_env_to_cep(recon_v, n_cep=32)
+        sd_rec = np.maximum(np.std(c_rec[:, 6:28], axis=0), 0.015)
+        mu_rec = np.mean(c_rec[:, 6:28], axis=0)
+        g_raw = np.clip(cb_std_6_28 / sd_rec, 1.0, 1.45)
+        g_eff = 1.0 + cep_cw * (g_raw - 1.0)
+        dc = np.zeros_like(c_rec)
+        dc[:, 6:28] = (c_rec[:, 6:28] - mu_rec) * (g_eff - 1.0)[None, :]
+        recon_v = recon_v + cep_to_log_env(dc, n_bins=_N_BINS)
+
+    alpha_ltas = float(cfg.alpha_ltas)
+    if alpha_ltas > 0.0:
+        r_m = log_env_to_mel_dct(normalize_env_shared_band(recon_v, _FREQS), n_dim=48, sr=SR)
+        c_m = log_env_to_mel_dct(normalize_env_shared_band(cb_v_env, _FREQS), n_dim=48, sr=SR)
+        d_mu = np.zeros(48, dtype=np.float64)
+        d_mu[1:36] = alpha_ltas * (np.mean(c_m[:, 1:36], axis=0) - np.mean(r_m[:, 1:36], axis=0))
+        ltas_corr = np.clip(mel_dct_to_log_env(d_mu[None, :], n_bins=_N_BINS, sr=SR)[0], -1.6, 1.6) * _LO_BP
+        recon_v = recon_v + ltas_corr[None, :]
+
+    post_pv = np.sum(np.exp(2.0 * recon_v), axis=1)
+    recon_v += (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pv, 1e-18)))[:, None]
+    w_cb = float(np.clip((strength - 0.15) / 0.75, 0.0, 1.0))
+    out.log_env[vm] = np.clip((1.0 - w_cb) * v_env_in + w_cb * recon_v, -16.0, 5.0)
+    return out, True
+
+
+def _slice_control(ctrl: LarynxControl, start_fr: int, end_fr: int) -> LarynxControl:
+    return LarynxControl(
+        f0_hz=np.asarray(ctrl.f0_hz[start_fr:end_fr], dtype=np.float64).copy(),
+        voiced=np.asarray(ctrl.voiced[start_fr:end_fr], dtype=bool).copy(),
+        log_env=np.asarray(ctrl.log_env[start_fr:end_fr], dtype=np.float64).copy(),
+        bap=np.asarray(ctrl.bap[start_fr:end_fr], dtype=np.float64).copy(),
+        glottal_tilt_db_per_oct=(
+            np.asarray(ctrl.glottal_tilt_db_per_oct[start_fr:end_fr], dtype=np.float64).copy()
+            if ctrl.glottal_tilt_db_per_oct is not None
+            else None
+        ),
+        jitter_frac=(
+            np.asarray(ctrl.jitter_frac[start_fr:end_fr], dtype=np.float64).copy()
+            if ctrl.jitter_frac is not None
+            else None
+        ),
+        shimmer_frac=(
+            np.asarray(ctrl.shimmer_frac[start_fr:end_fr], dtype=np.float64).copy()
+            if ctrl.shimmer_frac is not None
+            else None
+        ),
+        n_samples=(end_fr - start_fr) * HOP,
+        rd=(
+            np.asarray(ctrl.rd[start_fr:end_fr], dtype=np.float64).copy()
+            if ctrl.rd is not None
+            else None
+        ),
+    )
+
+
+def _group_language_spans(events: Sequence[PhoneEvent], n_fr: int) -> list[tuple[str | None, int, int]]:
+    non_pause = [e for e in events if not e.is_pause and int(e.end_fr) > int(e.start_fr)]
+    if not non_pause:
+        return [(None, 0, n_fr)] if n_fr > 0 else []
+
+    lang_runs: list[tuple[str, int, int]] = []
+    for e in non_pause:
+        ra = max(0, min(n_fr, int(e.start_fr)))
+        rb = max(ra, min(n_fr, int(e.end_fr)))
+        if rb <= ra:
+            continue
+        if lang_runs and lang_runs[-1][0] == e.lang:
+            prev_l, prev_a, prev_b = lang_runs[-1]
+            lang_runs[-1] = (prev_l, prev_a, max(prev_b, rb))
+        else:
+            lang_runs.append((e.lang, ra, rb))
+
+    pieces: list[tuple[str | None, int, int]] = []
+    cur = 0
+    for lang, ra, rb in lang_runs:
+        if ra > cur:
+            pieces.append((None, cur, ra))
+        start = max(cur, ra)
+        if rb > start:
+            pieces.append((lang, start, rb))
+            cur = rb
+    if cur < n_fr:
+        pieces.append((None, cur, n_fr))
+    return pieces
+
+
+def _clone_single_run(
+    sub: LarynxControl,
+    run_lang: str,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    is_xling: bool,
+    strength: float,
+    base_coherent_phasor: np.ndarray | None,
+    cfg: XlingCloneConfig,
+) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
+    if not is_xling:
+        src_prof = load_sf_s13_source_profile(run_lang)
+        c_out, eff_ph, clone_meta = apply_clone_to_control(
+            sub,
+            src_prof,
+            tgt_prof,
+            strength=float(strength),
+            clone_f0=True,
+            clone_glottal=True,
+            base_coherent_phasor=base_coherent_phasor,
+        )
+        return c_out, eff_ph, {
+            **clone_meta,
+            "src_profile_id": src_prof.profile_id,
+            "is_cross_lingual": False,
+            "xling_split_lsf": False,
+        }
+
+    src_prof = _load_xling_source_profile(run_lang)
+    adapted_tgt = build_xling_adapted_target(src_prof, tgt_prof, is_cross_lingual=True, cfg=cfg)
+    eff_s = float(np.clip(float(strength) * float(cfg.strength_scale), 0.0, 1.0))
+    c_full, eff_ph, clone_meta = apply_clone_to_control(
+        sub,
+        src_prof,
+        adapted_tgt,
+        strength=eff_s,
+        clone_f0=True,
+        clone_glottal=True,
+        base_coherent_phasor=base_coherent_phasor,
+        ceiling=cfg.ceiling,
+    )
+    split_applied = False
+    if getattr(adapted_tgt, "manifold_codebook_b64", ""):
+        tgt_nocb = dc_replace(adapted_tgt, manifold_codebook_b64="", voiced_pool=None)
+        c_pre, _, _ = apply_clone_to_control(
+            sub,
+            src_prof,
+            tgt_nocb,
+            strength=eff_s,
+            clone_f0=True,
+            clone_glottal=True,
+            base_coherent_phasor=base_coherent_phasor,
+            ceiling=cfg.ceiling,
+        )
+        c_full, split_applied = _apply_xling_split_v5_lsf_and_ltas(
+            c_pre, c_full, adapted_tgt, strength=eff_s, cfg=cfg
+        )
+
+    return c_full, eff_ph, {
+        **clone_meta,
+        "src_profile_id": src_prof.profile_id,
+        "is_cross_lingual": True,
+        "xling_split_lsf": split_applied,
+    }
+
+
+def apply_xling_clone_to_control(
+    ctrl: LarynxControl,
+    events: Sequence[PhoneEvent],
+    tgt_prof: VoiceCloneProfile,
+    *,
+    strength: float = 0.90,
+    target_enroll_lang: str | None = None,
+    base_coherent_phasor: np.ndarray | None = None,
+    seam_params: Any | None = None,
+    cfg: XlingCloneConfig | None = None,
+) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
+    """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
+    from exp_20_pybot_larynx.multilingual.renderer import (
+        _bridge_language_seam,
+        _concat_controls,
+        _equalize_language_run_levels,
+    )
+
+    eff_cfg = cfg or DEFAULT_XLING_CLONE_CONFIG
+    n_fr = len(ctrl.voiced)
+    non_pause = [e for e in events if not e.is_pause]
+    langs_present = list(dict.fromkeys(e.lang for e in non_pause))
+    enroll_norm = str(target_enroll_lang).strip().lower() if target_enroll_lang else None
+
+    if len(langs_present) <= 1:
+        run_lang = langs_present[0] if langs_present else "zh"
+        is_xling = bool(run_lang != enroll_norm) if enroll_norm else bool(run_lang != "zh")
+        out_ctrl, eff_ph, clone_meta = _clone_single_run(
+            ctrl,
+            run_lang,
+            tgt_prof,
+            is_xling=is_xling,
+            strength=strength,
+            base_coherent_phasor=base_coherent_phasor,
+            cfg=eff_cfg,
+        )
+        clone_meta["xling_mode"] = "single_lang_matched"
+        clone_meta["run_lang"] = run_lang
+        return out_ctrl, eff_ph, clone_meta
+
+    pieces = _group_language_spans(events, n_fr)
+    out_parts: list[tuple[LarynxControl, float]] = []
+    run_metas: list[dict[str, Any]] = []
+    eff_phasor = base_coherent_phasor
+    rec_subh = 0.0
+
+    for p_lang, pa, pb in pieces:
+        sub = _slice_control(ctrl, pa, pb)
+        if p_lang is None:
+            out_parts.append((sub, 0.0))
+            continue
+        is_xling = bool(p_lang != enroll_norm) if enroll_norm else bool(p_lang != "zh")
+        sub_out, sub_ph, sub_meta = _clone_single_run(
+            sub,
+            p_lang,
+            tgt_prof,
+            is_xling=is_xling,
+            strength=strength,
+            base_coherent_phasor=base_coherent_phasor,
+            cfg=eff_cfg,
+        )
+        out_parts.append((sub_out, 0.0))
+        if eff_phasor is base_coherent_phasor and sub_ph is not None:
+            eff_phasor = sub_ph
+        rec_subh = max(rec_subh, float(sub_meta.get("recommended_subharm_strength", 0.0) or 0.0))
+        run_metas.append(
+            {
+                "lang": p_lang,
+                "frames": [pa, pb],
+                "src_profile_id": sub_meta.get("src_profile_id"),
+                "is_cross_lingual": is_xling,
+                "trueharm_v9": bool(sub_meta.get("trueharm_v9")),
+                "xling_split_lsf": bool(sub_meta.get("xling_split_lsf")),
+                "manifold_mode": sub_meta.get("manifold_mode"),
+            }
+        )
+
+    stitched = _concat_controls(out_parts)
+    if seam_params is not None and getattr(seam_params, "enabled", False):
+        _equalize_language_run_levels(stitched, events, seam_params)
+        _bridge_language_seam(stitched, events, seam_params)
+
+    return stitched, eff_phasor, {
+        "xling_mode": "multi_run_matched",
+        "runs": run_metas,
+        "target_enroll_lang": enroll_norm,
+        "recommended_subharm_strength": round(rec_subh, 4),
+    }

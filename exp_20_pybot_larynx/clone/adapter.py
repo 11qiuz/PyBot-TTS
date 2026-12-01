@@ -718,6 +718,7 @@ def apply_clone_to_control(
     clone_glottal: bool = True,
     base_coherent_phasor: np.ndarray | None = None,
     ceiling: str | None = None,
+    lsf_xfer_scale: float = 1.0,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Transform Stage 5 LarynxControl timbre, F0, glottal waveshape/phase, and BAP toward `tgt`.
 
@@ -1280,7 +1281,7 @@ def apply_clone_to_control(
         and same_gender_male_w > 0.25
         and has_tgt_pool
     )
-    lsf_xfer = float(cfg.get("lsf_xfer", 0.0))
+    lsf_xfer = float(cfg.get("lsf_xfer", 0.0)) * max(0.0, float(lsf_xfer_scale))
     lsf_ot_w = float(cfg.get("lsf_ot_weight", 0.0))
     use_v5_lsf = (lsf_xfer > 0.0) or (lsf_ot_w > 0.0)
     if clone_f0 and s > 0.15 and (tgt_cb_b64 or use_coral_vit) and not is_self_clone:
@@ -1395,7 +1396,7 @@ def apply_clone_to_control(
                     pool_res = p_dat["res_pool"].astype(np.float64)
                     pool_bap = p_dat["bap_pool"].astype(np.float64)
 
-                    c_xfer = float(np.clip(float(cfg.get("coral_lsf_xfer", 0.72)) * min(1.05, s / 0.90), 0.0, 0.88))
+                    c_xfer = float(np.clip(float(cfg.get("coral_lsf_xfer", 0.72)) * max(0.0, float(lsf_xfer_scale)) * min(1.05, s / 0.90), 0.0, 0.88))
                     c_res_w = float(np.clip(float(cfg.get("coral_res_weight", 0.75)), 0.0, 0.88))
                     lsf_out = (1.0 - c_xfer) * lsf_ot + c_xfer * pool_lsf[idx_sel]
 
