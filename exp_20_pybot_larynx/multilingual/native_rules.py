@@ -423,6 +423,7 @@ class IPACoarticulationAndSwitchRule:
         ctrl: LarynxControl,
         *,
         jump_thresh_nep: float = 0.35,
+        bridge_cross_lingual: bool = True,
     ) -> dict[str, Any]:
         n_fr = len(ctrl.f0_hz)
         if n_fr < 4 or len(events) < 2:
@@ -439,6 +440,9 @@ class IPACoarticulationAndSwitchRule:
             ev = events[idx]
             nxt = events[idx + 1]
             if ev.is_pause or nxt.is_pause:
+                continue
+            is_switch = ev.lang != nxt.lang
+            if is_switch and not bridge_cross_lingual:
                 continue
             a, b = _clipped_event_span(ev, n_fr)
             na, nb = _clipped_event_span(nxt, n_fr)
@@ -518,6 +522,7 @@ def apply_multilingual_native_rules(
     speaker_f0_med_hz: float,
     *,
     expressive_drive: float = 0.0,
+    bridge_cross_lingual: bool = True,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Run the 4-rule universal IPA physical stack on a native multilingual LarynxControl."""
     glottal = IPAGlottalAntiBuzzRule()
@@ -528,7 +533,7 @@ def apply_multilingual_native_rules(
     s1 = glottal.apply(events, ctrl, speaker_f0_med_hz, expressive_drive=expressive_drive)
     s2 = nasal.apply(events, ctrl)
     s3 = obst.apply(events, ctrl)
-    s4 = coart.apply(events, ctrl)
+    s4 = coart.apply(events, ctrl, bridge_cross_lingual=bridge_cross_lingual)
 
     return ctrl, {
         "rules": [s1, s2, s3, s4],

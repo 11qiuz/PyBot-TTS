@@ -13,6 +13,7 @@ Core design:
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 from pathlib import Path
 import re
@@ -20,11 +21,13 @@ from typing import Any, Sequence
 import zlib
 
 import numpy as np
+from scipy.fft import dct
 from scipy.signal import lfilter
 
 from exp_20_pybot_larynx import HOP, N_BAP, N_BINS, SR
 from exp_20_pybot_larynx.acoustics.knowledge import normalize_of
 from exp_20_pybot_larynx.arbiter import (
+    NEPER_TO_DB,
     OBSTRUENT_MANNERS,
     classify_onset_manner,
 )
@@ -88,6 +91,31 @@ _GLIDES_ZH = frozenset({"j", "w", "ɥ"})
 _NASALS_ZH = frozenset({"n", "ŋ"})
 _SF_PHASOR_CACHE: np.ndarray | None = None
 _SF_PHASOR_LOADED: bool = False
+_DB_TO_NEPER = 1.0 / NEPER_TO_DB
+_SEAM_DCT18 = dct(np.eye(N_BINS, dtype=np.float64), type=2, norm="ortho", axis=1)[:, :18]
+
+
+@dataclass(frozen=True)
+class SeamParams:
+    """Parameters for Stage 13 cross-lingual run-level equalization & seam bridging."""
+
+    enabled: bool = True
+    run_level_eq: bool = True
+    run_level_max_boost_db: float = 7.5
+    run_level_max_cut_db: float = 5.0
+    run_level_uv_ratio: float = 0.20
+    run_level_taper_frames: int = 10
+    seam_window_ms: float = 140.0
+    f0_anchor_strength: float = 0.92
+    f0_max_shift_st: float = 5.0
+    f0_search_ms: float = 120.0
+    voiced_level_blend: float = 0.85
+    cep_bridge_k: int = 18
+    cep_bridge_half_w: int = 4
+    cep_bridge_blend: float = 0.65
+
+
+DEFAULT_SEAM_PARAMS = SeamParams()
 
 
 def get_sf_coherent_phasor() -> np.ndarray | None:
@@ -680,6 +708,228 @@ def _apply_voiced_en_switch_softness(ctrl: LarynxControl, events: Sequence[Phone
             ctrl.log_env[a:b][vm] = np.clip(ctrl.log_env[a:b][vm] + 0.25 * dv_arr[None, :], -16.0, 2.5)
 
 
+def _equalize_language_run_levels(
+    ctrl: LarynxControl,
+    events: Sequence[PhoneEvent],
+    sp: SeamParams,
+) -> None:
+    """Equalize voiced loudness across mixed-language runs within one utterance."""
+    if not sp.run_level_eq:
+        return
+    non_pause = [e for e in events if not e.is_pause]
+    langs = {e.lang for e in non_pause}
+    if len(langs) < 2:
+        return
+
+    n_fr = len(ctrl.f0_hz)
+    if n_fr < 4:
+        return
+    v_all = ctrl.voiced & (ctrl.f0_hz > 40.0)
+    frm_db = 10.0 * np.log10(np.mean(np.exp(2.0 * ctrl.log_env), axis=1) + 1e-18)
+
+    voiced_by_lang: dict[str, list[float]] = {}
+    for e in non_pause:
+        a = max(0, min(n_fr, int(e.start_fr)))
+        b = max(a, min(n_fr, int(e.end_fr)))
+        vm = v_all[a:b]
+        if np.any(vm):
+            voiced_by_lang.setdefault(e.lang, []).extend(frm_db[a:b][vm].tolist())
+
+    if len(voiced_by_lang) < 2:
+        return
+    primary_lang = max(
+        sorted(voiced_by_lang.keys()),
+        key=lambda lg: (len(voiced_by_lang[lg]), 1 if lg == "zh" else 0),
+    )
+    primary_med_db = float(np.median(voiced_by_lang[primary_lang]))
+    lang_med_db = {lg: float(np.median(vals)) for lg, vals in voiced_by_lang.items()}
+
+    # Build contiguous runs of same language across events
+    runs: list[tuple[str, int, int, bool, bool]] = []
+    cur_lang: str | None = None
+    cur_a = 0
+    cur_b = 0
+    left_touch = False
+    for idx, e in enumerate(events):
+        if e.is_pause:
+            if cur_lang is not None:
+                runs.append((cur_lang, cur_a, cur_b, left_touch, False))
+                cur_lang = None
+            continue
+        ea = max(0, min(n_fr, int(e.start_fr)))
+        eb = max(ea, min(n_fr, int(e.end_fr)))
+        if cur_lang is None:
+            cur_lang = e.lang
+            cur_a = ea
+            cur_b = eb
+            left_touch = idx > 0 and (not events[idx - 1].is_pause) and float(e.pause_prev_ms) < 20.0
+        elif e.lang == cur_lang and ea - cur_b <= 3 and float(e.pause_prev_ms) < 20.0:
+            cur_b = max(cur_b, eb)
+        else:
+            right_touch = ea - cur_b <= 3 and float(e.pause_prev_ms) < 20.0
+            runs.append((cur_lang, cur_a, cur_b, left_touch, right_touch))
+            cur_lang = e.lang
+            cur_a = ea
+            cur_b = eb
+            left_touch = right_touch
+    if cur_lang is not None:
+        runs.append((cur_lang, cur_a, cur_b, left_touch, False))
+
+    for r_lang, ra, rb, lt, rt in runs:
+        if r_lang == primary_lang or rb <= ra:
+            continue
+        vm = v_all[ra:rb]
+        if int(np.sum(vm)) >= 4:
+            r_med_db = float(np.median(frm_db[ra:rb][vm]))
+        else:
+            r_med_db = lang_med_db.get(r_lang, primary_med_db)
+        delta_db = float(
+            np.clip(
+                primary_med_db - r_med_db,
+                -sp.run_level_max_cut_db,
+                sp.run_level_max_boost_db,
+            )
+        )
+        if abs(delta_db) < 0.2:
+            continue
+        delta_nep = delta_db * _DB_TO_NEPER
+        r_len = rb - ra
+        w = np.ones(r_len, dtype=np.float64)
+        tap = min(int(sp.run_level_taper_frames), max(1, r_len // 3))
+        if lt and tap > 1:
+            u = np.linspace(0.0, 1.0, tap)
+            w[:tap] *= 0.5 * (1.0 - np.cos(math.pi * u))
+        if rt and tap > 1:
+            u = np.linspace(1.0, 0.0, tap)
+            w[-tap:] *= 0.5 * (1.0 - np.cos(math.pi * u))
+        w_eff = w * np.where(v_all[ra:rb], 1.0, float(sp.run_level_uv_ratio))
+        ctrl.log_env[ra:rb] = np.clip(ctrl.log_env[ra:rb] + delta_nep * w_eff[:, None], -16.0, 2.5)
+
+
+def _bridge_language_seam(
+    ctrl: LarynxControl,
+    events: Sequence[PhoneEvent],
+    sp: SeamParams,
+) -> None:
+    """Bidirectional F0 anchoring, voiced boundary level smoothing, and cep[1:k] S-curve bridging."""
+    non_pause = [e for e in events if not e.is_pause]
+    if len({e.lang for e in non_pause}) < 2:
+        return
+    n_fr = len(ctrl.f0_hz)
+    if n_fr < 6:
+        return
+
+    win_fr = max(4, int(round(sp.seam_window_ms / 5.0)))
+    search_fr = max(6, int(round(sp.f0_search_ms / 5.0)))
+    v_all = ctrl.voiced & (ctrl.f0_hz > 40.0)
+    k_cep = min(int(sp.cep_bridge_k), _SEAM_DCT18.shape[1])
+    dct_mat = _SEAM_DCT18[:, 1:k_cep]  # exclude cep[0] (handled by voiced level smoothing)
+
+    base_env = np.asarray(ctrl.log_env, dtype=np.float64).copy()
+    d_env = np.zeros_like(base_env)
+
+    for idx in range(len(non_pause) - 1):
+        e0, e1 = non_pause[idx], non_pause[idx + 1]
+        if e0.lang == e1.lang:
+            continue
+        gap_fr = int(e1.start_fr) - int(e0.end_fr)
+        if gap_fr >= 8 or float(e1.pause_prev_ms) >= 40.0:
+            continue
+
+        bnd_fr = max(1, min(n_fr - 1, int(round(0.5 * (float(e0.end_fr) + float(e1.start_fr))))))
+        l_lo = max(0, bnd_fr - search_fr)
+        r_hi = min(n_fr, bnd_fr + search_fr)
+        lv = l_lo + np.flatnonzero(v_all[l_lo:bnd_fr])
+        rv = bnd_fr + np.flatnonzero(v_all[bnd_fr:r_hi])
+
+        # 1. Asymmetric plateau-cosine F0 anchoring anchored at actual voiced edges
+        if len(lv) >= 3 and len(rv) >= 3 and sp.f0_anchor_strength > 0.0:
+            med_l = float(np.median(np.log2(ctrl.f0_hz[lv[-min(12, len(lv)) :]])))
+            med_r = float(np.median(np.log2(ctrl.f0_hz[rv[: min(12, len(rv))]])))
+            edge_l = float(np.median(np.log2(ctrl.f0_hz[lv[-min(3, len(lv)) :]])))
+            edge_r = float(np.median(np.log2(ctrl.f0_hz[rv[: min(3, len(rv))]])))
+            ref_l = 0.55 * med_l + 0.45 * edge_l
+            ref_r = 0.55 * med_r + 0.45 * edge_r
+            gap_st = 12.0 * (ref_r - ref_l)
+            dl_st = float(np.clip(0.25 * sp.f0_anchor_strength * gap_st, -sp.f0_max_shift_st, sp.f0_max_shift_st))
+            dr_st = float(np.clip(-0.75 * sp.f0_anchor_strength * gap_st, -sp.f0_max_shift_st, sp.f0_max_shift_st))
+
+            l_anchor = int(lv[-1])
+            l_span = max(12, int(round(0.72 * win_fr)))
+            l_hold = 3.0
+            l_start = max(0, l_anchor - l_span + 1)
+            lv_win = l_start + np.flatnonzero(v_all[l_start : l_anchor + 1])
+            if len(lv_win):
+                dist = (l_anchor - lv_win).astype(np.float64)
+                u = np.clip((dist - l_hold) / max(1.0, float(l_span - l_hold)), 0.0, 1.0)
+                w_l = 0.5 * (1.0 + np.cos(math.pi * u))
+                ctrl.f0_hz[lv_win] = np.clip(ctrl.f0_hz[lv_win] * np.exp2(dl_st * w_l / 12.0), 62.0, 460.0)
+
+            r_anchor = int(rv[0])
+            r_span = max(16, win_fr)
+            r_hold = 6.0
+            r_end = min(n_fr, r_anchor + r_span)
+            rv_win = r_anchor + np.flatnonzero(v_all[r_anchor:r_end])
+            if len(rv_win):
+                dist = (rv_win - r_anchor).astype(np.float64)
+                u = np.clip((dist - r_hold) / max(1.0, float(r_span - r_hold)), 0.0, 1.0)
+                w_r = 0.5 * (1.0 + np.cos(math.pi * u))
+                ctrl.f0_hz[rv_win] = np.clip(ctrl.f0_hz[rv_win] * np.exp2(dr_st * w_r / 12.0), 62.0, 460.0)
+
+        # 2. Voiced boundary level smoothing (only when voiced segments meet across the seam)
+        if len(lv) >= 2 and len(rv) >= 2 and (int(rv[0]) - int(lv[-1]) <= 6) and sp.voiced_level_blend > 0.0:
+            frm_db = 10.0 * np.log10(np.mean(np.exp(2.0 * base_env), axis=1) + 1e-18)
+            lvl_l = float(np.median(frm_db[lv[-min(12, len(lv)) :]]))
+            lvl_r = float(np.median(frm_db[rv[: min(12, len(rv))]]))
+            lvl_mid = 0.5 * (lvl_l + lvl_r)
+            lvl_span = max(14, int(round(0.85 * win_fr)))
+            lvl_hold = 6.0
+
+            l_anchor = int(lv[-1])
+            l_start = max(0, l_anchor - lvl_span + 1)
+            lv_win = l_start + np.flatnonzero(v_all[l_start : l_anchor + 1])
+            if len(lv_win):
+                dist = (l_anchor - lv_win).astype(np.float64)
+                u = np.clip((dist - lvl_hold) / max(1.0, float(lvl_span - lvl_hold)), 0.0, 1.0)
+                w_l = float(sp.voiced_level_blend) * 0.5 * (1.0 + np.cos(math.pi * u))
+                d_db_l = np.clip((lvl_mid - frm_db[lv_win]) * w_l, -9.0, 9.0)
+                d_env[lv_win] += (d_db_l * _DB_TO_NEPER)[:, None]
+
+            r_anchor = int(rv[0])
+            r_end = min(n_fr, r_anchor + lvl_span)
+            rv_win = r_anchor + np.flatnonzero(v_all[r_anchor:r_end])
+            if len(rv_win):
+                dist = (rv_win - r_anchor).astype(np.float64)
+                u = np.clip((dist - lvl_hold) / max(1.0, float(lvl_span - lvl_hold)), 0.0, 1.0)
+                w_r = float(sp.voiced_level_blend) * 0.5 * (1.0 + np.cos(math.pi * u))
+                d_db_r = np.clip((lvl_mid - frm_db[rv_win]) * w_r, -9.0, 9.0)
+                d_env[rv_win] += (d_db_r * _DB_TO_NEPER)[:, None]
+
+        # 3. Spectral cep[1:k] S-curve transition (skip any seam touching a voiceless obstruent)
+        cur_info = lookup_ipa_info(e0.ipa)
+        nxt_info = lookup_ipa_info(e1.ipa)
+        if (not cur_info.voiceless_obstruent) and (not nxt_info.voiceless_obstruent) and sp.cep_bridge_blend > 0.0:
+            hw = max(2, int(sp.cep_bridge_half_w))
+            i0 = max(1, bnd_fr - hw)
+            i1 = min(n_fr - 1, bnd_fr + hw)
+            if i1 > i0 + 1:
+                span_env = np.vstack([
+                    base_env[i0 - 1 : i0],
+                    base_env[i0:i1],
+                    base_env[i1 : i1 + 1],
+                ])
+                span_cep = span_env @ dct_mat
+                m = i1 - i0
+                u_s = np.linspace(1.0 / (m + 1), m / (m + 1), m)
+                alpha = 0.5 * (1.0 - np.cos(math.pi * u_s))[:, None]
+                target_cep = (1.0 - alpha) * span_cep[0:1] + alpha * span_cep[-1:]
+                d_cep = float(sp.cep_bridge_blend) * (target_cep - span_cep[1:-1])
+                d_env[i0:i1] += d_cep @ dct_mat.T
+
+    if np.any(d_env != 0.0):
+        ctrl.log_env = np.clip(base_env + d_env, -16.0, 2.5)
+
+
 def build_multilingual_native_utterance(
     text: str,
     *,
@@ -694,6 +944,8 @@ def build_multilingual_native_utterance(
     emotion_intensity: float = 0.75,
     stability: float = 0.55,
     auto_breath: bool = True,
+    seam_params: SeamParams | None = None,
+    return_events: bool = False,
     seed: int = 2026,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
@@ -755,6 +1007,7 @@ def build_multilingual_native_utterance(
         raise ValueError("Input text is empty.")
 
     chunks: list[tuple[LarynxControl, float]] = [(_silence_control(8), 0.0)]
+    seg_chunk_events: list[tuple[int, list[PhoneEvent]]] = []
     all_events_log: list[PhoneEvent] = []
     subharm_max = 0.0
     n_by_lang: dict[str, int] = {}
@@ -838,7 +1091,9 @@ def build_multilingual_native_utterance(
 
         seg_f0 = np.concatenate(seg_f0_parts)
         seg_voi = np.concatenate(seg_voi_parts)
-        _anchor_f0_seam(seg_f0, seg_voi, seg_events)
+        use_new_seam = bool(seam_params is not None and seam_params.enabled)
+        if not use_new_seam:
+            _anchor_f0_seam(seg_f0, seg_voi, seg_events)
 
         ctrl, dp_meta = build_multilingual_native_control(seg_events, seg_f0, seg_voi, kb)
         _apply_voiced_en_switch_softness(ctrl, seg_events, sf_cons)
@@ -847,7 +1102,11 @@ def build_multilingual_native_utterance(
             ctrl,
             base_f0,
             expressive_drive=e_drive if seg.intensity > 1e-4 else 0.0,
+            bridge_cross_lingual=not use_new_seam,
         )
+        if use_new_seam and seam_params is not None:
+            _equalize_language_run_levels(ctrl, seg_events, seam_params)
+            _bridge_language_seam(ctrl, seg_events, seam_params)
 
         if seg.intensity > 1e-4 and seg.emotion != "neutral":
             ctrl, subh = apply_emotion_to_control(ctrl, seg, stability=stability, seed=seed + s_idx)
@@ -856,6 +1115,7 @@ def build_multilingual_native_utterance(
         all_events_log.extend(seg_events)
         fallback_stats.append(dp_meta)
         rule_stats.append(r_meta)
+        seg_chunk_events.append((len(chunks), list(seg_events)))
         chunks.append((ctrl, seg_pause))
 
     if len(chunks) <= 1:
@@ -863,7 +1123,7 @@ def build_multilingual_native_utterance(
 
     chunks.append((_silence_control(14), 0.0))
     stitched = _concat_controls(chunks)
-    return stitched, {
+    out_meta: dict[str, Any] = {
         "mode": "stage13_native_zero_mapping",
         "projections": 0,
         "speaker_f0_med_hz": base_f0,
@@ -874,6 +1134,23 @@ def build_multilingual_native_utterance(
         "dp_stats": fallback_stats,
         "rule_stats": rule_stats,
     }
+    if return_events:
+        from dataclasses import replace as dc_replace
+
+        chunk_starts: list[int] = []
+        cursor_fr = 0
+        for c_ctrl, c_pause in chunks:
+            chunk_starts.append(cursor_fr)
+            cursor_fr += len(c_ctrl.voiced)
+            if c_pause >= 20.0:
+                cursor_fr += max(1, int(round(c_pause / 5.0)))
+        global_events: list[PhoneEvent] = []
+        for c_idx, evs in seg_chunk_events:
+            off = chunk_starts[c_idx]
+            for ev in evs:
+                global_events.append(dc_replace(ev, start_fr=int(ev.start_fr) + off, end_fr=int(ev.end_fr) + off))
+        out_meta["events"] = global_events
+    return stitched, out_meta
 
 
 def synthesize_multilingual_native(
@@ -886,6 +1163,11 @@ def synthesize_multilingual_native(
     target_profile: VoiceCloneProfile | None = None,
     target_coherent_phasor: np.ndarray | None = None,
     clone_strength: float = 0.90,
+    seam_params: SeamParams | None = None,
+    xling_clone: bool = False,
+    target_enroll_lang: str | None = None,
+    xling_cfg: Any | None = None,
+    return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
@@ -894,33 +1176,57 @@ def synthesize_multilingual_native(
     if kb is None:
         raise FileNotFoundError(f"Native multilingual KB not found at {kb_path}")
 
+    need_events = bool(return_events or (xling_clone and target_profile is not None))
     ctrl, meta = build_multilingual_native_utterance(
         text,
         knowledge=kb,
         runs_override=runs_override,
         params=params,
+        seam_params=seam_params,
+        return_events=need_events,
         seed=seed,
     )
 
     eff_phasor = get_sf_coherent_phasor()
     if target_profile is not None:
-        # Optional single-exit cloning to an external speaker (e.g. BZNSYP)
-        if SF_ZH_PROFILE_PATH.is_file():
-            src_prof = VoiceCloneProfile.from_json(SF_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
+        if xling_clone:
+            from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
+
+            ctrl, eff_c_ph, clone_meta = apply_xling_clone_to_control(
+                ctrl,
+                meta["events"],
+                target_profile,
+                strength=float(clone_strength),
+                target_enroll_lang=target_enroll_lang,
+                base_coherent_phasor=eff_phasor,
+                seam_params=seam_params,
+                cfg=xling_cfg,
+            )
+            if not return_events:
+                meta.pop("events", None)
         else:
-            src_prof = load_base_speaker_profile()
-        ctrl, eff_c_ph, clone_meta = apply_clone_to_control(
-            ctrl,
-            src_prof,
-            target_profile,
-            strength=float(clone_strength),
-            clone_f0=True,
-            clone_glottal=True,
-            base_coherent_phasor=eff_phasor,
-        )
+            # Legacy single-exit cloning path (100% backward-compatible when xling_clone=False)
+            if SF_ZH_PROFILE_PATH.is_file():
+                src_prof = VoiceCloneProfile.from_json(SF_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
+            else:
+                src_prof = load_base_speaker_profile()
+            ctrl, eff_c_ph, clone_meta = apply_clone_to_control(
+                ctrl,
+                src_prof,
+                target_profile,
+                strength=float(clone_strength),
+                clone_f0=True,
+                clone_glottal=True,
+                base_coherent_phasor=eff_phasor,
+            )
         eff_phasor = eff_c_ph if eff_c_ph is not None else target_coherent_phasor
         meta["projections"] = 1
         meta["clone"] = clone_meta
+        if xling_clone:
+            meta["subharm_strength"] = max(
+                float(meta.get("subharm_strength", 0.0)),
+                float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+            )
 
     if params is not None:
         try:

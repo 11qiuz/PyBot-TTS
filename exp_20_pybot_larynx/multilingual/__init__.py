@@ -17,8 +17,10 @@ from exp_20_pybot_larynx.multilingual.native_rules import (
     apply_multilingual_native_rules,
 )
 from exp_20_pybot_larynx.multilingual.renderer import (
+    DEFAULT_SEAM_PARAMS,
     EnglishFrontend,
     MandarinFrontend,
+    SeamParams,
     build_multilingual_native_utterance,
     get_sf_coherent_phasor,
     register_default_frontends,
@@ -41,6 +43,7 @@ from exp_20_pybot_larynx.multilingual.schema import (
 
 __all__ = [
     "ART_CLASS_NAMES",
+    "DEFAULT_SEAM_PARAMS",
     "EnglishFrontend",
     "IPAArticulatoryInfo",
     "IPACoarticulationAndSwitchRule",
@@ -54,6 +57,7 @@ __all__ = [
     "PhoneEvent",
     "SF_NATIVE_KB_PATH",
     "SF_NATIVE_SUMMARY_PATH",
+    "SeamParams",
     "apply_multilingual_native_rules",
     "build_multilingual_native_control",
     "build_multilingual_native_utterance",
