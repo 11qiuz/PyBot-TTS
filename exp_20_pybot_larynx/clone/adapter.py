@@ -1,6 +1,7 @@
 """Zero-ML voice cloning trajectory adapter for Stage 5 LarynxControl."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from functools import lru_cache
 import math
 from typing import Any
@@ -27,6 +28,7 @@ from exp_20_pybot_larynx.clone.profile import (
     N_UV_STRATA,
     N_VOICED_ANCHORS,
     VoiceCloneProfile,
+    _dequantize_cep_int8,
     compute_canonical_voiced_coords,
     compute_uv_norm_and_centroids,
     decode_manifold_codebook_b64,
@@ -104,6 +106,13 @@ _CEILING_PRESET: dict[str, float] = {
     "husky_mid_bap_scale": 0.85,# V7 keep 1-4 kHz harmonic formants clear on husky males
     "low_f0_rd_floor": 1.02,    # V7 prevent harsh pressed buzzsaw Rd on low-F0 males (<165 Hz)
     "dyn_rd_gain": 0.14,        # V6 utterance-centered energy-conditioned Rd breathiness modulation
+    "coral_k_cand": 16.0,       # CORAL-Viterbi candidate pool shortlist per frame
+    "coral_lam_slope": 0.60,    # CORAL-Viterbi temporal slope delta weight (high weight blocks rapid frame hopping)
+    "coral_beta_contig": 2.8,   # CORAL-Viterbi contiguous run jump reward
+    "coral_lsf_xfer": 0.18,     # CORAL-Viterbi gentle LSF blend weight (avoids frame-swap warble)
+    "coral_res_weight": 0.08,   # CORAL-Viterbi minimal residual blend (prevents metallic comb shimmer)
+    "coral_gap_sharpen": 0.18,  # CORAL-Viterbi gentle post-Viterbi 2-band gap sharpen
+    "coral_cep_contrast_w": 0.08,# CORAL-Viterbi light post-Viterbi cep[6:28] contrast match
 }
 
 _V8_PRESET: dict[str, float] = {
@@ -290,6 +299,186 @@ def _cached_v9_src_stats(
     s_mel_mu = np.mean(mel_ws, axis=0)
     s_mel_sd = np.maximum(np.std(mel_ws, axis=0), 0.05)
     return eq_curve, s_lsf_mu, s_lsf_sd, s_mel_mu, s_mel_sd
+
+
+_VOICED_POOL_CACHE: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
+_CORAL_CACHE: OrderedDict[tuple[Any, ...], tuple[np.ndarray, np.ndarray, np.ndarray]] = OrderedDict()
+
+
+def _coral_transform(
+    x_src: np.ndarray,
+    x_tgt: np.ndarray,
+    reg: float = 0.45,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Regularized CORAL covariance alignment (zero ML weights)."""
+    xs = np.asarray(x_src, dtype=np.float64)
+    xt = np.asarray(x_tgt, dtype=np.float64)
+    ms = np.mean(xs, axis=0)
+    mt = np.mean(xt, axis=0)
+    d = xs.shape[1]
+    cs = np.cov((xs - ms).T) + reg * np.eye(d, dtype=np.float64)
+    ct = np.cov((xt - mt).T) + reg * np.eye(d, dtype=np.float64)
+    es, vs = np.linalg.eigh(cs)
+    et, vt = np.linalg.eigh(ct)
+    w = ((vs * (np.maximum(es, 1e-4) ** -0.5)) @ vs.T) @ ((vt * (np.maximum(et, 1e-4) ** 0.5)) @ vt.T)
+    return ms.astype(np.float64), mt.astype(np.float64), w.astype(np.float64)
+
+
+def _viterbi_select_pool(
+    d2: np.ndarray,
+    pool_f: np.ndarray,
+    q_f: np.ndarray,
+    pool_next: np.ndarray,
+    *,
+    k_cand: int = 16,
+    lam_slope: float = 0.35,
+    beta_contig: float = 1.5,
+) -> np.ndarray:
+    """Slope-preserving, contiguity-rewarded Viterbi DP over uncompressed full frame pool."""
+    t_len = len(q_f)
+    if t_len == 0:
+        return np.zeros(0, dtype=np.int32)
+    k = min(int(k_cand), len(pool_f))
+    cand = np.argpartition(d2, k - 1, axis=1)[:, :k]
+    emit = np.take_along_axis(d2, cand, axis=1)
+    if t_len == 1:
+        b0 = int(np.argmin(emit[0]))
+        return np.array([int(cand[0, b0])], dtype=np.int32)
+    dp = np.zeros((t_len, k), dtype=np.float64)
+    bp = np.zeros((t_len, k), dtype=np.int32)
+    dp[0] = emit[0]
+    for t in range(1, t_len):
+        dq = q_f[t] - q_f[t - 1]
+        cp = cand[t - 1]
+        cc = cand[t]
+        de = pool_f[cc][None, :, :] - pool_f[cp][:, None, :]
+        sc = lam_slope * np.sum((de - dq[None, None, :]) ** 2, axis=2)
+        cg = (pool_next[cp][:, None] == cc[None, :]).astype(np.float64)
+        tot = dp[t - 1][:, None] + (sc - beta_contig * cg)
+        best_p = np.argmin(tot, axis=0)
+        bp[t] = best_p
+        dp[t] = emit[t] + tot[best_p, np.arange(k)]
+    pk = np.zeros(t_len, dtype=np.int32)
+    pk[-1] = int(np.argmin(dp[-1]))
+    for t in range(t_len - 2, -1, -1):
+        pk[t] = bp[t + 1, pk[t + 1]]
+    return cand[np.arange(t_len), pk].astype(np.int32)
+
+
+def _get_cached_voiced_pool_lsf(
+    pool: dict[str, Any],
+    n_fft: int = N_FFT,
+    sr: int = SR,
+) -> dict[str, Any]:
+    """Decode target uncompressed voiced frame pool and cache LSF, residual, and normalized query keys."""
+    key = (str(pool["pool_hash"]), int(n_fft), int(sr))
+    hit = _VOICED_POOL_CACHE.get(key)
+    if hit is not None:
+        _VOICED_POOL_CACHE.move_to_end(key)
+        return hit
+
+    n_bins = n_fft // 2 + 1
+    mel48 = _dequantize_cep_int8(pool["mel48_mid"], pool["mel48_half"], pool["mel48_q"])
+    env_pool = mel_dct_to_log_env(mel48, n_bins=n_bins, sr=sr)
+    a_p, g_p = env_to_lpc(env_pool, order=24, n_fft=n_fft)
+    lsf_pool = enforce_lsf_spacing(lpc_to_lsf_fast(a_p), min_sep=0.010).astype(np.float32)
+    res_pool = (env_pool - lpc_to_log_env(a_p, g_p, n_fft=n_fft)).astype(np.float32)
+    bap_pool = np.clip(np.asarray(pool["bap6_q"], dtype=np.float32) / 255.0, 0.004, 0.985)
+    next_idx = np.asarray(pool["next_idx"], dtype=np.int32)
+
+    lsf64 = lsf_pool.astype(np.float64)
+    t_lsf_mu_16 = np.mean(lsf64[:, :16], axis=0)
+    t_lsf_sd_16 = np.maximum(np.std(lsf64[:, :16], axis=0), 0.025)
+    t_mel_mu_14 = np.mean(mel48[:, 1:15], axis=0)
+    t_mel_sd_14 = np.maximum(np.std(mel48[:, 1:15], axis=0), 0.05)
+    pool_f = np.hstack([
+        (lsf64[:, :14] - t_lsf_mu_16[:14]) / t_lsf_sd_16[:14],
+        ((mel48[:, 1:15] - t_mel_mu_14) / t_mel_sd_14) * 0.65,
+    ]).astype(np.float32)
+    pool_f_n2 = np.sum(pool_f * pool_f, axis=1).astype(np.float32)
+    cb_gap_med_2b = compute_lsf_formant_gap_med_2band(lsf64, sr=sr)
+    cep_p = log_env_to_cep(env_pool, n_cep=32)
+    cb_std_6_28 = np.std(cep_p[:, 6:28], axis=0)
+
+    val = {
+        "lsf_pool": lsf_pool,
+        "res_pool": res_pool,
+        "bap_pool": bap_pool,
+        "next_idx": next_idx,
+        "t_lsf_mu_16": t_lsf_mu_16,
+        "t_lsf_sd_16": t_lsf_sd_16,
+        "t_mel_mu_14": t_mel_mu_14,
+        "t_mel_sd_14": t_mel_sd_14,
+        "pool_f": pool_f,
+        "pool_f_n2": pool_f_n2,
+        "cb_gap_med_2b": cb_gap_med_2b,
+        "cb_std_6_28": cb_std_6_28,
+        "n_clips": int(pool.get("n_clips", 1)),
+    }
+    _VOICED_POOL_CACHE[key] = val
+    while len(_VOICED_POOL_CACHE) > 16:
+        _VOICED_POOL_CACHE.popitem(last=False)
+    return val
+
+
+def _get_cached_coral_transform(
+    src: VoiceCloneProfile,
+    src_cb_b64: str,
+    tgt_pool_hash: str,
+    pool_f: np.ndarray,
+    eq_curve: np.ndarray,
+    s_lsf_mu: np.ndarray,
+    s_lsf_sd: np.ndarray,
+    s_mel_mu: np.ndarray,
+    s_mel_sd: np.ndarray,
+    out_k: np.ndarray,
+    src_k: np.ndarray,
+    strength_r: float,
+    n_fft: int,
+    sr: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute and cache source->target regularized CORAL covariance alignment (reg=0.45)."""
+    src_pool = getattr(src, "voiced_pool", None)
+    src_tag = f"pool:{src_pool['pool_hash']}" if (isinstance(src_pool, dict) and "pool_hash" in src_pool) else f"cb:{hash(src_cb_b64)}"
+    key = (
+        src_tag,
+        tgt_pool_hash,
+        tuple(round(float(x), 3) for x in out_k),
+        tuple(round(float(x), 3) for x in src_k),
+        round(float(strength_r), 4),
+        int(n_fft),
+        int(sr),
+    )
+    hit = _CORAL_CACHE.get(key)
+    if hit is not None:
+        _CORAL_CACHE.move_to_end(key)
+        return hit
+
+    n_bins = n_fft // 2 + 1
+    if isinstance(src_pool, dict) and "mel48_q" in src_pool:
+        mel48_s = _dequantize_cep_int8(src_pool["mel48_mid"], src_pool["mel48_half"], src_pool["mel48_q"])
+        src_env = mel_dct_to_log_env(mel48_s, n_bins=n_bins, sr=sr)
+    else:
+        cb_v_raw, _, _, _, is_mel = decode_manifold_codebook_with_format_b64(src_cb_b64)
+        src_env = (
+            mel_dct_to_log_env(cb_v_raw, n_bins=n_bins, sr=sr)
+            if is_mel
+            else cep_to_log_env(cb_v_raw, n_bins=n_bins)
+        )
+
+    w_src_eq = _warp_log_env_3formant(src_env, out_k, src_k, sr=sr, n_fft=n_fft) + eq_curve[None, :]
+    a_ws, _ = env_to_lpc(w_src_eq, order=24, n_fft=n_fft)
+    lsf_ws = lpc_to_lsf_fast(a_ws)
+    mel_ws = log_env_to_mel_dct(w_src_eq, n_dim=48, sr=sr)[:, 1:15]
+    x_src = np.hstack([
+        (lsf_ws[:, :14] - s_lsf_mu[:14]) / s_lsf_sd[:14],
+        ((mel_ws - s_mel_mu) / s_mel_sd) * 0.65,
+    ])
+    res = _coral_transform(x_src, pool_f.astype(np.float64), reg=0.45)
+    _CORAL_CACHE[key] = res
+    while len(_CORAL_CACHE) > 32:
+        _CORAL_CACHE.popitem(last=False)
+    return res
 
 
 def _ceiling_cfg(ceiling: str | None) -> dict[str, float]:
@@ -547,6 +736,17 @@ def apply_clone_to_control(
     freqs = rfftfreq(n_fft, 1.0 / sr)
     v_mask = out.voiced & (out.f0_hz > 40.0)
     u_mask = ~v_mask
+    f0_st_diff_glob = 12.0 * math.log2(max(50.0, float(tgt.f0_median_hz)) / max(50.0, float(src.f0_median_hz)))
+    xgen_male_w = (
+        float(np.clip((-f0_st_diff_glob - 7.0) / 5.0, 0.0, 1.0))
+        if (clone_f0 and ceiling != "baseline" and not (src.profile_id == tgt.profile_id))
+        else 0.0
+    )
+    same_gender_male_w = (
+        float(np.clip((175.0 - max(float(src.f0_median_hz), float(tgt.f0_median_hz))) / 25.0, 0.0, 1.0))
+        if (clone_f0 and ceiling != "baseline" and not (src.profile_id == tgt.profile_id))
+        else 0.0
+    )
 
     # 1. Asymmetric quantile F0 transfer (captures skewed lively high peaks OR steady deep lows)
     if clone_f0 and np.any(v_mask):
@@ -579,6 +779,8 @@ def apply_clone_to_control(
                 s_lo_eff, s_hi_eff = s_lo, s_hi
             r_lo = float(np.clip(t_lo / max(0.06, s_lo_eff), 0.55, 1.65))
             r_hi = float(np.clip(t_hi / max(0.06, s_hi_eff), 0.55, 1.65))
+            if xgen_male_w > 0.05:
+                r_hi = min(r_hi, 1.05)
 
         delta_f0 = log_f0_src - anchor_log
         scale_f0 = np.where(delta_f0 < 0.0, 1.0 + s_f0 * (r_lo - 1.0), 1.0 + s_f0 * (r_hi - 1.0))
@@ -589,6 +791,18 @@ def apply_clone_to_control(
         tgt_ag = float(getattr(tgt, "f0_agility_st", 0.0))
         log_f0_full = np.zeros(n_fr, dtype=np.float64)
         log_f0_full[v_mask] = log_f0_new
+        if xgen_male_w > 0.05:
+            w_calm = 0.22 * s_f0 * xgen_male_w
+            k_calm = np.hanning(7)[1:-1]
+            k_calm /= np.sum(k_calm)
+            v_int = v_mask.astype(np.int8)
+            dv = np.diff(np.pad(v_int, (1, 1)))
+            for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                if e_i - s_i >= 9:
+                    seg = log_f0_full[s_i:e_i]
+                    pad_seg = np.pad(seg, (2, 2), mode="edge")
+                    sm_seg = np.convolve(pad_seg, k_calm, mode="valid")
+                    log_f0_full[s_i:e_i] = (1.0 - w_calm) * seg + w_calm * sm_seg
         if src_ag > 0.01 and tgt_ag > 0.01 and abs(tgt_ag - src_ag) > 0.005:
             ag_ratio = tgt_ag / src_ag
             if ag_ratio < 0.92:
@@ -733,6 +947,8 @@ def apply_clone_to_control(
             w_tilt_hi = cfg["w_tilt_hi"]
             w_tilt_lo = cfg["w_tilt_lo"]
             w_tilt = float(np.clip(w_tilt_hi - (w_tilt_hi - w_tilt_lo) * min(1.0, f0_shift_oct / 0.85), w_tilt_lo, w_tilt_hi))
+            if xgen_male_w > 0.0:
+                w_tilt = max(w_tilt, 0.18 + 0.16 * xgen_male_w)
             q_timb = 20
             c_lim = 1.45
             ridge_damp = 0.15
@@ -1052,14 +1268,22 @@ def apply_clone_to_control(
                     if out.shimmer_frac is not None:
                         out.shimmer_frac[low_v] = np.clip(out.shimmer_frac[low_v] + 0.018 * s * creak_w, 0.0, 0.12)
 
-    # 5b. V9 TrueHarmEnv Mel-600 LSF OT+Z-Score Conversion / V5 LSF / V4 Medoid Fallback
+    # 5b. V9 TrueHarmEnv Mel-600 CORAL-Viterbi (Full Pool) / LSF OT+Z-Score Codebook
     codebook_kv = 0
     husky_wt = 0.0
     trueharm_v9 = False
+    coral_vit_used = False
+    tgt_pool = getattr(tgt, "voiced_pool", None)
+    has_tgt_pool = isinstance(tgt_pool, dict) and "next_idx" in tgt_pool and int(len(tgt_pool["next_idx"])) >= 160
+    use_coral_vit = bool(
+        use_v9
+        and same_gender_male_w > 0.25
+        and has_tgt_pool
+    )
     lsf_xfer = float(cfg.get("lsf_xfer", 0.0))
     lsf_ot_w = float(cfg.get("lsf_ot_weight", 0.0))
     use_v5_lsf = (lsf_xfer > 0.0) or (lsf_ot_w > 0.0)
-    if clone_f0 and s > 0.15 and tgt_cb_b64 and not is_self_clone:
+    if clone_f0 and s > 0.15 and (tgt_cb_b64 or use_coral_vit) and not is_self_clone:
         w_cb = float(np.clip((s - 0.15) / 0.75, 0.0, 1.0))
         if use_v5_lsf or use_v9:
             (
@@ -1083,9 +1307,8 @@ def apply_clone_to_control(
             cb_std_6_28 = np.zeros(0, dtype=np.float64)
         codebook_kv = int(len(cb_v_cep))
 
-        if codebook_kv >= 8 and np.any(v_mask):
-            if use_v9 and len(lsf_cb) == codebook_kv and knots_4f is not None:
-                manifold_mode = "v5_lsf_medoid"
+        if np.any(v_mask) and (use_coral_vit or codebook_kv >= 8):
+            if use_v9 and knots_4f is not None and (use_coral_vit or len(lsf_cb) == codebook_kv):
                 trueharm_v9 = True
                 pre_pwr_v9 = np.sum(np.exp(2.0 * raw_v_env), axis=1)
                 env_v_n = normalize_env_shared_band(raw_v_env, freqs)
@@ -1107,87 +1330,238 @@ def apply_clone_to_control(
                 lsf_q = lpc_to_lsf_fast(a_q)
                 res_q = w_v_eq - lpc_to_log_env(a_q, g_q, n_fft=n_fft)
                 mel_q = log_env_to_mel_dct(w_v_eq, n_dim=48, sr=sr)[:, 1:15]
-
                 z_q_lsf = (lsf_q[:, :16] - s_lsf_mu) / s_lsf_sd
-                lsf_ot = lsf_q.copy()
-                if lsf_ot_w > 1e-4:
-                    lsf_q_map = t_lsf_mu_16 + z_q_lsf * t_lsf_sd_16
-                    lsf_ot[:, :16] = (1.0 - lsf_ot_w) * lsf_q[:, :16] + lsf_ot_w * lsf_q_map
-                    lsf_ot = enforce_lsf_spacing(lsf_ot, min_sep=0.012)
 
-                f_q = np.hstack([z_q_lsf[:, :14], ((mel_q - s_mel_mu) / s_mel_sd) * 0.65])
-                d2 = np.maximum(
-                    np.sum(f_q * f_q, axis=1, keepdims=True) + f_cb_v9_norm2[None, :] - 2.0 * (f_q @ f_cb_v9.T),
-                    0.0,
-                )
-                k_top = min(max(2, int(round(float(cfg.get("lsf_k_top", 5.0))))), codebook_kv)
-                temp_scale = float(cfg.get("lsf_temp_scale", 0.44))
-                res_w = float(cfg.get("lsf_res_weight", 0.75))
+                if use_coral_vit:
+                    manifold_mode = "v9_coral_viterbi"
+                    coral_vit_used = True
+                    p_dat = _get_cached_voiced_pool_lsf(tgt_pool, n_fft=n_fft, sr=sr)
+                    lsf_ot = lsf_q.copy()
+                    if lsf_ot_w > 1e-4:
+                        lsf_q_map = p_dat["t_lsf_mu_16"] + z_q_lsf * p_dat["t_lsf_sd_16"]
+                        lsf_ot[:, :16] = (1.0 - lsf_ot_w) * lsf_q[:, :16] + lsf_ot_w * lsf_q_map
+                        lsf_ot = enforce_lsf_spacing(lsf_ot, min_sep=0.012)
 
-                ik = np.argpartition(d2, k_top - 1, axis=1)[:, :k_top]
-                d2k = np.take_along_axis(d2, ik, axis=1)
-                tau = max(1.0, float(np.median(d2k)) * temp_scale)
-                logits_cb = -(d2k - np.min(d2k, axis=1, keepdims=True)) / tau
-                wk = np.exp(logits_cb)
-                wk /= np.maximum(np.sum(wk, axis=1, keepdims=True), 1e-12)
-
-                lsf_ex = np.einsum("nk,nkp->np", wk, lsf_cb[ik])
-                res_ex = np.einsum("nk,nkb->nb", wk, res_cb[ik])
-                ex_b = np.einsum("nk,nkb->nb", wk, cb_v_bap[ik])
-
-                eff_xfer = float(np.clip(lsf_xfer * min(1.05, s / 0.90), 0.0, 0.78))
-                eff_res_w = float(res_w)
-                lsf_out = (1.0 - eff_xfer) * lsf_ot + eff_xfer * lsf_ex
-                vi = v_mask.astype(np.int8)
-                dv = np.diff(np.pad(vi, (1, 1)))
-                seg_pos = 0
-                for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
-                    seg_len = int(e_i - s_i)
-                    if seg_len >= 3:
-                        seg_l = lsf_out[seg_pos : seg_pos + seg_len]
-                        pad_l = np.pad(seg_l, ((1, 1), (0, 0)), mode="edge")
-                        lsf_out[seg_pos : seg_pos + seg_len] = (
-                            0.06 * pad_l[:-2] + 0.88 * pad_l[1:-1] + 0.06 * pad_l[2:]
-                        )
-                    seg_pos += seg_len
-                lsf_out = enforce_lsf_spacing(lsf_out, min_sep=0.012)
-                lsf_gap_sh = float(cfg.get("lsf_gap_sharpen", 0.0))
-                if lsf_gap_sh > 0.0:
-                    v9_gap_meds = (cb_gap_med_2b[0] * 0.90, cb_gap_med_2b[1] * 0.86)
-                    lsf_out = sharpen_lsf_formant_gaps_2band(
-                        lsf_out, lsf_cb, sr=sr, strength=lsf_gap_sh, min_sep=0.0115,
-                        ref_gap_meds=v9_gap_meds,
+                    f_q = np.hstack([z_q_lsf[:, :14], ((mel_q - s_mel_mu) / s_mel_sd) * 0.65])
+                    ms_c, mt_c, w_coral = _get_cached_coral_transform(
+                        src,
+                        src_cb_b64,
+                        str(tgt_pool["pool_hash"]),
+                        p_dat["pool_f"],
+                        eq_curve,
+                        s_lsf_mu,
+                        s_lsf_sd,
+                        s_mel_mu,
+                        s_mel_sd,
+                        out_k,
+                        src_k,
+                        round(s, 4),
+                        n_fft,
+                        sr,
+                    )
+                    fq_coral = mt_c + (f_q - ms_c) @ w_coral
+                    pool_f64 = p_dat["pool_f"].astype(np.float64)
+                    pool_fn2 = p_dat["pool_f_n2"].astype(np.float64)
+                    d2 = np.maximum(
+                        np.sum(fq_coral * fq_coral, axis=1, keepdims=True)
+                        + pool_fn2[None, :]
+                        - 2.0 * (fq_coral @ pool_f64.T),
+                        0.0,
                     )
 
-                a_out = lsf_to_lpc_batch(lsf_out)
-                recon_v = lpc_to_log_env(a_out, g_q, n_fft=n_fft) + (
-                    (1.0 - eff_res_w) * res_q + eff_res_w * res_ex
-                )
-                lsf_cep_cw = float(cfg.get("lsf_cep_contrast_w", 0.0))
-                if lsf_cep_cw > 0.0 and len(recon_v) >= 16 and len(cb_std_6_28) == 22:
-                    c_rec = log_env_to_cep(recon_v, n_cep=32)
-                    sd_rec = np.maximum(np.std(c_rec[:, 6:28], axis=0), 0.015)
-                    mu_rec = np.mean(c_rec[:, 6:28], axis=0)
-                    g_raw = np.clip(cb_std_6_28 / sd_rec, 1.0, 1.38)
-                    g_eff = 1.0 + lsf_cep_cw * (g_raw - 1.0)
-                    dc = np.zeros_like(c_rec)
-                    dc[:, 6:28] = (c_rec[:, 6:28] - mu_rec) * (g_eff - 1.0)[None, :]
-                    recon_v = recon_v + cep_to_log_env(dc, n_bins=n_fft // 2 + 1)
-                post_pv9 = np.sum(np.exp(2.0 * recon_v), axis=1)
-                recon_v += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_pv9, 1e-18)))[:, None]
-                w_v_eq_pv = w_v_eq.copy()
-                post_wv = np.sum(np.exp(2.0 * w_v_eq_pv), axis=1)
-                w_v_eq_pv += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_wv, 1e-18)))[:, None]
-                v_final = (1.0 - w_cb) * w_v_eq_pv + w_cb * recon_v
-                out.log_env[v_mask] = np.clip(v_final, -16.0, 5.0)
+                    k_cand = max(4, int(round(float(cfg.get("coral_k_cand", 16.0)))))
+                    lam_slope = float(cfg.get("coral_lam_slope", 0.35))
+                    beta_contig = float(cfg.get("coral_beta_contig", 1.5))
+                    pool_next = p_dat["next_idx"]
 
-                v_bap_in = out.bap[v_mask]
-                bap_target = 0.30 * v_bap_in + 0.70 * ex_b
-                bap_cb = np.clip((1.0 - w_cb) * v_bap_in + w_cb * bap_target, 0.005, 0.985)
-                tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
-                if len(tgt_bap_arr) == N_BAP and tgt_bap_arr[0] <= 0.04:
-                    bap_cb[:, 0] = np.minimum(bap_cb[:, 0], cfg["bap0_ceiling"])
-                out.bap[v_mask] = bap_cb
+                    idx_sel = np.zeros(len(fq_coral), dtype=np.int32)
+                    vi = v_mask.astype(np.int8)
+                    dv = np.diff(np.pad(vi, (1, 1)))
+                    seg_pos = 0
+                    for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                        seg_len = int(e_i - s_i)
+                        idx_sel[seg_pos : seg_pos + seg_len] = _viterbi_select_pool(
+                            d2[seg_pos : seg_pos + seg_len],
+                            pool_f64,
+                            fq_coral[seg_pos : seg_pos + seg_len],
+                            pool_next,
+                            k_cand=k_cand,
+                            lam_slope=lam_slope,
+                            beta_contig=beta_contig,
+                        )
+                        seg_pos += seg_len
+
+                    pool_lsf = p_dat["lsf_pool"].astype(np.float64)
+                    pool_res = p_dat["res_pool"].astype(np.float64)
+                    pool_bap = p_dat["bap_pool"].astype(np.float64)
+
+                    c_xfer = float(np.clip(float(cfg.get("coral_lsf_xfer", 0.72)) * min(1.05, s / 0.90), 0.0, 0.88))
+                    c_res_w = float(np.clip(float(cfg.get("coral_res_weight", 0.75)), 0.0, 0.88))
+                    lsf_out = (1.0 - c_xfer) * lsf_ot + c_xfer * pool_lsf[idx_sel]
+
+                    # Gentle seam bridge ONLY on non-contiguous jumps inside a voiced run
+                    seg_pos = 0
+                    for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                        seg_len = int(e_i - s_i)
+                        if seg_len >= 3:
+                            seg_idx = idx_sel[seg_pos : seg_pos + seg_len]
+                            seg_raw = lsf_out[seg_pos : seg_pos + seg_len].copy()
+                            for j in range(1, seg_len - 1):
+                                if pool_next[seg_idx[j - 1]] != seg_idx[j] or pool_next[seg_idx[j]] != seg_idx[j + 1]:
+                                    lsf_out[seg_pos + j] = (
+                                        0.12 * seg_raw[j - 1] + 0.76 * seg_raw[j] + 0.12 * seg_raw[j + 1]
+                                    )
+                        seg_pos += seg_len
+                    lsf_out = enforce_lsf_spacing(lsf_out, min_sep=0.012)
+
+                    c_gap_sh = float(cfg.get("coral_gap_sharpen", 0.0))
+                    if c_gap_sh > 0.0:
+                        v9_gap_meds = (p_dat["cb_gap_med_2b"][0] * 0.90, p_dat["cb_gap_med_2b"][1] * 0.86)
+                        lsf_out = sharpen_lsf_formant_gaps_2band(
+                            lsf_out, pool_lsf, sr=sr, strength=c_gap_sh, min_sep=0.0115,
+                            ref_gap_meds=v9_gap_meds,
+                        )
+
+                    a_out = lsf_to_lpc_batch(lsf_out)
+                    recon_v = lpc_to_log_env(a_out, g_q, n_fft=n_fft) + (
+                        (1.0 - c_res_w) * res_q + c_res_w * pool_res[idx_sel]
+                    )
+                    c_cep_cw = float(cfg.get("coral_cep_contrast_w", 0.0)) * s
+                    if c_cep_cw > 0.0 and len(recon_v) >= 16 and len(p_dat["cb_std_6_28"]) == 22:
+                        c_rec = log_env_to_cep(recon_v, n_cep=32)
+                        sd_rec = np.maximum(np.std(c_rec[:, 6:28], axis=0), 0.015)
+                        mu_rec = np.mean(c_rec[:, 6:28], axis=0)
+                        g_raw = np.clip(p_dat["cb_std_6_28"] / sd_rec, 1.0, 1.38)
+                        g_eff = 1.0 + c_cep_cw * (g_raw - 1.0)
+                        dc = np.zeros_like(c_rec)
+                        dc[:, 6:28] = (c_rec[:, 6:28] - mu_rec) * (g_eff - 1.0)[None, :]
+                        recon_v = recon_v + cep_to_log_env(dc, n_bins=n_fft // 2 + 1)
+
+                    post_pv9 = np.sum(np.exp(2.0 * recon_v), axis=1)
+                    recon_v += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_pv9, 1e-18)))[:, None]
+                    w_v_eq_pv = w_v_eq.copy()
+                    post_wv = np.sum(np.exp(2.0 * w_v_eq_pv), axis=1)
+                    w_v_eq_pv += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_wv, 1e-18)))[:, None]
+                    v_final = (1.0 - w_cb) * w_v_eq_pv + w_cb * recon_v
+                    out.log_env[v_mask] = np.clip(v_final, -16.0, 5.0)
+
+                    v_bap_in = out.bap[v_mask].copy()
+                    bap0_before = v_bap_in[:, 0].copy()
+                    n_c_eff = max(1, int(getattr(tgt, "n_clips", p_dat["n_clips"])))
+                    w_hi = np.asarray([0.35, 0.55, 0.78, 0.88, 0.88], dtype=np.float64) * (n_c_eff / (n_c_eff + 2.0)) * w_cb
+                    b_ex = pool_bap[idx_sel]
+                    b_ex_hi = b_ex[:, 1:] * np.asarray([0.78, 0.85, 0.94, 0.98, 0.98], dtype=np.float64)[None, :]
+                    bap_cb = v_bap_in.copy()
+                    bap_cb[:, 1:] = np.clip(w_hi[None, :] * b_ex_hi + (1.0 - w_hi[None, :]) * v_bap_in[:, 1:], 0.005, 0.99)
+                    tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
+                    src_bap_arr = np.asarray(src.bap6_voiced_median, dtype=np.float64)
+                    if (
+                        len(tgt_bap_arr) == N_BAP
+                        and len(src_bap_arr) == N_BAP
+                        and abs(float(tgt_bap_arr[0]) - float(src_bap_arr[0])) > 1e-4
+                        and float(tgt_bap_arr[0]) > 0.12
+                    ):
+                        bap_cb[:, 0] = np.minimum(bap0_before, min(0.32, 0.85 * float(tgt_bap_arr[0])))
+                    else:
+                        bap_cb[:, 0] = bap0_before
+                    out.bap[v_mask] = bap_cb
+                else:
+                    manifold_mode = "v5_lsf_medoid"
+                    lsf_ot = lsf_q.copy()
+                    if lsf_ot_w > 1e-4:
+                        lsf_q_map = t_lsf_mu_16 + z_q_lsf * t_lsf_sd_16
+                        lsf_ot[:, :16] = (1.0 - lsf_ot_w) * lsf_q[:, :16] + lsf_ot_w * lsf_q_map
+                        lsf_ot = enforce_lsf_spacing(lsf_ot, min_sep=0.012)
+
+                    f_q = np.hstack([z_q_lsf[:, :14], ((mel_q - s_mel_mu) / s_mel_sd) * 0.65])
+                    d2 = np.maximum(
+                        np.sum(f_q * f_q, axis=1, keepdims=True) + f_cb_v9_norm2[None, :] - 2.0 * (f_q @ f_cb_v9.T),
+                        0.0,
+                    )
+                    k_top = min(
+                        max(2, int(round(float(cfg.get("lsf_k_top", 5.0)) - 2.0 * same_gender_male_w))),
+                        codebook_kv,
+                    )
+                    temp_scale = float(cfg.get("lsf_temp_scale", 0.44)) * (1.0 - 0.22 * same_gender_male_w)
+                    res_w = float(cfg.get("lsf_res_weight", 0.75))
+
+                    ik = np.argpartition(d2, k_top - 1, axis=1)[:, :k_top]
+                    d2k = np.take_along_axis(d2, ik, axis=1)
+                    tau = max(1.0, float(np.median(d2k)) * temp_scale)
+                    logits_cb = -(d2k - np.min(d2k, axis=1, keepdims=True)) / tau
+                    wk = np.exp(logits_cb)
+                    wk /= np.maximum(np.sum(wk, axis=1, keepdims=True), 1e-12)
+
+                    lsf_ex = np.einsum("nk,nkp->np", wk, lsf_cb[ik])
+                    res_ex = np.einsum("nk,nkb->nb", wk, res_cb[ik])
+                    ex_b = np.einsum("nk,nkb->nb", wk, cb_v_bap[ik])
+
+                    eff_xfer = float(np.clip(lsf_xfer * min(1.05, s / 0.90) + 0.06 * xgen_male_w - 0.06 * same_gender_male_w, 0.0, 0.84))
+                    eff_res_w = float(np.clip(float(res_w) + 0.07 * xgen_male_w - 0.05 * same_gender_male_w, 0.0, 0.85))
+                    lsf_out = (1.0 - eff_xfer) * lsf_ot + eff_xfer * lsf_ex
+                    vi = v_mask.astype(np.int8)
+                    dv = np.diff(np.pad(vi, (1, 1)))
+                    seg_pos = 0
+                    for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                        seg_len = int(e_i - s_i)
+                        if seg_len >= 3:
+                            seg_l = lsf_out[seg_pos : seg_pos + seg_len]
+                            pad_l = np.pad(seg_l, ((1, 1), (0, 0)), mode="edge")
+                            lsf_out[seg_pos : seg_pos + seg_len] = (
+                                0.06 * pad_l[:-2] + 0.88 * pad_l[1:-1] + 0.06 * pad_l[2:]
+                            )
+                        seg_pos += seg_len
+                    lsf_out = enforce_lsf_spacing(lsf_out, min_sep=0.012)
+                    lsf_gap_sh = float(cfg.get("lsf_gap_sharpen", 0.0))
+                    if lsf_gap_sh > 0.0:
+                        v9_gap_meds = (cb_gap_med_2b[0] * 0.90, cb_gap_med_2b[1] * 0.86)
+                        lsf_out = sharpen_lsf_formant_gaps_2band(
+                            lsf_out, lsf_cb, sr=sr, strength=lsf_gap_sh, min_sep=0.0115,
+                            ref_gap_meds=v9_gap_meds,
+                        )
+
+                    a_out = lsf_to_lpc_batch(lsf_out)
+                    recon_v = lpc_to_log_env(a_out, g_q, n_fft=n_fft) + (
+                        (1.0 - eff_res_w) * res_q + eff_res_w * res_ex
+                    )
+                    lsf_cep_cw = float(cfg.get("lsf_cep_contrast_w", 0.0))
+                    if xgen_male_w > 0.05:
+                        lsf_cep_cw = max(lsf_cep_cw, 0.22 * s * xgen_male_w)
+                    if same_gender_male_w > 0.05:
+                        lsf_cep_cw = max(lsf_cep_cw, 0.55 * s * same_gender_male_w)
+                    if lsf_cep_cw > 0.0 and len(recon_v) >= 16 and len(cb_std_6_28) == 22:
+                        c_rec = log_env_to_cep(recon_v, n_cep=32)
+                        sd_rec = np.maximum(np.std(c_rec[:, 6:28], axis=0), 0.015)
+                        mu_rec = np.mean(c_rec[:, 6:28], axis=0)
+                        g_raw = np.clip(cb_std_6_28 / sd_rec, 1.0, 1.38)
+                        g_eff = 1.0 + lsf_cep_cw * (g_raw - 1.0)
+                        dc = np.zeros_like(c_rec)
+                        dc[:, 6:28] = (c_rec[:, 6:28] - mu_rec) * (g_eff - 1.0)[None, :]
+                        recon_v = recon_v + cep_to_log_env(dc, n_bins=n_fft // 2 + 1)
+                    if xgen_male_w > 0.05 and len(recon_v) >= 4:
+                        tgt_chest_v9 = getattr(tgt, "chest_band_rel_np_8", [])
+                        if len(tgt_chest_v9) == len(CHEST_BANDS_HZ):
+                            chest_proj, ref_w, chest_basis = _cached_chest_debox_mats(n_fft, sr)
+                            band_vals = (recon_v @ chest_proj) - (recon_v @ ref_w)[:, None]
+                            cur_c = np.median(band_vals, axis=0)
+                            err_c = np.clip(np.asarray(tgt_chest_v9, dtype=np.float64) - cur_c, -1.20, 1.20)
+                            corr_c = (0.45 * s * xgen_male_w * err_c) @ chest_basis
+                            recon_v = recon_v + corr_c[None, :]
+                    post_pv9 = np.sum(np.exp(2.0 * recon_v), axis=1)
+                    recon_v += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_pv9, 1e-18)))[:, None]
+                    w_v_eq_pv = w_v_eq.copy()
+                    post_wv = np.sum(np.exp(2.0 * w_v_eq_pv), axis=1)
+                    w_v_eq_pv += (0.5 * np.log(np.maximum(pre_pwr_v9, 1e-18) / np.maximum(post_wv, 1e-18)))[:, None]
+                    v_final = (1.0 - w_cb) * w_v_eq_pv + w_cb * recon_v
+                    out.log_env[v_mask] = np.clip(v_final, -16.0, 5.0)
+
+                    v_bap_in = out.bap[v_mask]
+                    bap_target = 0.30 * v_bap_in + 0.70 * ex_b
+                    bap_cb = np.clip((1.0 - w_cb) * v_bap_in + w_cb * bap_target, 0.005, 0.985)
+                    tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
+                    if len(tgt_bap_arr) == N_BAP and tgt_bap_arr[0] <= 0.04:
+                        bap_cb[:, 0] = np.minimum(bap_cb[:, 0], cfg["bap0_ceiling"])
+                    out.bap[v_mask] = bap_cb
             else:
                 m_n_cb = (freqs >= 250.0) & (freqs <= 7200.0)
                 v_env_in = out.log_env[v_mask]
@@ -1389,7 +1763,7 @@ def apply_clone_to_control(
         husky_bap0_cfg = float(cfg.get("husky_bap0_boost", 0.0))
         husky_mid_cfg = float(cfg.get("husky_mid_bap_scale", 1.0))
         hnr_thresh = 9.2 if trueharm_v9 else 12.5
-        if (husky_boost_cfg > 0.0 or husky_bap0_cfg > 0.0) and 1.0 < tgt_hnr_val < hnr_thresh:
+        if (husky_boost_cfg > 0.0 or husky_bap0_cfg > 0.0) and not coral_vit_used and 1.0 < tgt_hnr_val < hnr_thresh:
             husky_wt = float(np.clip((hnr_thresh - tgt_hnr_val) / (2.6 if trueharm_v9 else 6.0), 0.0, 1.0))
             bap_h = out.bap[v_mask].copy()
             tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
@@ -1411,7 +1785,7 @@ def apply_clone_to_control(
                 bap_h[:, 0] = np.minimum(bap_h[:, 0], cfg["bap0_ceiling"])
             out.bap[v_mask] = bap_h
 
-        if ceiling != "baseline":
+        if ceiling != "baseline" and not coral_vit_used:
             tgt_bap_arr = np.asarray(tgt.bap6_voiced_median, dtype=np.float64)
             if len(tgt_bap_arr) == N_BAP and np.all(np.isfinite(tgt_bap_arr)):
                 out.bap[v_mask] = _naturalize_highband_bap_untouched_b0(

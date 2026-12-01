@@ -16,6 +16,11 @@ pybot_webui/clone_profiles/
 
 # Raw speech corpora & large training token caches (kept locally outside Git)
 exp_20_pybot_larynx/crossling_data/ljspeech_raw/
+exp_20_pybot_larynx/crossling_data/zh_male_ssb0073/
+exp_20_pybot_larynx/crossling_data/zh_male_ssb0139/
+exp_20_pybot_larynx/crossling_data/zh_male_neuvillette/
+exp_20_pybot_larynx/crossling_data/zh_male_broadcast/
+exp_20_pybot_larynx/crossling_data/zh_welt_studio/
 exp_20_pybot_larynx/crossling_data/sf_bilingual/
 exp_20_pybot_larynx/crossling_data/ljspeech_s11/
 exp_20_pybot_larynx/crossling_data/bilingual_ref/

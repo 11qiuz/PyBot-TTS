@@ -1,0 +1,27 @@
+{
+  "matched_train_utts": 2476,
+  "held20_utts": 30,
+  "rules_baseline": {
+    "f0_3pt_mae": 2.2697,
+    "dur_mae_ms": 45.556,
+    "ondur_mae_ms": 32.697,
+    "gain_mae_db": 4.425
+  },
+  "male_stage7_held20": {
+    "f0_3pt_mae": 1.6034,
+    "dur_mae_ms": 39.391,
+    "ondur_mae_ms": 22.588,
+    "gain_mae_db": 3.7469
+  },
+  "weights": {
+    "w_f0_p1": 0.9,
+    "w_f0_p2": 0.9,
+    "w_dur": 0.75,
+    "w_dur_ctx": 0.25,
+    "w_ondur": 0.85,
+    "w_gain": 0.85,
+    "w_uv": 1.0
+  },
+  "npz_kb": 19.7,
+  "build_time_s": 9.95
+}

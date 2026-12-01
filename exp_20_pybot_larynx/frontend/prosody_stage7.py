@@ -40,6 +40,8 @@ from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
 
 PROSODY_S7_TABLES_PATH = EXP_DIR / "frontend" / "prosody_s7_tables.npz"
 PROSODY_S7_SUMMARY_PATH = EXP_DIR / "frontend" / "prosody_s7_summary.json"
+PROSODY_S7_MALE_TABLES_PATH = EXP_DIR / "frontend" / "prosody_s7_male_tables.npz"
+PROSODY_S7_MALE_SUMMARY_PATH = EXP_DIR / "frontend" / "prosody_s7_male_summary.json"
 
 _MANNER_TO_ID: dict[str, int] = {
     "zero": 0,
@@ -467,18 +469,35 @@ def clear_stage7_prosody_cache() -> None:
     _MODEL_CACHE.clear()
 
 
+def resolve_stage7_prosody_path(
+    knowledge: Any | None = None,
+    tables_path: Path | str | None = None,
+) -> Path | str:
+    """Auto-route native low-F0 male KBs to male prosody tables when tables_path is omitted."""
+    if tables_path is not None:
+        return tables_path
+    is_male_kb = (
+        knowledge is not None
+        and float(getattr(knowledge, "speaker_f0_med_hz", 240.0)) < 175.0
+    )
+    if is_male_kb and PROSODY_S7_MALE_TABLES_PATH.exists():
+        return PROSODY_S7_MALE_TABLES_PATH
+    return PROSODY_S7_TABLES_PATH
+
+
 def predict_prosody_stage7(
     text: str,
     knowledge: Any | None = None,
     *,
     style: str = "auto",
     continues_after: bool = False,
-    tables_path: Path | str = PROSODY_S7_TABLES_PATH,
+    tables_path: Path | str | None = None,
     model: ProsodyStage7Model | None = None,
 ) -> dict[str, Any]:
     """Predict Stage 7 prosody via Two-Pass Xu-Coarticulation Ridge over `predict_prosody_rules`."""
     pro = predict_prosody_rules(text, knowledge, style=style, continues_after=continues_after)
-    mdl = model or get_stage7_prosody_model(tables_path)
+    resolved_path = resolve_stage7_prosody_path(knowledge, tables_path)
+    mdl = model or get_stage7_prosody_model(resolved_path)
     if not mdl.loaded:
         return pro
 
@@ -578,7 +597,7 @@ def render_stage7_utterance(
     coherent_phasor: np.ndarray | None = None,
     seed: int = 123,
     style: str = "auto",
-    tables_path: Path | str = PROSODY_S7_TABLES_PATH,
+    tables_path: Path | str | None = None,
     model: ProsodyStage7Model | None = None,
     uv_level_boost_db: float | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:

@@ -52,6 +52,8 @@ STAGE7_KNOWLEDGE_PATH = EXP_DIR / "acoustics" / "knowledge_stage7.npz"
 STAGE7_SUMMARY_PATH = EXP_DIR / "acoustics" / "knowledge_stage7_summary.json"
 STAGE7_TRUEENV_PATH = EXP_DIR / "acoustics" / "knowledge_stage7_trueenv.npz"
 STAGE7_TRUEENV_SUMMARY_PATH = EXP_DIR / "acoustics" / "knowledge_stage7_trueenv_summary.json"
+STAGE7_MALE_KNOWLEDGE_PATH = EXP_DIR / "acoustics" / "knowledge_stage7_male.npz"
+STAGE7_MALE_SUMMARY_PATH = EXP_DIR / "acoustics" / "knowledge_stage7_male_summary.json"
 
 N_COARSE_CEP_S7 = 28
 D_ACOUSTIC_FEAT_S7 = 84
@@ -65,6 +67,18 @@ _FINAL_CENTERS_S7 = (np.arange(N_FINAL_BINS_S2, dtype=np.float64) + 0.5) / float
 # preserves natural unblurred medoid formant sharpness above cep[24].
 DEFAULT_TAPER_28 = np.array(
     [0.92] * 12 + [0.62] * 6 + [0.34] * 6 + [0.16] * 4,
+    dtype=np.float64,
+)
+SMALL_KB_TAPER_28 = np.array(
+    [0.86] * 8 + [0.64] * 4 + [0.40] * 6 + [0.20] * 6 + [0.08] * 4,
+    dtype=np.float64,
+)
+MALE_SMALL_KB_TAPER_28 = np.array(
+    [0.78, 0.55, 0.45, 0.40, 0.35, 0.30, 0.25, 0.20] + [0.0] * 20,
+    dtype=np.float64,
+)
+MALE_TRUEENV_TAPER_28 = np.array(
+    [0.62, 0.44, 0.34, 0.28, 0.22, 0.16, 0.12, 0.08] + [0.0] * 20,
     dtype=np.float64,
 )
 DEFAULT_TAPER_36 = DEFAULT_TAPER_28  # Backward-compatible alias
@@ -257,6 +271,8 @@ class AcousticKnowledgeStage7:
     n_train_utts: int
     c_dim: int = N_COARSE_CEP_S7
     is_trueenv: bool = False
+    n_onset_bins: int = N_ONSET_BINS_S2
+    n_final_bins: int = N_FINAL_BINS_S2
 
     fin_gv_oft: dict[str, np.ndarray] = field(default_factory=dict)
     fin_gv_glob: np.ndarray = field(default_factory=lambda: np.ones(40, dtype=np.float64))
@@ -273,6 +289,8 @@ class AcousticKnowledgeStage7:
             )
             c_dim = int(d["c_dim"][0]) if "c_dim" in d else N_COARSE_CEP_S7
             is_te = bool(int(d["is_trueenv"][0])) if "is_trueenv" in d else False
+            n_on_b = int(d["on_glob_cep"].shape[0]) if "on_glob_cep" in d else N_ONSET_BINS_S2
+            n_fi_b = int(d["fin_glob_cep"].shape[0]) if "fin_glob_cep" in d else N_FINAL_BINS_S2
             return cls(
                 on_of=_load_medoid_table(d, "on_of"),
                 on_grp=_load_medoid_table(d, "on_grp"),
@@ -313,6 +331,8 @@ class AcousticKnowledgeStage7:
                 n_train_utts=int(d["n_train_utts"][0]),
                 c_dim=c_dim,
                 is_trueenv=is_te,
+                n_onset_bins=n_on_b,
+                n_final_bins=n_fi_b,
                 fin_gv_oft=_load_gv_table(d, "fin_gv_oft"),
                 fin_gv_glob=d["fin_gv_glob"].astype(np.float64) if "fin_gv_glob" in d else np.ones(40),
             )
@@ -323,13 +343,13 @@ class AcousticKnowledgeStage7:
         k_oft = f"{onset}|{final}|{tone}"
         w_exact = self.w_oft.get(k_oft)
         if w_exact is not None:
-            return (x_feat @ w_exact).reshape(N_FINAL_BINS_S2, self.c_dim)
+            return (x_feat @ w_exact).reshape(self.n_final_bins, self.c_dim)
 
         place = classify_onset_place(onset)
         w_parent = self.w_pft.get(f"{place}|{final}|{tone}", self.w_ft.get(f"{final}|{tone}"))
         if w_parent is None:
             return None
-        pred = (x_feat @ w_parent).reshape(N_FINAL_BINS_S2, self.c_dim)
+        pred = (x_feat @ w_parent).reshape(self.n_final_bins, self.c_dim)
         d_rare = self.d_oft.get(k_oft)
         if d_rare is not None:
             pred = pred + d_rare
@@ -341,13 +361,13 @@ class AcousticKnowledgeStage7:
         k_of = f"{onset}|{final}"
         w_exact = self.w_on_of.get(k_of)
         if w_exact is not None:
-            return (x_feat @ w_exact).reshape(N_ONSET_BINS_S2, self.c_dim)
+            return (x_feat @ w_exact).reshape(self.n_onset_bins, self.c_dim)
 
         fg = classify_final_group(final)
         w_parent = self.w_on_og.get(f"{onset}|{fg}", self.w_on_o.get(onset))
         if w_parent is None:
             return None
-        pred = (x_feat @ w_parent).reshape(N_ONSET_BINS_S2, self.c_dim)
+        pred = (x_feat @ w_parent).reshape(self.n_onset_bins, self.c_dim)
         d_rare = self.d_on_of.get(k_of)
         if d_rare is not None:
             pred = pred + d_rare
@@ -359,7 +379,7 @@ class AcousticKnowledgeStage7:
         w = self.w_bap_ft.get(f"{final}|{tone}")
         if w is None:
             return None
-        return np.clip((x_feat @ w).reshape(N_FINAL_BINS_S2, N_BAP), 0.004, 0.995)
+        return np.clip((x_feat @ w).reshape(self.n_final_bins, N_BAP), 0.004, 0.995)
 
     def lookup_final_gv(self, onset: str, final: str, tone: int) -> np.ndarray:
         return self.fin_gv_oft.get(f"{onset}|{final}|{tone}", self.fin_gv_glob)
@@ -424,7 +444,8 @@ def _score_medoid_ridge_guided(
         + 0.08 * (1.0 - grp.cluster_sz.astype(np.float64) / float(max(1, int(np.max(grp.cluster_sz)))))
     )
     if pred_cep is not None:
-        d_spec = np.sqrt(np.mean((grp.cep[:, :, 1:24] - pred_cep[None, :, 1:24]) ** 2, axis=(1, 2)))
+        c_sc = min(24, int(pred_cep.shape[-1]))
+        d_spec = np.sqrt(np.mean((grp.cep[:, :, 1:c_sc] - pred_cep[None, :, 1:c_sc]) ** 2, axis=(1, 2)))
         d_c0 = np.mean(np.abs(grp.cep[:, :, 0] - pred_cep[None, :, 0]), axis=1)
         costs += w_ridge * (d_spec + 0.15 * d_c0)
     return costs
@@ -458,8 +479,8 @@ def build_stage7_control(
     *,
     syl_gain_db: np.ndarray | None = None,
     taper_vec: np.ndarray | None = None,
-    contrast_bell_peak: float = 0.16,
-    gv_strength: float = 0.15,
+    contrast_bell_peak: float | None = None,
+    gv_strength: float | None = None,
     bap_w: float = 0.85,
     bap_ridge_w: float = 0.35,
     seam_polish: bool = True,
@@ -664,13 +685,29 @@ def build_stage7_control(
         chosen_fin[i] = int(back[i][chosen_fin[i + 1]])
 
     # Step 2: Sharpness-preserving Tapered Ridge fusion + cubic interpolation + GV & bell
-    t_vec = DEFAULT_TAPER_28 if taper_vec is None else np.asarray(taper_vec, dtype=np.float64)
+    is_small_kb = int(knowledge.n_train_utts) < 2500
+    is_male_small_kb = is_small_kb and float(knowledge.speaker_f0_med_hz) < 175.0
+    is_male_trueenv = bool(knowledge.is_trueenv) and float(knowledge.speaker_f0_med_hz) < 175.0
+    if taper_vec is not None:
+        t_vec = np.asarray(taper_vec, dtype=np.float64)
+    elif is_male_trueenv:
+        t_vec = MALE_TRUEENV_TAPER_28
+    elif is_male_small_kb:
+        t_vec = MALE_SMALL_KB_TAPER_28
+    elif is_small_kb:
+        t_vec = SMALL_KB_TAPER_28
+    else:
+        t_vec = DEFAULT_TAPER_28
     c_dim = min(int(knowledge.c_dim), len(t_vec))
-    bell_pk = float(np.clip(contrast_bell_peak, 0.0, 0.40))
+    eff_bell_pk = (0.26 if is_male_trueenv else (0.28 if is_male_small_kb else (0.22 if is_small_kb else 0.16))) if contrast_bell_peak is None else float(contrast_bell_peak)
+    bell_pk = float(np.clip(eff_bell_pk, 0.0, 0.40))
     bell_vec = (1.0 + bell_pk * _BELL_COS_WEIGHT)[None, :] if bell_pk > 0.0 else None
-    gv_s = float(np.clip(gv_strength, 0.0, 1.0))
+    eff_gv_s = (0.34 if is_male_trueenv else (0.32 if is_male_small_kb else (0.24 if is_small_kb else 0.15))) if gv_strength is None else float(gv_strength)
+    gv_s = float(np.clip(eff_gv_s, 0.0, 1.0))
     b_w = float(np.clip(bap_w, 0.0, 1.0))
     br_w = float(np.clip(bap_ridge_w, 0.0, 1.0))
+    on_centers = (np.arange(knowledge.n_onset_bins, dtype=np.float64) + 0.5) / float(max(1, knowledge.n_onset_bins))
+    fin_centers = (np.arange(knowledge.n_final_bins, dtype=np.float64) + 0.5) / float(max(1, knowledge.n_final_bins))
 
     for i in range(n_s):
         a, sp, b, prev_id, next_id, pos_id, dur_ms, on_ms, f0_st, o, f, is_obs = syl_meta[i]
@@ -718,18 +755,18 @@ def build_stage7_control(
                 o_cep[:, :c_dim] = av * po[:, :c_dim] + (1.0 - av) * o_cep[:, :c_dim]
 
             u_on = ctx.phase_u[a:sp]
-            cep[a:sp, :24] = _interp_phase_bins_cubic(o_cep[:, :24], u_on, _ONSET_CENTERS_S7)
-            cep[a:sp, 24:] = _interp_phase_bins(o_cep[:, 24:], u_on, _ONSET_CENTERS_S7)
-            bap[a:sp] = _interp_phase_bins(o_bap, u_on, _ONSET_CENTERS_S7)
+            cep[a:sp, :24] = _interp_phase_bins_cubic(o_cep[:, :24], u_on, on_centers)
+            cep[a:sp, 24:] = _interp_phase_bins(o_cep[:, 24:], u_on, on_centers)
+            bap[a:sp] = _interp_phase_bins(o_bap, u_on, on_centers)
             f_a = sp
         else:
             f_a = a
 
         if b > f_a:
             u_fi = ctx.phase_u[f_a:b]
-            cep[f_a:b, :24] = _interp_phase_bins_cubic(f_cep[:, :24], u_fi, _FINAL_CENTERS_S7)
-            cep[f_a:b, 24:] = _interp_phase_bins(f_cep[:, 24:], u_fi, _FINAL_CENTERS_S7)
-            bap[f_a:b] = _interp_phase_bins(f_bap, u_fi, _FINAL_CENTERS_S7)
+            cep[f_a:b, :24] = _interp_phase_bins_cubic(f_cep[:, :24], u_fi, fin_centers)
+            cep[f_a:b, 24:] = _interp_phase_bins(f_cep[:, 24:], u_fi, fin_centers)
+            bap[f_a:b] = _interp_phase_bins(f_bap, u_fi, fin_centers)
 
             if bell_vec is not None:
                 cep[f_a:b, _BELL_Q_START:_BELL_Q_END] *= bell_vec

@@ -2,6 +2,7 @@
 from exp_20_pybot_larynx.clone.adapter import apply_clone_to_control, estimate_clone_vtln
 from exp_20_pybot_larynx.clone.audio_io import decode_wav_bytes_to_24k_mono, load_wav_file_to_24k_mono
 from exp_20_pybot_larynx.clone.profile import (
+    BASE_MALE_SPEAKER_PROFILE_PATH,
     BASE_SPEAKER_PROFILE_PATH,
     EN_SOURCE_PROFILE_PATH,
     VoiceCloneProfile,
@@ -13,6 +14,7 @@ from exp_20_pybot_larynx.clone.profile import (
     extract_clone_profile,
     extract_clone_profile_from_wavs,
     extract_trueharm_f14_hz,
+    load_base_male_speaker_profile,
     load_base_speaker_profile,
     load_en_source_profile,
     log_env_to_mel_dct,
@@ -20,6 +22,7 @@ from exp_20_pybot_larynx.clone.profile import (
 )
 
 __all__ = [
+    "BASE_MALE_SPEAKER_PROFILE_PATH",
     "BASE_SPEAKER_PROFILE_PATH",
     "EN_SOURCE_PROFILE_PATH",
     "VoiceCloneProfile",
@@ -34,6 +37,7 @@ __all__ = [
     "extract_clone_profile",
     "extract_clone_profile_from_wavs",
     "extract_trueharm_f14_hz",
+    "load_base_male_speaker_profile",
     "load_base_speaker_profile",
     "load_en_source_profile",
     "load_wav_file_to_24k_mono",

@@ -27,9 +27,10 @@ from exp_20_pybot_larynx.acoustics.knowledge_stage5 import (
 from exp_20_pybot_larynx.acoustics.knowledge_stage7 import (
     DEFAULT_UV_LEVEL_BOOST_DB_S7,
     STAGE7_KNOWLEDGE_PATH,
+    STAGE7_MALE_KNOWLEDGE_PATH,
     AcousticKnowledgeStage7,
 )
-from exp_20_pybot_larynx.arbiter import Arbiter
+from exp_20_pybot_larynx.arbiter import Arbiter, SyllableSpan
 from exp_20_pybot_larynx.crossling import get_en_articulation_table, get_speaker_donor_bank
 from exp_20_pybot_larynx.crossling.en_frontend_v2 import load_cmudict
 from exp_20_pybot_larynx.crossling.en_stage10_renderer import (
@@ -42,9 +43,16 @@ from exp_20_pybot_larynx.clone import (
     apply_clone_to_control,
     decode_wav_bytes_to_24k_mono,
     extract_clone_profile,
+    load_base_male_speaker_profile,
     load_base_speaker_profile,
     load_en_source_profile,
 )
+from exp_20_pybot_larynx.clone.profile import (
+    load_voiced_pool,
+    save_voiced_pool,
+    voiced_pool_path_for,
+)
+from exp_20_pybot_larynx.clone.zh_output_calibration import ZhOutputCalibrator
 from exp_20_pybot_larynx.larynx.synth import LarynxControl, synthesize_larynx
 from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
 from exp_20_pybot_larynx.larynx.timbre_synth import (
@@ -76,6 +84,12 @@ _VTLN_PIVOT_HZ = 7500.0
 _BREATH_BAND_WEIGHTS = np.array([0.55, 0.85, 1.00, 1.00, 0.90, 0.80], dtype=np.float64)
 _UNSAFE_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f\s]+')
 DEFAULT_CLONE_DIR = Path(__file__).resolve().parent / "clone_profiles"
+NATIVE_ZH_MALE_CAL_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "exp_20_pybot_larynx"
+    / "acoustics"
+    / "native_zh_male_calibration.npz"
+)
 _SAFE_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -302,10 +316,33 @@ class LarynxStudioEngine:
         self._loading_error: str | None = None
         self._kb: AcousticKnowledgeStage2 | AcousticKnowledgeStage5 | AcousticKnowledgeStage7 | None = None
         self._coh_phasor: np.ndarray | None = None
+        self._kb_male: AcousticKnowledgeStage7 | None = None
+        self._base_profile_male: VoiceCloneProfile | None = None
+        self._coh_phasor_male: np.ndarray | None = None
         self._arbiter: Arbiter | None = None
         self._all_rules: dict[str, Any] = {}
         self._base_profile: VoiceCloneProfile | None = None
         self._en_source_profile: VoiceCloneProfile | None = None
+        self._zh_calibrators: dict[str, ZhOutputCalibrator | None] = {}
+
+    def clear_zh_calibrator_cache(self) -> None:
+        """Clear cached Mandarin output-calibration models."""
+        with self._clone_lock:
+            self._zh_calibrators.clear()
+
+    def _resolve_zh_calibrator(
+        self,
+        *,
+        active_kb: AcousticKnowledgeStage2 | AcousticKnowledgeStage5 | AcousticKnowledgeStage7,
+        tgt_prof: VoiceCloneProfile | None,
+        clone_ceiling: str | None,
+    ) -> ZhOutputCalibrator | None:
+        """Disable automatic disk-based L2 Ridge calibration (caused B2 formant blur).
+
+        Explicit `zh_calibrator` passed to `synthesize_segment(..., apply_zh_calibration=True)`
+        is still honored for testing/experimentation.
+        """
+        return None
 
     def start_loading_async(self) -> None:
         """Start loading knowledge base and assets in a background thread."""
@@ -392,6 +429,17 @@ class LarynxStudioEngine:
                 base_prof = load_base_speaker_profile()
                 self._base_profile = base_prof
                 self._en_source_profile = load_en_source_profile()
+                if STAGE7_MALE_KNOWLEDGE_PATH.exists():
+                    try:
+                        male_prof = load_base_male_speaker_profile()
+                        if male_prof is not None:
+                            self._kb_male = AcousticKnowledgeStage7.load(STAGE7_MALE_KNOWLEDGE_PATH)
+                            self._base_profile_male = male_prof
+                            self._coh_phasor_male = male_prof.reconstruct_coherent_phasor()
+                    except Exception:
+                        self._kb_male = None
+                        self._base_profile_male = None
+                        self._coh_phasor_male = None
                 self._load_saved_clone_profiles()
                 self._ready = True
             except Exception as exc:
@@ -409,6 +457,7 @@ class LarynxStudioEngine:
             try:
                 raw = path.read_text(encoding="utf-8")
                 prof = VoiceCloneProfile.from_json(raw)
+                prof.voiced_pool = load_voiced_pool(voiced_pool_path_for(path))
                 loaded.append(prof)
             except Exception:
                 continue
@@ -469,10 +518,16 @@ class LarynxStudioEngine:
             if out_path.parent != self._clone_dir.resolve():
                 raise ValueError("非法的保存路径")
             out_path.write_text(prof.to_json(), encoding="utf-8")
+            pool_path = voiced_pool_path_for(out_path)
+            if prof.voiced_pool is not None:
+                save_voiced_pool(pool_path, prof.voiced_pool)
+            elif pool_path.exists():
+                pool_path.unlink()
 
         with self._clone_lock:
             self._clone_profiles[prof.profile_id] = prof
             self._clone_profiles.move_to_end(prof.profile_id)
+            self._zh_calibrators.pop(f"clone:{prof.profile_id}", None)
 
         return prof
 
@@ -483,11 +538,15 @@ class LarynxStudioEngine:
             return False
         with self._clone_lock:
             removed = self._clone_profiles.pop(pid, None) is not None
+            self._zh_calibrators.pop(f"clone:{pid}", None)
         if _SAFE_PROFILE_ID_RE.match(pid) and self._clone_dir.exists():
             cand = (self._clone_dir / f"{pid}.json").resolve()
             if cand.parent == self._clone_dir.resolve() and cand.exists():
                 cand.unlink()
                 removed = True
+            cand_pool = voiced_pool_path_for(cand).resolve()
+            if cand_pool.parent == self._clone_dir.resolve() and cand_pool.exists():
+                cand_pool.unlink()
         return removed
 
     def status_dict(self) -> dict[str, Any]:
@@ -521,6 +580,8 @@ class LarynxStudioEngine:
         clone_ceiling: str | None = None,
         spectral_envelope_transform: Callable[[LarynxControl], np.ndarray] | None = None,
         english_phone_transform: Callable[[LarynxControl, list[EnglishPhoneSpan]], LarynxControl] | None = None,
+        apply_zh_calibration: bool = True,
+        zh_calibrator: ZhOutputCalibrator | None = None,
     ) -> ClipRecord:
         """Synthesize one text segment and store/update it in the in-memory clip store."""
         self.ensure_ready()
@@ -542,13 +603,30 @@ class LarynxStudioEngine:
             and self._en_source_profile is not None
             and clone_ceiling not in ("baseline", "v8")
         )
+        is_pure_en_text = detect_lang_tag(clean_text) == "en"
+        use_zh_male_base = bool(
+            tgt_prof is not None
+            and not (is_pure_en_text and use_native_en_clone)
+            and self._kb_male is not None
+            and self._base_profile_male is not None
+            and clone_ceiling not in ("baseline", "v8")
+            and float(tgt_prof.f0_median_hz) < 175.0
+        )
+        active_kb = self._kb_male if use_zh_male_base else self._kb
+        zh_src_prof = self._base_profile_male if use_zh_male_base else self._base_profile
+        zh_base_ph = (
+            self._coh_phasor_male
+            if (use_zh_male_base and self._coh_phasor_male is not None)
+            else self._coh_phasor
+        )
+        assert active_kb is not None
+
         vp_for_ctrl = vp
-        if tgt_prof is not None and vp.clone_rate and self._base_profile is not None:
-            is_pure_en = detect_lang_tag(clean_text) == "en"
+        if tgt_prof is not None and vp.clone_rate and zh_src_prof is not None:
             rate_ref_prof = (
                 self._en_source_profile
-                if (is_pure_en and use_native_en_clone and self._en_source_profile is not None)
-                else self._base_profile
+                if (is_pure_en_text and use_native_en_clone and self._en_source_profile is not None)
+                else zh_src_prof
             )
             rate_ratio = float(
                 np.clip(
@@ -564,6 +642,17 @@ class LarynxStudioEngine:
             eff_pause = float(np.clip(vp.pause_scale * pause_ratio, 0.60, 1.80))
             vp_for_ctrl = replace(vp, speed=eff_speed, pause_scale=eff_pause)
 
+        if (
+            tgt_prof is not None
+            and zh_src_prof is not None
+            and not (is_pure_en_text and use_native_en_clone)
+            and float(tgt_prof.f0_median_hz) < 165.0
+            and float(zh_src_prof.f0_median_hz) > 210.0
+            and vp_for_ctrl.emotion_mode == "auto"
+            and vp_for_ctrl.emotion_intensity > 0.45
+        ):
+            vp_for_ctrl = replace(vp_for_ctrl, emotion_intensity=0.45)
+
         active_rules = [
             self._all_rules[name]
             for name in RULE_NAMES
@@ -575,28 +664,30 @@ class LarynxStudioEngine:
 
         with self._synth_lock:
             phone_spans = [] if english_phone_transform is not None else None
+            zh_spans: list[SyllableSpan] = []
             base_ctrl, meta = build_utterance_control(
                 clean_text,
                 cid,
-                self._kb,
+                active_kb,
                 self._arbiter,
                 active_rules,
                 vp_for_ctrl,
                 project_pure_en_to_zh=not use_native_en_clone,
                 clone_target_profile=tgt_prof if use_native_en_clone else None,
                 phone_spans=phone_spans,
+                zh_spans=zh_spans,
             )
-            eff_phasor = self._coh_phasor
+            eff_phasor = zh_base_ph
             clone_diag: dict[str, Any] = {}
-            if tgt_prof is not None and self._base_profile is not None:
+            if tgt_prof is not None and zh_src_prof is not None:
                 if use_native_en_clone and meta.get("en_native_source"):
                     d_prof = meta.get("en_donor_source_profile")
                     d_ph = meta.get("en_donor_phasor")
                     src_prof = d_prof if d_prof is not None else self._en_source_profile
                     base_ph = d_ph if d_ph is not None else self._coh_phasor
                 else:
-                    src_prof = self._base_profile
-                    base_ph = self._coh_phasor
+                    src_prof = zh_src_prof
+                    base_ph = zh_base_ph
                 cloned_ctrl, eff_phasor, clone_diag = apply_clone_to_control(
                     base_ctrl,
                     src_prof,
@@ -612,6 +703,18 @@ class LarynxStudioEngine:
             mod_ctrl = apply_voice_params(cloned_ctrl, vp, vp.seed)
             synth_params = TimbreSynthParams.from_dict(vp.to_dict())
             mod_ctrl, synth_info = apply_timbre_synth(mod_ctrl, synth_params, seed=vp.seed)
+            if apply_zh_calibration and zh_spans:
+                resolved_cal = (
+                    zh_calibrator
+                    if zh_calibrator is not None
+                    else self._resolve_zh_calibrator(
+                        active_kb=active_kb, tgt_prof=tgt_prof, clone_ceiling=clone_ceiling
+                    )
+                )
+                if resolved_cal is not None:
+                    cal_scale = float(np.clip(vp.imitation_strength, 0.0, 1.0)) if tgt_prof is not None else 1.0
+                    if cal_scale > 0.0:
+                        mod_ctrl = resolved_cal.apply(mod_ctrl, zh_spans, scale=cal_scale)
             if english_phone_transform is not None:
                 if meta["n_zh"] or not phone_spans:
                     raise ValueError("Phone calibration requires English text and a Stage 10 phone plan")

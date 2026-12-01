@@ -1,6 +1,7 @@
 """Unified ZH + EN cross-lingual trajectory bridge for PyBot-Larynx (`exp_20`)."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import re
 from typing import Any
@@ -814,6 +815,7 @@ def build_utterance_control(
     project_pure_en_to_zh: bool = True,
     clone_target_profile: Any | None = None,
     phone_spans: list[EnglishPhoneSpan] | None = None,
+    zh_spans: list[SyllableSpan] | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build full expressive utterance LarynxControl supporting ZH, EN, ZH+EN & non-verbal tags."""
     allow_en = params.crossling_mode != "zh_only"
@@ -855,6 +857,7 @@ def build_utterance_control(
     subharm_max = 0.0
     donor_meta: dict[str, Any] = {}
     phone_spans_by_chunk: dict[int, list[EnglishPhoneSpan]] = {}
+    zh_spans_by_chunk: dict[int, list[SyllableSpan]] = {}
 
     for s_idx, seg in enumerate(segs):
         if seg.kind == "pause":
@@ -896,6 +899,7 @@ def build_utterance_control(
 
         if not allow_en or not en_units:
             n_zh_tot += len(zh_units)
+            run_zh_spans = [] if zh_spans is not None else None
             zh_ctrl, zh_meta = build_zh_run_control(
                 norm_seg,
                 f"{utt_id}_s{s_idx}",
@@ -906,7 +910,10 @@ def build_utterance_control(
                 trailing_pause=False,
                 expressive_seg=seg,
                 run_position=(s_idx, 0),
+                spans_out=run_zh_spans,
             )
+            if run_zh_spans:
+                zh_spans_by_chunk[len(chunks)] = run_zh_spans
             subharm_max = max(subharm_max, float(zh_meta.get("subharm_strength", 0.0)))
             if zh_meta.get("arbiter_trace"):
                 arbiter_traces.append(zh_meta["arbiter_trace"])
@@ -946,6 +953,7 @@ def build_utterance_control(
             if lang == "zh":
                 sub_zh = _extract_zh_subtext(norm_seg, r_units)
                 continues_after = stage10_enabled and not is_last_run and last_pause < 20.0
+                run_zh_spans = [] if zh_spans is not None else None
                 zh_ctrl, zh_meta = build_zh_run_control(
                     sub_zh,
                     f"{utt_id}_s{s_idx}_zh{r_idx}",
@@ -957,7 +965,10 @@ def build_utterance_control(
                     expressive_seg=seg,
                     continues_after=continues_after,
                     run_position=(s_idx, r_idx),
+                    spans_out=run_zh_spans,
                 )
+                if run_zh_spans:
+                    zh_spans_by_chunk[len(chunks)] = run_zh_spans
                 if stage10_enabled and r_idx > 0 and runs[r_idx - 1][0] == "en" and chunks[-1][1] < 20.0:
                     _bridge_en_to_zh_boundary(chunks[-1][0], zh_ctrl)
                 subharm_max = max(subharm_max, float(zh_meta.get("subharm_strength", 0.0)))
@@ -1026,7 +1037,7 @@ def build_utterance_control(
     chunks.append((_silence_control(14), 0.0))
     stitched = _concat_controls(chunks)
     level_onsets: list[tuple[int, int, int]] = []
-    if english_onset_chunks or phone_spans_by_chunk:
+    if english_onset_chunks or phone_spans_by_chunk or zh_spans_by_chunk:
         start = 0
         for index, (control, pause_ms) in enumerate(chunks):
             end = start + len(control.voiced)
@@ -1036,6 +1047,16 @@ def build_utterance_control(
                 phone_spans.extend(
                     EnglishPhoneSpan(s.phone, start + s.start, start + s.end)
                     for s in phone_spans_by_chunk.get(index, ())
+                )
+            if zh_spans is not None:
+                zh_spans.extend(
+                    replace(
+                        s,
+                        start_fr=start + s.start_fr,
+                        split_fr=start + s.split_fr,
+                        end_fr=start + s.end_fr,
+                    )
+                    for s in zh_spans_by_chunk.get(index, ())
                 )
             start = end + (int(round(pause_ms / 5.0)) if pause_ms >= 20.0 else 0)
     uniq_emos = list(dict.fromkeys(detected_emotions)) or ["neutral"]

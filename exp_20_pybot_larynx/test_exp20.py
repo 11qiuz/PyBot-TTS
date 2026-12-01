@@ -14,6 +14,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+_RZ_PATH = REPO_ROOT / "exp_19b_speech_reverse" / "rz.py"
+if not _RZ_PATH.is_file():
+    raise unittest.SkipTest(
+        f"Stage 0 contract tests need {_RZ_PATH} (exp_19b data-split module), which is not part of this repository."
+    )
+
 from exp_20_pybot_larynx import HOP, KNOWLEDGE_PATH, N_BAP, N_BINS, N_CEP, N_FFT, SR  # noqa: E402
 from exp_20_pybot_larynx.acoustics.knowledge import (  # noqa: E402
     AcousticKnowledge,

@@ -1,0 +1,83 @@
+{
+  "speaker": "AISHELL-3 Broadcast North Baritones (Anchor SSB1863, 6 spks)",
+  "tier": "tier3_v7_trueenv_broadcast",
+  "ml_weights_mb": 0.0,
+  "n_train_utts": 2476,
+  "n_heldout_utts": 30,
+  "is_trueenv": true,
+  "n_onset_bins": 8,
+  "n_final_bins": 14,
+  "c_dim": 16,
+  "gold_interval_aligned": true,
+  "clean_finals": "25005/27169",
+  "missing_finals_filled_within_pool": [],
+  "canonical_finals": "38/38",
+  "n_on_o_ridge": 21,
+  "n_fin_oft": 1018,
+  "n_w_oft": 480,
+  "ref_log_amp": -4.6176,
+  "npz_size_mb": 50.72,
+  "speaker_f0_med_hz": 141.9,
+  "tract_alignment": {
+    "SSB1863": {
+      "f0_med_hz": 141.11,
+      "f14_hz": [
+        339.5,
+        1443.4,
+        2627.0,
+        3780.2
+      ]
+    },
+    "SSB0273": {
+      "f0_med_hz": 138.92,
+      "f14_hz": [
+        328.5,
+        1231.6,
+        2739.8,
+        3847.2
+      ],
+      "eq_rms_np": 0.4186
+    },
+    "SSB0394": {
+      "f0_med_hz": 137.91,
+      "f14_hz": [
+        328.3,
+        1365.7,
+        2729.2,
+        3624.2
+      ],
+      "eq_rms_np": 0.2716
+    },
+    "SSB0590": {
+      "f0_med_hz": 163.37,
+      "f14_hz": [
+        417.1,
+        1664.8,
+        2590.2,
+        3777.6
+      ],
+      "eq_rms_np": 0.4703
+    },
+    "SSB0784": {
+      "f0_med_hz": 146.61,
+      "f14_hz": [
+        423.5,
+        1504.8,
+        2675.2,
+        3835.8
+      ],
+      "eq_rms_np": 0.43
+    },
+    "SSB0966": {
+      "f0_med_hz": 136.62,
+      "f14_hz": [
+        330.9,
+        1493.1,
+        2783.0,
+        3591.7
+      ],
+      "eq_rms_np": 0.3475
+    }
+  },
+  "build_time_s": 328.66
+}

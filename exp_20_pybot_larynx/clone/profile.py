@@ -5,8 +5,10 @@ import base64
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from functools import lru_cache
+import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import struct
 from typing import Any, Iterable
@@ -39,6 +41,7 @@ from exp_v12_natural_vocoder.v12_bank import _patch_unsmoothed_uv_env
 from exp_v12_natural_vocoder.vocoder_v12 import _compute_lpc_and_residual
 
 BASE_SPEAKER_PROFILE_PATH = EXP_DIR / "clone" / "base_speaker_profile.json"
+BASE_MALE_SPEAKER_PROFILE_PATH = EXP_DIR / "clone" / "base_speaker_profile_male.json"
 EN_SOURCE_PROFILE_PATH = EXP_DIR / "crossling_data" / "en_source_profile.json"
 _N_PHASE_CTRL = 32
 _PHASE_CTRL_HZ = 3000.0
@@ -267,6 +270,174 @@ def _quantize_cep_int8(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndar
 
 def _dequantize_cep_int8(mid: np.ndarray, half: np.ndarray, q: np.ndarray) -> np.ndarray:
     return mid.astype(np.float64)[None, :] + (q.astype(np.float64) / 127.0) * half.astype(np.float64)[None, :]
+
+
+def voiced_pool_path_for(profile_json_path: Path | str) -> Path:
+    """Return the compact `<stem>_pool.npz` sidecar path matching a clone profile JSON."""
+    p = Path(profile_json_path)
+    return p.with_name(f"{p.stem}_pool.npz")
+
+
+def build_voiced_pool_from_clip_frames(
+    clip_envs: list[np.ndarray],
+    clip_baps_1x: list[np.ndarray],
+    clip_v_indices: list[np.ndarray],
+    *,
+    max_frames: int = 4096,
+    sr: int = SR,
+) -> dict[str, Any] | None:
+    """Build a quantized, contiguity-preserving full voiced frame pool (0.0 MB ML weights)."""
+    freqs = rfftfreq(N_FFT, 1.0 / sr)
+    runs: list[tuple[np.ndarray, np.ndarray]] = []
+    for env_c, bap_c, idx_c in zip(clip_envs, clip_baps_1x, clip_v_indices):
+        env_arr = normalize_env_shared_band(np.asarray(env_c, dtype=np.float64), freqs)
+        bap_arr = np.asarray(bap_c, dtype=np.float64)
+        idx_arr = np.asarray(idx_c, dtype=np.int32).ravel()
+        n_c = len(idx_arr)
+        if n_c == 0 or len(env_arr) != n_c or len(bap_arr) != n_c:
+            continue
+        split_pts = np.flatnonzero(np.diff(idx_arr) != 1) + 1
+        bounds = np.concatenate([[0], split_pts, [n_c]])
+        for r0, r1 in zip(bounds[:-1], bounds[1:]):
+            if r1 > r0:
+                runs.append((env_arr[r0:r1], bap_arr[r0:r1]))
+
+    if not runs:
+        return None
+    total_frames = sum(len(r[0]) for r in runs)
+    if total_frames < 16:
+        return None
+
+    selected_runs = runs
+    if total_frames > max_frames:
+        # Select evenly spaced whole voiced runs so next_idx continuity never breaks inside a run.
+        n_r = len(runs)
+        taken = np.zeros(n_r, dtype=bool)
+        chosen: list[int] = []
+        acc = 0
+        for count in (n_r,):
+            stride = max(1, total_frames // max_frames)
+            for idx_r in range(0, count, stride):
+                rl = len(runs[idx_r][0])
+                if acc + rl <= max_frames or acc == 0:
+                    chosen.append(idx_r)
+                    taken[idx_r] = True
+                    acc += min(rl, max_frames) if acc == 0 else rl
+                if acc >= max_frames:
+                    break
+            if acc < max_frames:
+                for idx_r in range(count):
+                    if taken[idx_r]:
+                        continue
+                    rl = len(runs[idx_r][0])
+                    if acc + rl <= max_frames:
+                        chosen.append(idx_r)
+                        taken[idx_r] = True
+                        acc += rl
+                    if acc >= max_frames:
+                        break
+        chosen.sort()
+        selected_runs = []
+        for idx_r in chosen:
+            e_r, b_r = runs[idx_r]
+            if len(chosen) == 1 and len(e_r) > max_frames:
+                e_r = e_r[:max_frames]
+                b_r = b_r[:max_frames]
+            selected_runs.append((e_r, b_r))
+
+    env_cat = np.vstack([r[0] for r in selected_runs])
+    bap_cat = np.vstack([r[1] for r in selected_runs])
+    n_tot = len(env_cat)
+    if n_tot < 16:
+        return None
+
+    next_idx = np.full(n_tot, -1, dtype=np.int32)
+    pos = 0
+    for e_r, _ in selected_runs:
+        L = len(e_r)
+        if L > 1:
+            next_idx[pos : pos + L - 1] = np.arange(pos + 1, pos + L, dtype=np.int32)
+        pos += L
+
+    mel48 = log_env_to_mel_dct(env_cat, n_dim=48, sr=sr)
+    mel48_mid, mel48_half, mel48_q = _quantize_cep_int8(mel48)
+    bap6_q = np.clip(np.round(np.clip(bap_cat, 0.004, 0.985) * 255.0), 0, 255).astype(np.uint8)
+
+    h = hashlib.sha256()
+    for arr in (mel48_mid, mel48_half, mel48_q, bap6_q, next_idx):
+        h.update(np.ascontiguousarray(arr).tobytes())
+    pool_hash = h.hexdigest()[:16]
+
+    return {
+        "mel48_mid": mel48_mid,
+        "mel48_half": mel48_half,
+        "mel48_q": mel48_q,
+        "bap6_q": bap6_q,
+        "next_idx": next_idx,
+        "n_clips": int(len(clip_envs)),
+        "pool_hash": pool_hash,
+    }
+
+
+def save_voiced_pool(path: Path | str, pool: dict[str, Any]) -> None:
+    """Atomically save a quantized voiced frame pool to `.npz` (`allow_pickle=False`)."""
+    out_p = Path(path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    tmp_p = out_p.with_name(f"{out_p.name}.tmp")
+    with open(tmp_p, "wb") as f:
+        np.savez_compressed(
+            f,
+            mel48_mid=np.asarray(pool["mel48_mid"], dtype=np.float16),
+            mel48_half=np.asarray(pool["mel48_half"], dtype=np.float16),
+            mel48_q=np.asarray(pool["mel48_q"], dtype=np.int8),
+            bap6_q=np.asarray(pool["bap6_q"], dtype=np.uint8),
+            next_idx=np.asarray(pool["next_idx"], dtype=np.int32),
+            n_clips=np.array([int(pool.get("n_clips", 1))], dtype=np.int32),
+            pool_hash=np.array([str(pool["pool_hash"])], dtype="<U16"),
+        )
+    os.replace(tmp_p, out_p)
+
+
+def load_voiced_pool(path: Path | str) -> dict[str, Any] | None:
+    """Load a quantized voiced frame pool `.npz` (`allow_pickle=False`), returning None if missing/invalid."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    req = ("mel48_mid", "mel48_half", "mel48_q", "bap6_q", "next_idx", "n_clips", "pool_hash")
+    try:
+        with np.load(p, allow_pickle=False) as d:
+            if any(k not in d for k in req):
+                return None
+            mel48_mid = d["mel48_mid"].astype(np.float16)
+            mel48_half = d["mel48_half"].astype(np.float16)
+            mel48_q = d["mel48_q"].astype(np.int8)
+            bap6_q = d["bap6_q"].astype(np.uint8)
+            next_idx = d["next_idx"].astype(np.int32)
+            n_clips = int(np.asarray(d["n_clips"]).ravel()[0])
+            pool_hash = str(np.asarray(d["pool_hash"]).ravel()[0])
+    except Exception:
+        return None
+
+    n_fr = len(next_idx)
+    if (
+        n_fr < 16
+        or mel48_mid.shape != (48,)
+        or mel48_half.shape != (48,)
+        or mel48_q.shape != (n_fr, 48)
+        or bap6_q.shape != (n_fr, N_BAP)
+        or not np.all(np.isfinite(mel48_mid))
+        or not np.all(np.isfinite(mel48_half))
+    ):
+        return None
+    return {
+        "mel48_mid": mel48_mid,
+        "mel48_half": mel48_half,
+        "mel48_q": mel48_q,
+        "bap6_q": bap6_q,
+        "next_idx": next_idx,
+        "n_clips": n_clips,
+        "pool_hash": pool_hash,
+    }
 
 
 @lru_cache(maxsize=8)
@@ -675,6 +846,7 @@ class VoiceCloneProfile:
     true_f14_hz: list[float] = field(default_factory=list)
     true_env_mel_q32: list[float] = field(default_factory=list)
     source_codebook_b64: str = ""
+    voiced_pool: dict[str, Any] | None = field(default=None, repr=False, compare=False)
 
     @property
     def voiced_env_mean(self) -> np.ndarray:
@@ -703,7 +875,9 @@ class VoiceCloneProfile:
         return ph / np.maximum(np.abs(ph), 1e-8)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        d.pop("voiced_pool", None)
+        return d
 
     @classmethod
     def from_dict(cls, doc: dict[str, Any]) -> VoiceCloneProfile:
@@ -813,6 +987,8 @@ def extract_clone_profile(
     bap6_list: list[np.ndarray] = []
     tv_true_list: list[np.ndarray] = []
     tb_true_list: list[np.ndarray] = []
+    tb_pool_1x_list: list[np.ndarray] = []
+    tv_pool_vidx_list: list[np.ndarray] = []
     tu_true_list: list[np.ndarray] = []
     manner_env_bins: dict[int, list[np.ndarray]] = {1: [], 2: [], 3: []}
     tilts: list[float] = []
@@ -851,9 +1027,12 @@ def extract_clone_profile(
             env_list.append(ve_norm)
             bap6_list.append(bap6[v_mask])
             v_true_env = _compute_true_harmonic_voiced_env(wav, feats.f0_hz, v_mask, sr=SR, hop=HOP, n_fft=N_FFT)
-            tv_true_list.append(normalize_env_shared_band(v_true_env[v_mask], freqs))
+            v_true_norm = normalize_env_shared_band(v_true_env[v_mask], freqs)
+            tv_true_list.append(v_true_norm)
             if include_codebook:
                 tb_true_list.append(np.clip(bap6[v_mask] * 0.50, 0.004, 0.985))
+                tb_pool_1x_list.append(np.clip(bap6[v_mask], 0.004, 0.985))
+                tv_pool_vidx_list.append(np.flatnonzero(v_mask).astype(np.int32))
             h1_h2s.append(_measure_h1_h2_db(wav, feats.f0_hz, v_mask, sr=SR, hop_samples=HOP))
             sh_db, _ = _measure_bri_stats(feats.log_env, v_mask, N_FFT, freqs)
             sharps.append(sh_db)
@@ -1129,6 +1308,16 @@ def extract_clone_profile(
             cb_v_mel48, cb_v_bap6, cb_u_cep28, tv_std_4_16, magic=b"PBM5"
         )
 
+    voiced_pool_obj: dict[str, Any] | None = None
+    if include_codebook and tv_true_list and sum(len(x) for x in tv_true_list) >= 64:
+        voiced_pool_obj = build_voiced_pool_from_clip_frames(
+            tv_true_list,
+            tb_pool_1x_list,
+            tv_pool_vidx_list,
+            max_frames=4096,
+            sr=SR,
+        )
+
     return VoiceCloneProfile(
         profile_id=str(pid),
         name=str(name).strip() or "自定义音色",
@@ -1177,6 +1366,7 @@ def extract_clone_profile(
         manifold_codebook_b64=manifold_cb_b64,
         true_f14_hz=true_f14_hz,
         true_env_mel_q32=true_env_mel_q32,
+        voiced_pool=voiced_pool_obj,
     )
 
 
@@ -1208,6 +1398,7 @@ def _populate_source_trueharm_fields(
     ctrl_f0s: list[np.ndarray],
     *,
     max_kv: int = 32,
+    ctrl_v_indices: list[np.ndarray] | None = None,
 ) -> VoiceCloneProfile:
     """Attach synthesis-domain TrueHarmEnv F1-4, Mel-32 mean, and compact PBM5 calibration codebook."""
     from dataclasses import replace as dc_replace
@@ -1241,11 +1432,21 @@ def _populate_source_trueharm_fields(
     cb_b64 = encode_manifold_codebook_b64(
         cb_mel, cb_bap, np.zeros((0, 28), dtype=np.float64), tv_std, magic=b"PBM5"
     )
+    src_pool: dict[str, Any] | None = prof.voiced_pool
+    if ctrl_v_indices is not None and len(ctrl_v_indices) == len(ctrl_envs):
+        src_pool = build_voiced_pool_from_clip_frames(
+            ctrl_envs,
+            ctrl_baps,
+            ctrl_v_indices,
+            max_frames=4096,
+            sr=SR,
+        )
     return dc_replace(
         prof,
         true_f14_hz=f14 if len(f14) == 4 else prof.true_f14_hz,
         true_env_mel_q32=mel_q32,
         source_codebook_b64=cb_b64,
+        voiced_pool=src_pool,
     )
 
 
@@ -1355,6 +1556,22 @@ def load_base_speaker_profile(path: Path | str = BASE_SPEAKER_PROFILE_PATH) -> V
     if not p.exists():
         return build_base_speaker_profile(p)
     return VoiceCloneProfile.from_json(p.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=2)
+def load_base_male_speaker_profile(
+    path: Path | str = BASE_MALE_SPEAKER_PROFILE_PATH,
+) -> VoiceCloneProfile | None:
+    """Load cached Chinese male Stage 7 base speaker profile and optional voiced pool sidecar."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        prof = VoiceCloneProfile.from_json(p.read_text(encoding="utf-8"))
+        prof.voiced_pool = load_voiced_pool(voiced_pool_path_for(p))
+        return prof
+    except Exception:
+        return None
 
 
 _EN_SOURCE_CAL_TEXTS: tuple[str, ...] = (

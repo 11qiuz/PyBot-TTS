@@ -777,15 +777,15 @@
       <div id="cloneTuningBox" class="clone-tuning" style="display:none;">
         <label style="display:inline-flex; align-items:center; gap:6px; font-weight:600;">
           模仿强度
-          <input id="cloneStrengthSlider" type="range" min="0" max="100" step="5" value="85" />
-          <span id="cloneStrengthVal" class="knob-val">85%</span>
+          <input id="cloneStrengthSlider" type="range" min="0" max="100" step="5" value="95" />
+          <span id="cloneStrengthVal" class="knob-val">95%</span>
         </label>
         <label class="chk-label" title="按目标样本音高分布迁移基频">
           <input id="cloneF0Chk" type="checkbox" checked />
           模仿基频音高
         </label>
         <label class="chk-label" title="自动匹配目标样本语速节奏">
-          <input id="cloneRateChk" type="checkbox" />
+          <input id="cloneRateChk" type="checkbox" checked />
           匹配语速节奏
         </label>
         <button id="exitCloneBtn" class="btn sm" type="button">退出模仿</button>
@@ -1019,9 +1019,9 @@
       seed: 123,
       target_dbfs: -18.0,
       clone_profile_id: null,
-      imitation_strength: 0.85,
+      imitation_strength: 0.95,
       clone_f0: true,
-      clone_rate: false,
+      clone_rate: true,
     },
     segments: [],
     clips: [], // [{clip, selected}]
@@ -1519,7 +1519,7 @@
     const tuningBox = $("cloneTuningBox");
     if (state.params.clone_profile_id) {
       tuningBox.style.display = "flex";
-      const pct = Math.round((state.params.imitation_strength ?? 0.85) * 100);
+      const pct = Math.round((state.params.imitation_strength ?? 0.95) * 100);
       $("cloneStrengthSlider").value = pct;
       $("cloneStrengthVal").textContent = `${pct}%`;
       $("cloneF0Chk").checked = state.params.clone_f0 !== false;
@@ -2289,9 +2289,9 @@
           tilt_db_per_oct: 0.0,
           hoarseness: 0.0,
           pause_scale: 1.0,
-          imitation_strength: 0.85,
+          imitation_strength: 0.95,
           clone_f0: true,
-          clone_rate: false,
+          clone_rate: true,
         };
         syncKnobsFromState();
         renderCloneBar();
