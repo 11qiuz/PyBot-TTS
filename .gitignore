@@ -24,6 +24,7 @@ exp_20_pybot_larynx/crossling_data/zh_welt_studio/
 exp_20_pybot_larynx/crossling_data/sf_bilingual/
 exp_20_pybot_larynx/crossling_data/ljspeech_s11/
 exp_20_pybot_larynx/crossling_data/bilingual_ref/
+exp_20_pybot_larynx/crossling_data/ascend/
 exp_20_pybot_larynx/crossling_data/*.pkl
 legacy/exp_v15_bznsyp_tts/raw_cache/
 legacy/exp_v15_bznsyp_tts/bznsyp_data/
