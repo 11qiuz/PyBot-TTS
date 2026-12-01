@@ -42,6 +42,7 @@ def detect_lang_tag(text: str) -> str:
     """Detect whether a segment contains Mandarin ('zh'), English ('en'), Japanese ('ja'), or mixed."""
     raw = str(text or "")
     cleaned = _TAG_MASK_RE.sub(" ", raw).replace("*", "")
+    cleaned = re.sub(r"\[/?(?:ja|zh|en|lang(?::[a-z_]+)?)\]", " ", cleaned, flags=re.IGNORECASE)
     has_zh = bool(_HANZI_RE.search(cleaned))
     has_en = bool(_ASCII_LETTER_RE.search(cleaned))
     has_ja = bool(_KANA_RE.search(cleaned) or _JA_TAG_RE.search(raw))

@@ -650,6 +650,8 @@ def _parse_language_runs(text: str, allow_english: bool = True) -> tuple[str, li
 
     if not norm_seg:
         return "", []
+    if not re.search(r"[A-Za-z0-9\uff10-\uff19\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]", norm_seg):
+        return norm_seg, []
 
     ir = _safe_plan_v13(norm_seg)
     all_units = list(ir.get("units") or [])

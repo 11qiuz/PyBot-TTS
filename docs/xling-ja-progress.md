@@ -185,4 +185,49 @@
 - **全量回归**：[test_en_debuzz.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_en_debuzz.py) 与既有全套测试共 **`159 passed, 1 skipped, 1 deselected`**（含 AST 零权重检查）。
 - **聚焦英语盲听对比页**：[voice-cue-12-p1-en-debuzz.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p1-en-debuzz.html)（由 [build_voice_cue_12_en_debuzz.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_en_debuzz.py) 生成，含第 1–5 组“修复前 vs 修复后”随机盲测对比）。
 
+---
+
+## P2 日语插件与声库（M2）
+
+按既定零神经网络权重架构（运行时 `0.0 MB` NN 参数，`allow_pickle=False`）完成日语端到端支持：`pyopenjtalk-plus` + 东京高低音调核与降阶（P2a：`bdd905b`）、基于 JSUT `basic5000` 与 `r9y9/jsut-lab` 的 Stage 14 日语声学知识库与零泄漏评估集（P2b：`97a5f02`），以及日语/中日混读完整评测与盲听交付（M2）。
+
+### 1. 语料隔离、前端插件与 Stage 14 知识库构建
+
+- **零泄漏锁定验证集 [ja_v1.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/eval_sets/ja_v1.json)**（SHA-256: `aba264bcefe9c825eed8ef1a8cb1fd1b8833dd7b7a5190c762e273ac51bcb8ec`）：
+  - `jsut_heldout`（`n=50`）：选自 `BASIC5000_4901..5000`（全部 100 条均写入 `excluded_train_ids`，训练流水线强制断言零交集）；
+  - `multi_ja_targets`：JVNV 四位日语母语说话人（`F1`/`F2`/`M1`/`M2`，各 7 条 `regular` 注册音频 ~54–59s、14 条独立留出测试参考 + 15 句固定评测文本）；
+  - `xling_zh_to_ja`：`Sparkle` 6 条中文参考 -> 15 句日语固定句；
+  - `sf_ja_seam`：15 句中日混读句（覆盖假名自动切换与 `[ja]...[/ja]` 显式标签）。
+- **日语前端与经验时长表（[ja_frontend.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/ja_frontend.py)、[build_ja_tokens.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_ja_tokens.py)）**：
+  - 实现 `JapaneseFrontend`（`pyopenjtalk-plus` G2P、平板/头高/中高重音核 F0 轨迹、疑问句尾升调、促音 `cl` / 清化元音 `A/I/U/E/O` 处理、双向二阶 qTA 平滑 `tau=22ms` 与有声 F0 斜率限幅）；修复 `pybot_webui/splitter.py` 中 `detect_lang_tag` 对 `[ja]` 标记字母误判为 `"ja+en"` 及 [renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py) 句尾纯标点切片边界问题。
+  - 从 `BASIC5000_0001..4900`（4,900 句、5000/5000 全量匹配 `.lab` 时间戳）提取 `292,053` 个日语声学 token，生成 `prosody_ja_tables.npz`（29 项日语经验音素时长表）与 `jsut_source_profile.json`（`F0=224.39 Hz`）。
+- **Stage 14 多语种声库 [knowledge_sf_native_stage14_ja.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage14_ja.npz)**（[build_sf_native_multilingual_kb.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_sf_native_multilingual_kb.py) `--with-ja`）：
+  - 分层抽取 `42,694` 条纯正 JSUT token 经 DSP 映射到 SF 音色空间（`c0` 对齐 `+7.664`，保留 `q8_24` 共振峰对比度）并完整无损合并 Stage 13 全量 `zh:` / `en:` 表；总大小 **`42.614 MB`**（含 `ja: ctx_pns=1302`, `ctx_ps=38`, `ctx_base=28`, `w_pns=846`），同步构建 40 句 [sf_s13_ja_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_ja_profile.json)（`F0=214.80 Hz`, `75.4s`）。
+
+### 2. M2 锁定评测结果（[probe_p2_ja.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_p2_ja.py) · 437 条离线裁判 + 20 句回归）
+
+- **JSUT 留出测试集（`jsut_heldout`, `n=50`）**：
+  - 真人参考 Whisper `ja` 基线 CER：**`0.1043`**（95% CI `[0.0716, 0.1436]`）；
+  - **P2a（Stage 13 IPA 回退）**：`ja_fallback_rate = 1.0000`，Whisper `ja` CER = **`0.5878`**（`[0.4691, 0.7074]`）；
+  - **P2b（Stage 14 日语声库）**：`ja_fallback_rate = 0.0000`（`50/50 sanity ok`），Whisper `ja` CER 降至 **`0.1506`**（`[0.1128, 0.1951]`）；
+  - **配对 Bootstrap 净改善**：**`-0.4372`（-43.72 pp，95% CI `[-0.5485, -0.3323]`，严格排除零，**PASS**）**。
+- **跨语种中 -> 日克隆（`Sparkle`, `zh -> ja`, `n=15`）**：
+  - `base_s14`：`ECAPA spk_sim = 0.3095`，CER `0.0000`；
+  - `clone_c0_legacy` (`xling_clone=False`)：`ECAPA spk_sim = 0.4085`，CER `0.0925`，`gap_closure = 0.1924`；
+  - **`clone_p2b_xling` (`xling_clone=True, enroll=zh`)**：`ECAPA spk_sim = 0.4394`（95% CI `[0.4113, 0.4657]`，中位数 `0.4580`），CER 降至 **`0.0599`**（`[0.0142, 0.1206]`），`gap_closure = 0.2526`（全面优于旧版直映）。
+- **多说话人日语克隆（JVNV 4 目标 × 15 句 = 60 句，`ja -> ja`）**：
+  - `base_s14`：整体 `spk_sim = 0.0793`，CER `0.1694`；
+  - `clone_c0_legacy`：整体 `spk_sim = 0.3555`（`F1=0.3801`, `F2=0.2594`, `M1=0.3734`, `M2=0.4092`），CER `0.2791`；
+  - `clone_p2b_xling`：整体 `spk_sim = 0.3012`（`F1=0.3708`, `F2=0.2737`, `M1=0.2494`, `M2=0.3109`），CER 略优至 **`0.2616`**（`60/60 sanity ok`）。注：JVNV `M1/M2` 同语种克隆上 `xling_clone` 桥接偏保守，将在 P3 音色追上限中结合跨性别 VTLN/LSF 优化继续提升。
+- **中日混读无缝衔接（`sf_ja_seam`, `n=15`, 11 处边界切换）**：
+  - `seam_level_db_p90` 由 `13.6273 dB`（P2a）降至 **`10.9604 dB`**（P2b），`seam_mcd_p90` 由 `94.0067` 降至 **`84.0602`**（`seam_f0_st_p90`: `1.3771 -> 1.4406 st`，`15/15 sanity ok`）。
+- **中/英零回退校验（20 句固定句，Stage 14 vs Stage 13）**：
+  - `zh_mel_lsd_max_db = 0.0 dB`、`en_mel_lsd_max_db = 0.0 dB`、`wav_max_abs_diff = 0.0`（**100% 位一致零回退，PASS**）。
+
+### 3. 全量回归与盲听试听页（VOICE-CUE-12-P2-JA）
+
+- **全量测试**：新增 [test_ja_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ja_plugin.py)，全仓测试 **`163 passed, 1 skipped, 1 deselected`**（含 [test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py) 零权重门禁）。
+- **自包含盲听对比页**：[voice-cue-12-p2-ja.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p2-ja.html)（由 [build_voice_cue_12_p2_ja.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p2_ja.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本与答案折叠对照）。
+
+
 
