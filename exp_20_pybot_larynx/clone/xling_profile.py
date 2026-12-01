@@ -61,10 +61,12 @@ class XlingCloneConfig:
     res_w: float = 0.80
     k_top: int = 4
     temp_scale: float = 0.42
+    lsf_gap_sharpen: float = 1.20
     cep_contrast_w: float = 0.22
     alpha_ltas: float = 0.80
     uv_blend: float = 0.0
     env_mel_blend: float = 0.0
+    en_post_f0_max_step_st: float = 0.70
     ceiling: str | None = None
 
 
@@ -251,9 +253,15 @@ def _apply_xling_split_v5_lsf_and_ltas(
         pos += sl
 
     lsf_out = enforce_lsf_spacing(lsf_out, min_sep=0.012)
-    lsf_out = sharpen_lsf_formant_gaps_2band(
-        lsf_out, lsf_cb, sr=SR, strength=1.20, min_sep=0.013, ref_gap_meds=cb_gap_med_2b
-    )
+    if float(cfg.lsf_gap_sharpen) > 0.0:
+        lsf_out = sharpen_lsf_formant_gaps_2band(
+            lsf_out,
+            lsf_cb,
+            sr=SR,
+            strength=float(cfg.lsf_gap_sharpen),
+            min_sep=0.013,
+            ref_gap_meds=cb_gap_med_2b,
+        )
     a_out = lsf_to_lpc_batch(lsf_out)
     res_w = float(np.clip(cfg.res_w, 0.0, 0.92))
     recon_v = lpc_to_log_env(a_out, g_q, n_fft=N_FFT) + ((1.0 - res_w) * res_q + res_w * res_ex)
@@ -356,6 +364,8 @@ def _clone_single_run(
     base_coherent_phasor: np.ndarray | None,
     cfg: XlingCloneConfig,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
+    from exp_20_pybot_larynx.multilingual.renderer import slew_limit_voiced_f0
+
     if not is_xling:
         src_prof = load_sf_s13_source_profile(run_lang)
         c_out, eff_ph, clone_meta = apply_clone_to_control(
@@ -367,6 +377,8 @@ def _clone_single_run(
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
         )
+        if run_lang == "en" and float(cfg.en_post_f0_max_step_st) > 0.0:
+            slew_limit_voiced_f0(c_out.f0_hz, c_out.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
         return c_out, eff_ph, {
             **clone_meta,
             "src_profile_id": src_prof.profile_id,
@@ -403,6 +415,9 @@ def _clone_single_run(
         c_full, split_applied = _apply_xling_split_v5_lsf_and_ltas(
             c_pre, c_full, adapted_tgt, strength=eff_s, cfg=cfg
         )
+
+    if run_lang == "en" and float(cfg.en_post_f0_max_step_st) > 0.0:
+        slew_limit_voiced_f0(c_full.f0_hz, c_full.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
 
     return c_full, eff_ph, {
         **clone_meta,

@@ -35,6 +35,12 @@ _SONORANT_BAP_FLOOR = np.array([0.014, 0.110, 0.240, 0.620, 0.780, 0.850], dtype
 _SONORANT_BAP_CEIL = np.array([0.160, 0.380, 0.580, 0.900, 0.950, 0.970], dtype=np.float64)
 _VOICED_OBST_BAP_FLOOR = np.array([0.040, 0.180, 0.360, 0.680, 0.820, 0.880], dtype=np.float64)
 _VOICED_OBST_BAP_CEIL = np.array([0.240, 0.460, 0.700, 0.920, 0.960, 0.980], dtype=np.float64)
+_EN_SONORANT_PHYS_BAP_TARGET = np.array([0.026, 0.190, 0.450, 0.840, 0.930, 0.960], dtype=np.float64)
+_EN_SONORANT_BAP_FLOOR = np.array([0.014, 0.125, 0.320, 0.720, 0.840, 0.900], dtype=np.float64)
+_EN_SONORANT_BAP_CEIL = np.array([0.160, 0.420, 0.660, 0.940, 0.975, 0.985], dtype=np.float64)
+_EN_VOICED_OBST_PHYS_BAP_TARGET = np.array([0.060, 0.240, 0.500, 0.860, 0.940, 0.965], dtype=np.float64)
+_EN_VOICED_OBST_BAP_FLOOR = np.array([0.040, 0.190, 0.400, 0.760, 0.870, 0.920], dtype=np.float64)
+_EN_VOICED_OBST_BAP_CEIL = np.array([0.240, 0.500, 0.740, 0.950, 0.980, 0.990], dtype=np.float64)
 _VOT_EDGE_FLOOR = np.array([0.220, 0.380, 0.540, 0.860, 0.910, 0.940], dtype=np.float64)
 
 _SONORANT_MANNERS = frozenset({"vowel", "diphthong", "nasal", "liquid", "glide", "approximant", "tap"})
@@ -100,8 +106,9 @@ class IPAGlottalAntiBuzzRule:
         n_v = int(np.sum(vm))
         touched = 0
 
-        # Identify voiced-obstruent spans & suppress devoiced sonorant tail static
+        # Identify voiced-obstruent & English spans, and suppress devoiced sonorant tail static
         is_v_obst = np.zeros(n_fr, dtype=bool)
+        is_en = np.zeros(n_fr, dtype=bool)
         tail_w = np.zeros(n_fr, dtype=np.float64)
         for ev in events:
             if ev.is_pause:
@@ -109,6 +116,8 @@ class IPAGlottalAntiBuzzRule:
             a, b = _clipped_event_span(ev, n_fr)
             if b <= a:
                 continue
+            if ev.lang == "en":
+                is_en[a:b] = True
             info = lookup_ipa_info(ev.ipa)
             if info.voiced and info.manner in _OBSTRUENT_MANNERS:
                 is_v_obst[a:b] = True
@@ -197,9 +206,16 @@ class IPAGlottalAntiBuzzRule:
         )
 
         # Self-normalizing physical BAP pull (eliminates 4-12 kHz metallic pulse buzz while keeping voiced bap0/1 clean)
-        tgt_base = np.where(vo_m[:, None], _VOICED_OBST_PHYS_BAP_TARGET[None, :], _SONORANT_PHYS_BAP_TARGET[None, :])
-        flr_base = np.where(vo_m[:, None], _VOICED_OBST_BAP_FLOOR[None, :], _SONORANT_BAP_FLOOR[None, :])
-        cei_base = np.where(vo_m[:, None], _VOICED_OBST_BAP_CEIL[None, :], _SONORANT_BAP_CEIL[None, :])
+        en_m = is_en[vm]
+        tgt_zh = np.where(vo_m[:, None], _VOICED_OBST_PHYS_BAP_TARGET[None, :], _SONORANT_PHYS_BAP_TARGET[None, :])
+        flr_zh = np.where(vo_m[:, None], _VOICED_OBST_BAP_FLOOR[None, :], _SONORANT_BAP_FLOOR[None, :])
+        cei_zh = np.where(vo_m[:, None], _VOICED_OBST_BAP_CEIL[None, :], _SONORANT_BAP_CEIL[None, :])
+        tgt_en = np.where(vo_m[:, None], _EN_VOICED_OBST_PHYS_BAP_TARGET[None, :], _EN_SONORANT_PHYS_BAP_TARGET[None, :])
+        flr_en = np.where(vo_m[:, None], _EN_VOICED_OBST_BAP_FLOOR[None, :], _EN_SONORANT_BAP_FLOOR[None, :])
+        cei_en = np.where(vo_m[:, None], _EN_VOICED_OBST_BAP_CEIL[None, :], _EN_SONORANT_BAP_CEIL[None, :])
+        tgt_base = np.where(en_m[:, None], tgt_en, tgt_zh)
+        flr_base = np.where(en_m[:, None], flr_en, flr_zh)
+        cei_base = np.where(en_m[:, None], cei_en, cei_zh)
         phys_t = np.clip(tgt_base * mod_band, flr_base, cei_base)
         base_b = np.asarray(ctrl.bap[vm], dtype=np.float64)
         alpha = np.where(base_b > phys_t, 0.82, 0.74)
@@ -380,8 +396,8 @@ class IPAObstruentCrispnessRule:
                 length = b - a
                 if info.manner == "stop" and length >= 4:
                     u = np.linspace(0.0, 1.0, length)
-                    vclos_db = 6.5 if nxt_is_c_stop_nasal else 7.0
-                    ramp = np.clip((u - 0.42) / 0.14, 0.0, 1.0)
+                    vclos_db = 4.5 if nxt_is_c_stop_nasal else 5.0
+                    ramp = np.clip((u - 0.30) / 0.28, 0.0, 1.0)
                     clos_w = 0.5 * (1.0 + np.cos(math.pi * ramp))
                     ctrl.log_env[a:b] = np.clip(
                         ctrl.log_env[a:b] - (vclos_db * _DB_TO_NEPER) * clos_w[:, None] * _VOICED_STOP_HI_MASK[None, :],

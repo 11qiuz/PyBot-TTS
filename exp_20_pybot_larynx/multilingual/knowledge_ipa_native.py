@@ -520,7 +520,10 @@ def build_multilingual_native_control(
         u_ph = np.linspace(0.0, 1.0, nf, dtype=np.float64) if nf > 1 else np.array([0.5], dtype=np.float64)
         covered[a:b] = True
 
-        cep[a:b, :24] = _interp_phase_bins_cubic(m_cep[:, :24], u_ph, _BIN_CENTERS_M)
+        if info.manner in ("stop", "affricate"):
+            cep[a:b, :24] = _interp_phase_bins(m_cep[:, :24], u_ph, _BIN_CENTERS_M)
+        else:
+            cep[a:b, :24] = _interp_phase_bins_cubic(m_cep[:, :24], u_ph, _BIN_CENTERS_M)
         cep[a:b, 24:] = _interp_phase_bins(m_cep[:, 24:], u_ph, _BIN_CENTERS_M)
         bap[a:b] = _interp_phase_bins(m_bap, u_ph, _BIN_CENTERS_M)
         vp_fr = _interp_phase_bins(m_vp[:, None], u_ph, _BIN_CENTERS_M)[:, 0]
@@ -571,6 +574,34 @@ def build_multilingual_native_control(
             if pb > pa:
                 voi_arr[pa:pb] = False
                 f0_arr[pa:pb] = 0.0
+
+    # Heal isolated 1-2 frame voicing dropout holes inside voiced phones to avoid phase/jitter resets
+    voiced_phone_mask = np.zeros(n_fr, dtype=bool)
+    for ev in events:
+        if ev.is_pause:
+            continue
+        pa = max(0, min(n_fr, int(ev.start_fr)))
+        pb = max(pa, min(n_fr, int(ev.end_fr)))
+        if pb > pa and lookup_ipa_info(strip_allophone_suffix(ev.ipa)).voiced:
+            voiced_phone_mask[pa:pb] = True
+
+    vm_now = voi_arr & (f0_arr > 40.0)
+    if n_fr >= 3 and np.any(vm_now):
+        inv_i = (~vm_now).astype(np.int8)
+        dv_h = np.diff(np.pad(inv_i, (1, 1)))
+        for s_h, e_h in zip(np.flatnonzero(dv_h == 1), np.flatnonzero(dv_h == -1)):
+            if (
+                1 <= (e_h - s_h) <= 2
+                and s_h > 0
+                and e_h < n_fr
+                and vm_now[s_h - 1]
+                and vm_now[e_h]
+                and bool(np.all(voiced_phone_mask[s_h:e_h]))
+            ):
+                voi_arr[s_h:e_h] = True
+                f0_arr[s_h:e_h] = np.linspace(f0_arr[s_h - 1], f0_arr[e_h], (e_h - s_h) + 2)[1:-1]
+                alpha_b = np.linspace(0.0, 1.0, (e_h - s_h) + 2)[1:-1, None]
+                bap[s_h:e_h] = (1.0 - alpha_b) * bap[s_h - 1 : s_h] + alpha_b * bap[e_h : e_h + 1]
 
     log_env = cep_to_log_env(cep, n_bins=N_BINS) + knowledge.ref_log_amp
 

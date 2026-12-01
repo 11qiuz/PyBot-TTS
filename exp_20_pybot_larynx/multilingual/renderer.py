@@ -101,9 +101,9 @@ class SeamParams:
 
     enabled: bool = True
     run_level_eq: bool = True
-    run_level_max_boost_db: float = 7.5
+    run_level_max_boost_db: float = 4.8
     run_level_max_cut_db: float = 5.0
-    run_level_uv_ratio: float = 0.20
+    run_level_uv_ratio: float = 0.40
     run_level_taper_frames: int = 10
     seam_window_ms: float = 140.0
     f0_anchor_strength: float = 0.92
@@ -116,6 +116,38 @@ class SeamParams:
 
 
 DEFAULT_SEAM_PARAMS = SeamParams()
+
+
+def slew_limit_voiced_f0(
+    f0_hz: np.ndarray,
+    voiced: np.ndarray,
+    *,
+    max_step_st: float = 0.65,
+    n_iter: int = 12,
+) -> None:
+    """Relax only single-frame voiced F0 jumps exceeding `max_step_st` while preserving global range."""
+    if max_step_st <= 0.0 or n_iter <= 0 or len(f0_hz) < 3:
+        return
+    vm = np.asarray(voiced, dtype=bool) & (np.asarray(f0_hz, dtype=np.float64) > 40.0)
+    if not np.any(vm):
+        return
+    vi = vm.astype(np.int8)
+    dv = np.diff(np.pad(vi, (1, 1)))
+    for s, e in zip(np.flatnonzero(dv == 1), np.flatnonzero(dv == -1)):
+        if (e - s) < 3:
+            continue
+        lf0 = 12.0 * np.log2(f0_hz[s:e] / 200.0)
+        for _ in range(int(n_iter)):
+            diffs = np.diff(lf0)
+            bad = np.abs(diffs) > max_step_st
+            if not np.any(bad):
+                break
+            excess = np.where(bad, diffs - np.sign(diffs) * max_step_st, 0.0)
+            corr = np.zeros_like(lf0)
+            corr[:-1] += 0.45 * excess
+            corr[1:] -= 0.45 * excess
+            lf0 = lf0 + corr
+        f0_hz[s:e] = np.clip(200.0 * (2.0 ** (lf0 / 12.0)), 60.0, 480.0)
 
 
 def get_sf_coherent_phasor() -> np.ndarray | None:
@@ -528,6 +560,7 @@ class EnglishFrontend:
             )
             prev_pause_ms = 0.0
 
+        slew_limit_voiced_f0(f0_hz, voiced, max_step_st=0.65, n_iter=12)
         return events, f0_hz, voiced
 
 
@@ -737,12 +770,17 @@ def _equalize_language_run_levels(
 
     if len(voiced_by_lang) < 2:
         return
+
+    def _voiced_lvl(vals: Sequence[float] | np.ndarray) -> float:
+        arr = np.asarray(vals, dtype=np.float64)
+        return float(0.55 * np.median(arr) + 0.45 * np.percentile(arr, 75))
+
     primary_lang = max(
         sorted(voiced_by_lang.keys()),
         key=lambda lg: (len(voiced_by_lang[lg]), 1 if lg == "zh" else 0),
     )
-    primary_med_db = float(np.median(voiced_by_lang[primary_lang]))
-    lang_med_db = {lg: float(np.median(vals)) for lg, vals in voiced_by_lang.items()}
+    primary_med_db = _voiced_lvl(voiced_by_lang[primary_lang])
+    lang_med_db = {lg: _voiced_lvl(vals) for lg, vals in voiced_by_lang.items()}
 
     # Build contiguous runs of same language across events
     runs: list[tuple[str, int, int, bool, bool]] = []
@@ -780,12 +818,12 @@ def _equalize_language_run_levels(
             continue
         vm = v_all[ra:rb]
         if int(np.sum(vm)) >= 4:
-            r_med_db = float(np.median(frm_db[ra:rb][vm]))
+            r_med_db = _voiced_lvl(frm_db[ra:rb][vm])
         else:
             r_med_db = lang_med_db.get(r_lang, primary_med_db)
         delta_db = float(
             np.clip(
-                primary_med_db - r_med_db,
+                0.88 * (primary_med_db - r_med_db),
                 -sp.run_level_max_cut_db,
                 sp.run_level_max_boost_db,
             )

@@ -151,3 +151,38 @@
 
 - 自包含盲听对比页：[voice-cue-12-p1-xling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p1-xling.html)（含 5 组随机盲序 A/B 样本、`-20 dBFS` 归一化、真声参考、C0 锚点与“都不像”选项，由 [build_voice_cue_12_p1.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p1.py) 生成）。
 
+---
+
+## P1 英语电流感修复（EN Debuzz）
+
+针对首轮 `VOICE-CUE-12` 盲听反馈（第 1 组 `coffee shop` 混读偏好修复前、其余英语反馈有“电流感”），定位并修复了 Stage 13 英语合成链路中的四项声学根因，保留全部音色相似度改进并重新跑通锁定评测（写入 `samples/p1_en_debuzz/`）。
+
+### 1. 根因与定点修复
+
+1. **英语单帧 F0 剧烈抖跳（[renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py)、[xling_profile.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/xling_profile.py)）**：`prosody_en_stage10.npz` 内置 `f0_qta_tau_ms=3.0 ms`（低于单帧 `5 ms`）与强清辅音微韵律导致原生英文单帧 `|ΔF0|` 常出现 `1.5–2.4 st` 跳变，经跨语种音域拉伸后进一步放大到最高 `3.0 st`。放弃全局低通（实测会压扁女声 ECAPA 相似度），改为在 `EnglishFrontend.plan_run` 与 `_clone_single_run` 末端部署 **定点 F0 斜率限幅器 `slew_limit_voiced_f0`**（前段阈值 `0.65 st/帧`、克隆后阈值 `0.70 st/帧`），仅松弛超限陡跳而完整保留全局音高起伏与 LSF 共振峰锐度。
+2. **浊辅音孤立清音空洞与爆破音插值过冲（[knowledge_ipa_native.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_ipa_native.py)、[native_rules.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/native_rules.py)）**：`en:b/d/dʒ` 等浊辅音偶发 1–2 帧 `1-0-1` 浊音跌落触发激励相位复位咔哒声，现自动插值修补浊音音素内部 1–2 帧空洞；同时对 `stop/affricate` 的 `cep[:24]` 改用线性相位插值并放宽浊塞音闭塞斜坡（`(u - 0.30) / 0.28`，闭塞衰减从 `6.5–7.0 dB` 调柔至 `4.5–5.0 dB`）。
+3. **Stage 13 原生英语 2–12 kHz 过周期脉冲感（[native_rules.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/native_rules.py)）**：在不改动普通话常量的前提下，仅对 `ev.lang == "en"` 帧将物理 BAP 目标与下界提升至贴近 `C0` 真声的高频散粒比例（响音 target `[0.026, 0.190, 0.450, 0.840, 0.930, 0.960]`、浊阻塞音 `[0.060, 0.240, 0.500, 0.860, 0.940, 0.965]`）。
+4. **混读英文过度增益（[renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py)）**：`_equalize_language_run_levels` 改用 `0.55 * median + 0.45 * p75` 计算有声核心响度并施加 `0.88` 阻尼（`run_level_max_boost_db=4.8 dB`、`run_level_uv_ratio=0.40`），避免被英文弱读元音拉低中位数后把 `coffee` 等重读元音推爆过响。
+
+### 2. 修复前后对比指标（锁定 `xling_v1.json` + 全量回归）
+
+- **纯语音学除电流与连贯性**：
+  - 10 句固定原生 Stage 13 英语：`2.5–5 kHz` 脉冲峭度从 **`2.96`** 降至 **`2.47`**（`-16.6%`）、`5–8 kHz` 从 **`1.28`** 降至 **`1.03`**（`-19.5%`）、`2.5–5 kHz` 周期度从 **`0.373`** 降至 **`0.345`**；单帧 F0 跳变上限稳定为 `0.73 st`（`>1.0 st` 跳变为 **`0.0` 次**），孤立浊音空洞为 **`0.0` 次**。
+  - 克隆英文频段脉冲峭度均同步下降：`ascend_2 en` `[2.22, 2.33, 0.89] -> [2.09, 2.27, 0.87]`、`sparkle en` `[0.61, 1.21, 1.12] -> [0.58, 1.17, 1.07]`、`ascend_17 en` `[0.80, 1.53, 0.93] -> [0.81, 1.48, 0.90]`。
+- **P1a 混读接缝（`sf_seam` 30 句 · 59 切换点）**：
+  - 语段响度差均值 **`1.1947 dB`**（对比 P0 `5.1304 dB`，配对降 **`-3.9357 dB`**）；严格有声切换跳变 p90 **`1.5491 dB`**（优于原 P1a `1.6228 dB`）；`sf_seam` CER 从 `0.3148` 改善至 **`0.3004`**；单语无切换 `Mel-LSD = 0.0000 dB`。
+- **P1b 跨语种 ECAPA 与可懂度（对比原 `p1_xling`）**：
+
+| 目标 | 语向 | P0 `s13_clone` `sim` | 原 `p1_xling` `sim / err` | **修复后 `p1_en_debuzz` `sim / err`** |
+|---|---|---:|---:|---:|
+| `ascend_17` (女) | `zh -> en` | `0.2814` | `0.2883 / 0.3344` | **`0.2922`** (`+0.0108` vs P0) / `0.3431` |
+| `ascend_2` (男) | `zh -> en` | `0.3033` | `0.3089 / 0.2931` | **`0.3047`** (`+0.0015` vs P0) / `0.3247` |
+| `bdl` (男) | `en -> zh` | `0.3283` | `0.3193 / 0.2171` | **`0.3189`** / `0.2445` |
+| `rms` (男) | `en -> zh` | `0.2062` | `0.2313 / 0.3201` | **`0.2308`** (`+0.0245` vs P0) / `0.3072` |
+| `sparkle` (女) | `zh -> en` | `0.4075` | `0.4309 / 0.0837` | **`0.4276`** (`+0.0201` vs P0) / `0.1416` |
+| **汇总 5 目标 (`n=70`)** | 跨语种 | — | `d_s13 = +0.0092 [+0.0016, +0.0165]` | **`d_s13 = +0.0085 [+0.0009, +0.0163]`** (vs `webui`: **`+0.0717`**) |
+
+- **全量回归**：[test_en_debuzz.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_en_debuzz.py) 与既有全套测试共 **`159 passed, 1 skipped, 1 deselected`**（含 AST 零权重检查）。
+- **聚焦英语盲听对比页**：[voice-cue-12-p1-en-debuzz.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p1-en-debuzz.html)（由 [build_voice_cue_12_en_debuzz.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_en_debuzz.py) 生成，含第 1–5 组“修复前 vs 修复后”随机盲测对比）。
+
+
