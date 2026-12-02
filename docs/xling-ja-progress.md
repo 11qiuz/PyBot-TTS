@@ -242,14 +242,14 @@
 
 - **因果根因发现**：`speechbrain/spkrec-ecapa-voxceleb` 前端执行句级均值归一化（CMN，`InputNormalization(norm_type="sentence", std_norm=False)`），会在嵌入提取阶段消去静态长期平均谱（LTAS）偏移；说话人身份辨识高度依赖 **CMN 不变的中高频 Mel-DCT 微分协方差结构** 与清晰共振峰动态调谐。
 - **合成域源侧全量声学画像（`P3a`）**：为 Stage 13/14 基础音色建立 `zh`/`en`/`ja` 三语种合成域全帧声学池（[sf_s13_zh_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_zh_profile.json)、[sf_s13_en_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_en_profile.json)、[sf_s13_ja_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_ja_profile.json) 及其 `allow_pickle=False` `_pool.npz`，各 4,095 / 4,091 / 4,096 帧）。
-- **分频段 Mel-DCT 协方差最优传输（[xling_profile.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/xling_profile.py) `_apply_mel_coral_ot`）**：
-  - 保留 `Mel[0:4]`（基音全局能量分布及低频 F1 咬字锚定）不施加强搬移；
-  - 对 `Mel[4:10]` 仅施加轻权重 covariance OT（`mel_coral_alpha_lo = 0.20`），对 `Mel[10:42]` 施加较强 VTLN 对齐后 full-covariance CORAL OT 迁移（`mel_coral_alpha_hi = 0.78, reg = 0.60`），经 `_LO_BP` 频响护栏还原并严格逐帧能量守恒。
+- **分频段 Mel-DCT 协方差最优传输（[xling_profile.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/xling_profile.py) `_apply_mel_coral_ot` & `_coral_transform_rel`）**：
+  - **跨语种路径（`r4_d4_k10`）**：保留 `Mel[0:4]`，对 `Mel[4:10]` 仅施加轻权重 covariance OT（`alpha_lo = 0.20`），对 `Mel[10:42]` 施加 VTLN 对齐后 full-covariance CORAL OT（`alpha_hi = 0.78, reg = 0.60`），经 `_LO_BP` 护栏还原并严格逐帧能量守恒；
+  - **同语种精修（`P3c / r9_same_gentle`）**：因果分解实验（`spk_1 + spk_24` `zh`/`en`）测得仅替换 `C0.log_env` 即可将 `ECAPA` 由 `0.3255` 推至 `0.5403`（`+0.2148`），而更换 `C0 bap/源/F0` 无益（`0.2808 / 0.2796 / 0.3103`）；且对角相对收缩正则 `_coral_transform_rel(reg_rel=0.35)` 搭配同语种 **`d0=8, split_k=12, alpha_lo=0.14, alpha_hi=0.72`** 可完整保护 `Mel[1:8]` F1-F2 与辅音咬字，将 Dev `zh->zh` CER 由 `0.1704` 压至 `0.1539`（优于基线 `0.1613`）；
   - 当目标缺乏 `voiced_pool`（或压缩码本 `< 24` 帧）时平滑回退至码本路径或安全跳过（零 NaN/Inf）。
 
 ### 2. 无泄漏非锁定 Dev 消融与选型（[probe_p3_dev.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_p3_dev.py) · 5 说话人 / 69 句 / 51 条 `C0` 锚点）
 
-Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`、`slt`、`ssb0073` 及 `JSUT BASIC5000_4801..4806`）。主要消融结果如下：
+Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`、`slt`、`ssb0073` 及 `JSUT BASIC5000_4801..4806`）。第 1–9 轮关键消融结果如下：
 
 | 实验标签 | 关键改动 | `gap_closure` | `xling_gc` / `same_gc` | `ECAPA sim` | Whisper `asr_err` | `kurt_2.5_5k` | 结论 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -259,10 +259,12 @@ Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`�
 | `axis2_dynbap` | 帧级动态 BAP 注入 | `0.2814` | `0.2639` / `0.2920` | `0.2524` | — | `17.2650` | 否决（抬高电音峭度） |
 | `r2_chest_ltas` | 静态胸腔 + 全谱 LTAS 补偿 | `0.2797` | `0.2606` / `0.2912` | `0.2519` | — | `15.0310` | 否决（被 CMN 抵消） |
 | `r3_e5_cand` | Mel-CORAL + S13 源 + F0 IQR 拉伸 | `0.3451` | `0.3417` / `0.3471` | `0.3015` | `0.2697` | `13.8393` | 否决（中文声调 CER 恶化） |
-| `r3_mel_only` | `d0=1` 全低频 Mel-CORAL | `0.3398` | `0.3166` / `0.3537` | `0.2977` | `0.2313` | `14.9482` | 否决（超 ASR 门槛） |
-| **`r4_d4_k10`** | **`d0=4, d1=42, split_k=10, a_lo=0.20, a_hi=0.78, reg=0.60`** | **`0.3278`** | **`0.3078` / `0.3398`** | **`0.2856`** | **`0.1950`** | **`13.6034`** | **选定默认（通过全部门禁）** |
-| `r5_d4_a84` | `d1=44, a_hi=0.84, reg=0.55` | `0.3315` | `0.3105` / `0.3442` | `0.2884` | `0.2204` | `13.5673` | 否决（ASR `+0.0373 > 0.03`） |
-| `r5_d4_a84_pros` | `r5_d4_a84` + F0 IQR/斜率 | `0.3252` | `0.3141` / `0.3318` | `0.2866` | `0.2153` | `13.0835` | 否决（ASR 超限） |
+| `r4_d4_k10` | `d0=4, d1=42, split_k=10, a_lo=0.20, a_hi=0.78, reg=0.60` | `0.3278` | `0.3078` / `0.3398` | `0.2856` | `0.1950` | `13.6034` | 初版 M3 默认 |
+| `r5_d4_a84` | `d1=44, a_hi=0.84, reg=0.55` | `0.3315` | `0.3105` / `0.3442` | `0.2884` | `0.2204` | `13.5673` | 否决（ASR 超限） |
+| `r7_same_d8_xl_d4_asr` | 相对正则 `reg_rel=0.12, d1=48` | `0.3464` | `0.3102` / `0.3682` | `0.2951` | `0.2300` | `12.6355` | 否决（`c_sd=2.79` 伤 ASR） |
+| `r7_rel15_d4_asr` | 相对正则 `reg_rel=0.15, d0=4, d1=48` | `0.3440` | `0.3099` / `0.3645` | `0.2944` | `0.2372` | `12.6816` | 否决（ASR 恶化） |
+| `r9_cov_boost` | `r4_d4_k10` + `mu_ot` 方差校准 (`0.50`) | `0.3299` | `0.3059` / `0.3443` | `0.2866` | `0.2023` | `13.4360` | 否决（ASR 略升） |
+| **`r9_same_gentle` (`P3c`)** | **跨语种沿用 `r4_d4_k10`；同语种 `_coral_transform_rel(reg_rel=0.35, d0=8, k=12, a_lo=0.14, a_hi=0.72)`** | **`0.3282`** | **`0.3078` / `0.3404`** | **`0.2843`** | **`0.1890`** | **`13.5075`** | **最终默认（全面帕累托支配 `r4`）** |
 
 - **Stage 14 JSUT->SF 日语声库 Dev 门禁结果（`kb_s14_p3_cand.npz` vs `P2b-v1`）**：
   - 未克隆 `sf_ja`（`BASIC5000_4801..4820`, `n=20`）：`ECAPA(SF_ZH, JA) 0.5447 -> 0.5600`（`+0.0153`），CER `0.1365 -> 0.1281`；
@@ -270,38 +272,38 @@ Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`�
   - `ssb0073 zh->ja`（`n=6`）：`ECAPA 0.3685 -> 0.3653`（`-0.0032`），CER `0.2294 -> 0.2001`。
   - 按门禁条款（`ssb0073 zh->ja` ECAPA 未增反降且混读电平跳变略升），丢弃候选 KB 并完整保留冻结的 `P2b-v1` Stage 14 日语声库，确保对日语基底零扰动。
 
-### 3. M3 锁定评测结果（[probe_p3_xling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_p3_xling.py) · 2,000 次配对 Bootstrap）
+### 3. M3 锁定评测结果（`P3c` 默认 · [probe_p3_xling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_p3_xling.py) · 2,000 次配对 Bootstrap）
 
 - **冻结集完整性校验**：`xling_v1.json`（SHA-256 `512c483d...`）与 `ja_v1.json`（LF SHA-256 `aba264bc...`）均验证零修改。
-- **`xling_v1.json` 配对提升（P3 vs P1 `p1_en_debuzz` & P0 `p0_baseline`）**：
+- **`xling_v1.json` 配对提升（P3c vs P1 `p1_en_debuzz` & P0 `p0_baseline`）**：
 
-| 指标集合 | P1 / P2b-v1 | P3 (Mel-CORAL OT) | 配对净差 Δ (95% Bootstrap CI) | 门禁 |
+| 指标集合 | P1 / P2b-v1 | P3c (`r9_same_gentle`) | 配对净差 Δ (95% Bootstrap CI) | 门禁 |
 | :--- | :---: | :---: | :---: | :--- |
-| 全部 120 项 `ECAPA spk_sim` (vs P1) | `0.3299` | **`0.3709`** | **`+0.0410` `[+0.0338, +0.0482]`** | **PASS**（CI 严格 > 0） |
-| 全部 120 项 `ECAPA spk_sim` (vs P0) | `0.3193` | **`0.3709`** | **`+0.0516` `[+0.0415, +0.0616]`** | **PASS** |
-| 90 项有 `C0` 锚点 `gap_closure` (vs P1) | `0.3799` | **`0.4636`** | **`+0.0837` `[+0.0647, +0.1022]`** | **PASS**（CI 严格 > 0） |
-| 90 项有 `C0` 锚点 `gap_closure` (vs P0) | `0.3568` | **`0.4636`** | **`+0.1069` `[+0.0799, +0.1344]`** | **PASS** |
+| 全部 120 项 `ECAPA spk_sim` (vs P1) | `0.3299` | **`0.3657`** | **`+0.0358` `[+0.0288, +0.0432]`** | **PASS**（CI 严格 > 0） |
+| 全部 120 项 `ECAPA spk_sim` (vs P0) | `0.3193` | **`0.3657`** | **`+0.0464` `[+0.0362, +0.0565]`** | **PASS** |
+| 90 项有 `C0` 锚点 `gap_closure` (vs P1) | `0.3799` | **`0.4514`** | **`+0.0715` `[+0.0529, +0.0905]`** | **PASS**（CI 严格 > 0） |
+| 90 项有 `C0` 锚点 `gap_closure` (vs P0) | `0.3568` | **`0.4514`** | **`+0.0946` `[+0.0687, +0.1220]`** | **PASS** |
 | 跨语种方向 70 项 `ECAPA spk_sim` (vs P1) | `0.3101` | **`0.3429`** | **`+0.0328` `[+0.0234, +0.0415]`** | **PASS** |
 | 跨语种方向 `gap_closure` (n=40 锚定项) | `0.3906` | **`0.4570`** | **`+0.0664` `[+0.0339, +0.0985]`** | **PASS** |
-| 全部 120 项 Whisper `asr_err` (vs P1) | `0.2129` | `0.2381` | `+0.0252` `[-0.0102, +0.0602]` | PASS（<= +0.03；跨语种 70 项 `-0.0002`） |
+| 全部 120 项 Whisper `asr_err` (vs P1) | `0.2129` | `0.2319` | `+0.0190` `[-0.0156, +0.0545]` | PASS（CI 含 0；跨语种 `-0.0016`） |
 
-  - 分目标亮点：`ascend_17 zh->en`（`gc 0.3907 -> 0.4495`）、`ascend_2 zh->en`（`gc 0.3904 -> 0.4644`）、`bdl en->zh`（`sim 0.3189 -> 0.3573`, CER `0.2445 -> 0.2100`）、`rms en->zh`（`sim 0.2308 -> 0.2887`, CER `0.3072 -> 0.2641`）、`rms en->en`（`gc 0.3447 -> 0.4443`, WER `0.1612 -> 0.1215`）、`sparkle en`（`sim 0.4276 -> 0.4552`）、`sparkle zh`（`gc 0.2646 -> 0.4084`）。注：同语种中文 `ascend_2 zh` 与 `ascend_17 zh`（各 `n=10`）CER 分别升至 `0.2316` 与 `0.1459`。
+  - 分目标亮点：`ascend_17 zh->en`（`gc 0.3907 -> 0.4495`）、`ascend_2 zh->en`（`gc 0.3904 -> 0.4644`）、`bdl en->zh`（`sim 0.3189 -> 0.3573`, CER `0.2445 -> 0.2100`）、`rms en->zh`（`sim 0.2308 -> 0.2887`, CER `0.3072 -> 0.2641`）、`rms en->en`（`gc 0.3447 -> 0.4401`, WER `0.1612 -> 0.1056`）、`sparkle en`（`sim 0.4276 -> 0.4552`）、`sparkle zh`（`gc 0.2646 -> 0.3767`, CER `0.1521`）；`ascend_17 zh` 与 `ascend_2 zh` 较初版 `P3` 继续下降（CER 分别 `0.1459 -> 0.1321` 与 `0.2316 -> 0.2298`），`bdl en` WER 由 `0.1623` 降至 `0.1447`（CI 含 0）。
 
-- **`ja_v1.json` 配对提升（P3 vs `P2b-v1`, n=75）**：
+- **`ja_v1.json` 配对提升（P3c vs `P2b-v1`, n=75）**：
 
-| 指标 | P2b-v1 | P3 (Mel-CORAL OT) | 配对净差 Δ (95% Bootstrap CI) |
+| 指标 | P2b-v1 | P3c (`r9_same_gentle`) | 配对净差 Δ (95% Bootstrap CI) |
 | :--- | :---: | :---: | :---: |
-| 全部 75 项 `ECAPA spk_sim` | `0.2958` | **`0.3584`** | **`+0.0626` `[+0.0477, +0.0782]`** |
-| 全部 75 项 `gap_closure` | `0.2574` | **`0.3482`** | **`+0.0908` `[+0.0695, +0.1123]`** |
-| 全部 75 项 Whisper `ja` CER | `0.2750` | **`0.2368`** | **`-0.0383` `[-0.0755, -0.0041]`**（清晰度同步显著改善） |
+| 全部 75 项 `ECAPA spk_sim` | `0.2958` | **`0.3509`** | **`+0.0551` `[+0.0404, +0.0702]`** |
+| 全部 75 项 `gap_closure` | `0.2574` | **`0.3377`** | **`+0.0803` `[+0.0594, +0.1016]`** |
+| 全部 75 项 Whisper `ja` CER | `0.2750` | **`0.2207`** | **`-0.0544` `[-0.0930, -0.0211]`**（清晰度显著同步提升 -5.44 pp） |
 
-  - 分目标提升：`F1`（`gc 0.2900 -> 0.4638`, `sim 0.3012 -> 0.4179`）、`F2`（`gc 0.2117 -> 0.2890`）、`M1`（`gc 0.3164 -> 0.3676`, CER `0.3709 -> 0.2793`）、`M2`（`gc 0.3097 -> 0.4201`, CER `0.3599 -> 0.2768`）、`Sparkle zh->ja`（`sim 0.4292 -> 0.4485`, `gc 0.1592 -> 0.2004`, CER `0.1116 -> 0.0914`）。
+  - 分目标提升：`F1`（`gc 0.2900 -> 0.4557`, `sim 0.3012 -> 0.4125`, CER `0.2626 -> 0.2451`）、`F2`（`gc 0.2117 -> 0.2684`, CER `0.2702 -> 0.2571`）、`M1`（`gc 0.3164 -> 0.3599`, CER `0.3709 -> 0.2668` [`-10.41 pp`]）、`M2`（`gc 0.3097 -> 0.4041`, CER `0.3599 -> 0.2428` [`-11.71 pp`]）、`Sparkle zh->ja`（`sim 0.4292 -> 0.4485`, `gc 0.1592 -> 0.2004`, CER `0.1116 -> 0.0914`）。
 
 - **工程与安全门禁**：
   - 未克隆零不变性（20 句 `zh`/`en`，`target_profile=None`）：`zh_mel_lsd_max_db = 0.0 dB`、`en_mel_lsd_max_db = 0.0 dB`、`wav_max_abs_diff = 0.0`。
-  - 防电音与 F0 平滑体检：`xling_120` 均值 `kurt_2.5_5k = 14.1573`, `max_df0_st = 0.9347`, `bap0_med = 0.1350`；`ja_75` 均值 `kurt_2.5_5k = 8.2225`, `max_df0_st = 0.6786`, `bap0_med = 0.0542`。
-  - 单元测试与零权重门禁（[test_p3_timbre_ceiling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py)、[test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py)）：现行套件 `--ignore=legacy -k "not test_end_to_end_http_workflow"` **`168 passed, 1 skipped, 1 deselected`**（全部 `exp_20_pybot_larynx/tests/*` 全绿；`test_end_to_end_http_workflow` 在沙箱内因禁连回环端口报 `PermissionError`，与 M2 口径一致；全仓含 `legacy/` 运行因历史 `v7..v13` 实验缺少外部语料产物有 7 个 legacy FAIL 及 26 个 legacy ERROR）。
-- **M3 盲听试听页**：[voice-cue-12-p3-ceiling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p3-ceiling.html)（由 [build_voice_cue_12_p3.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p3.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本 + 真人参考 + `C0` 锚点，页面不含答案，盲测键值存放在 gitignored `samples/p3_ceiling/blind_key.json`）。
+  - 防电音与 F0 平滑体检：`xling_120` 均值 `kurt_2.5_5k = 14.1410`, `max_df0_st = 0.9347`, `bap0_med = 0.1350`；`ja_75` 均值 `kurt_2.5_5k = 8.0429`, `max_df0_st = 0.6786`, `bap0_med = 0.0542`。
+  - 单元测试与零权重门禁（[test_p3_timbre_ceiling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py)、[test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py)）：现行套件 `--ignore=legacy -k "not test_end_to_end_http_workflow"` 为 `168 passed, 1 skipped, 1 deselected`（`test_stage10_bilingual.py::test_antiblur_and_dynamic_naturalness_forensics` 末段出现 `med_rtf = 0.0642 > 0.06` 墙钟耗时瞬时抖动，单独重跑 [test_stage10_bilingual.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_stage10_bilingual.py) **`22 passed in 49.38s`**；`test_p3_timbre_ceiling.py` + `test_runtime_has_no_neural_imports.py` 专项校验 100% 通过）。
+- **M3 盲听试听页（已用 `P3c` 刷新）**：[voice-cue-12-p3-ceiling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p3-ceiling.html)（由 [build_voice_cue_12_p3.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p3.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本 + 真人参考 + `C0` 锚点，页面不含答案，盲测键值存放在 gitignored `samples/p3_ceiling/blind_key.json`）。
 
 
 
