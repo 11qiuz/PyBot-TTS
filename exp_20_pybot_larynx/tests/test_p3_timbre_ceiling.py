@@ -17,6 +17,7 @@ from exp_20_pybot_larynx.clone.xling_profile import (
     SF_S13_JA_POOL_PATH,
     SF_S13_ZH_POOL_PATH,
     XlingCloneConfig,
+    _coral_transform_rel,
     apply_xling_clone_to_control,
     load_sf_s13_source_profile,
 )
@@ -188,6 +189,46 @@ class TestP3TimbreCeiling(unittest.TestCase):
             )
             self.assertGreater(len(rec.wav_bytes), 4000)
             self.assertLess(rec.f0_median_hz, 170.0)
+
+    def test_coral_transform_rel_scale_invariance_and_same_lang_path(self) -> None:
+        rng = np.random.default_rng(2026)
+        # 1. Realistic low-variance upper-Mel dims (std ~ 0.2 -> 0.4): relative reg preserves covariance scaling
+        xs = rng.normal(0.0, 1.0, size=(300, 6))
+        xs[:, 5] *= 0.20
+        xt = rng.normal(0.5, 1.0, size=(300, 6))
+        xt[:, 5] *= 0.40
+        ms, mt, w_rel = _coral_transform_rel(xs, xt, reg_rel=0.35)
+        self.assertEqual(ms.shape, (6,))
+        self.assertEqual(mt.shape, (6,))
+        self.assertEqual(w_rel.shape, (6, 6))
+        self.assertTrue(np.all(np.isfinite(w_rel)))
+        self.assertGreater(float(abs(w_rel[5, 5])), 1.50)
+
+        # 2. Near-zero degenerate variance dims (below 1e-4 floor) remain finite and well-conditioned
+        xs_deg = xs.copy()
+        xt_deg = xt.copy()
+        xs_deg[:, 5] *= 1e-3
+        xt_deg[:, 5] *= 1.5e-3
+        _, _, w_deg = _coral_transform_rel(xs_deg, xt_deg, reg_rel=0.35)
+        self.assertTrue(np.all(np.isfinite(w_deg)))
+        self.assertLess(float(np.max(np.abs(w_deg))), 10.0)
+
+        w1, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV)
+        w2, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV2)
+        prof = extract_clone_profile([w1, w2], name="ssb_same", profile_id="ssb_same", orig_sr_hint=SR)
+        wav_zh, c_zh, meta_zh = synthesize_multilingual_native(
+            "今天天气真好，我们去公园散步吧。",
+            seam_params=DEFAULT_SEAM_PARAMS,
+            target_profile=prof,
+            xling_clone=True,
+            target_enroll_lang="zh",
+            return_events=True,
+            seed=2026,
+        )
+        self.assertTrue(check_wav_sanity(wav_zh, SR, expected_sr=SR)["ok"])
+        self.assertTrue(bool(meta_zh["clone"].get("mel_coral_ot")))
+        self.assertFalse(bool(meta_zh["clone"].get("is_cross_lingual")))
+        self.assertTrue(np.all(np.isfinite(c_zh.log_env)))
 
 
 if __name__ == "__main__":

@@ -89,6 +89,13 @@ class XlingCloneConfig:
     mel_coral_alpha_lo: float = 0.20
     mel_coral_alpha_hi: float = 0.78
     mel_coral_reg: float = 0.60
+    # P3c: Scale-invariant same-language Mel-CORAL OT protecting F1-F2 & consonants
+    mel_coral_same_rel: bool = True
+    mel_coral_same_d0: int = 8
+    mel_coral_same_split_k: int = 12
+    mel_coral_same_alpha_lo: float = 0.14
+    mel_coral_same_alpha_hi: float = 0.72
+    mel_coral_same_reg_rel: float = 0.35
 
 
 DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
@@ -387,6 +394,32 @@ def _group_language_spans(events: Sequence[PhoneEvent], n_fr: int) -> list[tuple
 _MEL_CORAL_CACHE: OrderedDict[tuple[Any, ...], tuple[np.ndarray, np.ndarray]] = OrderedDict()
 
 
+def _coral_transform_rel(
+    x_src: np.ndarray,
+    x_tgt: np.ndarray,
+    reg_rel: float = 0.35,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Scale-invariant CORAL covariance OT using diagonal-relative shrinkage."""
+    xs = np.asarray(x_src, dtype=np.float64)
+    xt = np.asarray(x_tgt, dtype=np.float64)
+    ms = np.mean(xs, axis=0)
+    mt = np.mean(xt, axis=0)
+    cs_raw = np.cov((xs - ms).T)
+    ct_raw = np.cov((xt - mt).T)
+    if cs_raw.ndim == 0:
+        cs_raw = np.array([[float(cs_raw)]], dtype=np.float64)
+        ct_raw = np.array([[float(ct_raw)]], dtype=np.float64)
+    ds = np.maximum(np.diag(cs_raw), 1e-4)
+    dt = np.maximum(np.diag(ct_raw), 1e-4)
+    rr = float(np.clip(reg_rel, 1e-4, 0.99))
+    cs = (1.0 - rr) * cs_raw + rr * np.diag(ds)
+    ct = (1.0 - rr) * ct_raw + rr * np.diag(dt)
+    es, vs = np.linalg.eigh(cs)
+    et, vt = np.linalg.eigh(ct)
+    w = ((vs * (np.maximum(es, 1e-4) ** -0.5)) @ vs.T) @ ((vt * (np.maximum(et, 1e-4) ** 0.5)) @ vt.T)
+    return ms.astype(np.float64), mt.astype(np.float64), w.astype(np.float64)
+
+
 def _get_mel_coral_ot_mats(
     src_prof: VoiceCloneProfile,
     tgt_prof: VoiceCloneProfile,
@@ -394,6 +427,7 @@ def _get_mel_coral_ot_mats(
     d0: int,
     d1: int,
     reg: float,
+    use_rel_reg: bool = False,
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """Compute cached split-band VTLN-warped Mel-DCT covariance OT transform `(mt, w_ot)`."""
     src_pool = getattr(src_prof, "voiced_pool", None)
@@ -405,7 +439,7 @@ def _get_mel_coral_ot_mats(
         return None
 
     tgt_tag = f"pool:{tgt_pool['pool_hash']}" if has_tgt_pool else f"cb:{hash(tgt_cb)}"
-    key = (str(src_pool["pool_hash"]), tgt_tag, int(d0), int(d1), round(float(reg), 4))
+    key = (str(src_pool["pool_hash"]), tgt_tag, int(d0), int(d1), round(float(reg), 4), bool(use_rel_reg))
     hit = _MEL_CORAL_CACHE.get(key)
     if hit is not None:
         _MEL_CORAL_CACHE.move_to_end(key)
@@ -430,7 +464,10 @@ def _get_mel_coral_ot_mats(
         src_env = _warp_log_env_3formant(src_env, knots_3f[0], knots_3f[1], sr=SR, n_fft=N_FFT)
     m_src_sub = log_env_to_mel_dct(src_env, n_dim=48, sr=SR)[:, d0:d1]
     m_tgt_sub = m_tgt_all[:, d0:d1]
-    _, mt, w_ot = _coral_transform(m_src_sub, m_tgt_sub, reg=float(reg))
+    if use_rel_reg:
+        _, mt, w_ot = _coral_transform_rel(m_src_sub, m_tgt_sub, reg_rel=float(reg))
+    else:
+        _, mt, w_ot = _coral_transform(m_src_sub, m_tgt_sub, reg=float(reg))
     res = (mt, w_ot)
     _MEL_CORAL_CACHE[key] = res
     while len(_MEL_CORAL_CACHE) > 32:
@@ -445,6 +482,7 @@ def _apply_mel_coral_ot(
     *,
     strength: float,
     cfg: XlingCloneConfig,
+    is_xling: bool = True,
 ) -> tuple[LarynxControl, bool]:
     """Apply CMN-invariant split-band Mel-DCT covariance OT preserving mean LTAS and F1-F2."""
     if not bool(cfg.mel_coral_ot) or strength <= 0.15:
@@ -452,14 +490,23 @@ def _apply_mel_coral_ot(
     vm = ctrl.voiced & (ctrl.f0_hz > 40.0)
     if int(np.count_nonzero(vm)) < 8:
         return ctrl, False
-    d0 = max(1, min(46, int(cfg.mel_coral_d0)))
+
+    use_same_rel = (not is_xling) and bool(cfg.mel_coral_same_rel)
+    raw_d0 = int(cfg.mel_coral_same_d0 if use_same_rel else cfg.mel_coral_d0)
+    d0 = max(1, min(46, raw_d0))
     d1 = max(d0 + 2, min(48, int(cfg.mel_coral_d1)))
+    reg_v = float(cfg.mel_coral_same_reg_rel if use_same_rel else cfg.mel_coral_reg)
+    split_k = int(cfg.mel_coral_same_split_k if use_same_rel else cfg.mel_coral_split_k)
+    alpha_lo = float(cfg.mel_coral_same_alpha_lo if use_same_rel else cfg.mel_coral_alpha_lo)
+    alpha_hi = float(cfg.mel_coral_same_alpha_hi if use_same_rel else cfg.mel_coral_alpha_hi)
+
     mats = _get_mel_coral_ot_mats(
         src_pool_prof,
         tgt_prof,
         d0=d0,
         d1=d1,
-        reg=float(cfg.mel_coral_reg),
+        reg=reg_v,
+        use_rel_reg=use_same_rel,
     )
     if mats is None:
         return ctrl, False
@@ -474,11 +521,10 @@ def _apply_mel_coral_ot(
 
     m_ot = mt + (m_in - mt) @ w_ot
     s_w = float(np.clip((strength - 0.15) / 0.75, 0.0, 1.0))
-    alpha_vec = np.full(d1 - d0, float(cfg.mel_coral_alpha_hi) * s_w, dtype=np.float64)
-    split_k = int(cfg.mel_coral_split_k)
+    alpha_vec = np.full(d1 - d0, alpha_hi * s_w, dtype=np.float64)
     if split_k > d0:
         n_lo = min(split_k - d0, d1 - d0)
-        alpha_vec[:n_lo] = float(cfg.mel_coral_alpha_lo) * s_w
+        alpha_vec[:n_lo] = alpha_lo * s_w
 
     d_mel = np.zeros_like(m_q_all)
     d_mel[:, d0:d1] = (m_ot - m_in) * alpha_vec[None, :]
@@ -516,7 +562,9 @@ def _clone_single_run(
         )
         if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
             slew_limit_voiced_f0(c_out.f0_hz, c_out.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
-        c_out, mel_coral_applied = _apply_mel_coral_ot(c_out, src_prof, tgt_prof, strength=float(strength), cfg=cfg)
+        c_out, mel_coral_applied = _apply_mel_coral_ot(
+            c_out, src_prof, tgt_prof, strength=float(strength), cfg=cfg, is_xling=False
+        )
         return c_out, eff_ph, {
             **clone_meta,
             "src_profile_id": src_prof.profile_id,
@@ -559,7 +607,9 @@ def _clone_single_run(
     if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
         slew_limit_voiced_f0(c_full.f0_hz, c_full.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
 
-    c_full, mel_coral_applied = _apply_mel_coral_ot(c_full, src_pool_prof, adapted_tgt, strength=eff_s, cfg=cfg)
+    c_full, mel_coral_applied = _apply_mel_coral_ot(
+        c_full, src_pool_prof, adapted_tgt, strength=eff_s, cfg=cfg, is_xling=True
+    )
     return c_full, eff_ph, {
         **clone_meta,
         "src_profile_id": src_prof.profile_id,
