@@ -1,0 +1,1522 @@
+{
+  "schema": 1,
+  "name": "ko_v1",
+  "seed": 2026,
+  "kss_downloaded_rows": 5510,
+  "excluded_train_ids": [
+    "KSS_0006_1736",
+    "KSS_0006_1737",
+    "KSS_0006_1738",
+    "KSS_0006_1739",
+    "KSS_0006_1740",
+    "KSS_0006_1741",
+    "KSS_0006_1742",
+    "KSS_0006_1743",
+    "KSS_0006_1744",
+    "KSS_0006_1745",
+    "KSS_0006_1746",
+    "KSS_0006_1747",
+    "KSS_0006_1748",
+    "KSS_0006_1749",
+    "KSS_0006_1750",
+    "KSS_0006_1751",
+    "KSS_0006_1752",
+    "KSS_0006_1753",
+    "KSS_0006_1754",
+    "KSS_0006_1755",
+    "KSS_0006_1756",
+    "KSS_0006_1757",
+    "KSS_0006_1758",
+    "KSS_0006_1759",
+    "KSS_0006_1760",
+    "KSS_0006_1761",
+    "KSS_0006_1762",
+    "KSS_0006_1763",
+    "KSS_0006_1764",
+    "KSS_0006_1765",
+    "KSS_0006_1766",
+    "KSS_0006_1767",
+    "KSS_0006_1768",
+    "KSS_0006_1769",
+    "KSS_0006_1770",
+    "KSS_0006_1771",
+    "KSS_0006_1772",
+    "KSS_0006_1773",
+    "KSS_0006_1774",
+    "KSS_0006_1775",
+    "KSS_0006_1776",
+    "KSS_0006_1777",
+    "KSS_0006_1778",
+    "KSS_0006_1779",
+    "KSS_0006_1780",
+    "KSS_0006_1781",
+    "KSS_0006_1782",
+    "KSS_0006_1783",
+    "KSS_0006_1784",
+    "KSS_0006_1785",
+    "KSS_0006_1786",
+    "KSS_0006_1787",
+    "KSS_0006_1788",
+    "KSS_0006_1789",
+    "KSS_0006_1790",
+    "KSS_0006_1791",
+    "KSS_0006_1792",
+    "KSS_0006_1793",
+    "KSS_0006_1794",
+    "KSS_0006_1795",
+    "KSS_0006_1796",
+    "KSS_0006_1797",
+    "KSS_0006_1798",
+    "KSS_0006_1799",
+    "KSS_0006_1800",
+    "KSS_0006_1801",
+    "KSS_0006_1802",
+    "KSS_0006_1803",
+    "KSS_0006_1804",
+    "KSS_0006_1805",
+    "KSS_0006_1806",
+    "KSS_0006_1807",
+    "KSS_0006_1808",
+    "KSS_0006_1809",
+    "KSS_0006_1810",
+    "KSS_0006_1811",
+    "KSS_0006_1812",
+    "KSS_0006_1813",
+    "KSS_0006_1814",
+    "KSS_0006_1815",
+    "KSS_0006_1816",
+    "KSS_0006_1817",
+    "KSS_0006_1818",
+    "KSS_0006_1819",
+    "KSS_0006_1820",
+    "KSS_0006_1821",
+    "KSS_0006_1822",
+    "KSS_0006_1823",
+    "KSS_0006_1824",
+    "KSS_0006_1825",
+    "KSS_0006_1826",
+    "KSS_0006_1827",
+    "KSS_0006_1828",
+    "KSS_0006_1829",
+    "KSS_0006_1830",
+    "KSS_0006_1831",
+    "KSS_0006_1832",
+    "KSS_0006_1833",
+    "KSS_0006_1834",
+    "KSS_0006_1835"
+  ],
+  "text_list_hashes": {
+    "xling_zh_to_ko_sha256": "4616d9f0c8be2d9bf60c8c5af6a15cb74d021e88272fe8dae1f0e3fa08ce941e",
+    "sf_ko_seam_sha256": "e8bbbc45344a6bfead38c7bf40db003996853a317a6cd0b0f9ae0fbdf77de237"
+  },
+  "kss_heldout": [
+    {
+      "id": "KSS_0006_1736",
+      "text": "그 두 섬은 다리로 연결되어 있다.",
+      "expanded_text": "그 두 섬은 다리로 연결되어 있다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1736.wav",
+      "duration_s": 3.437,
+      "sha256": "84782f68e1e1fdfeb396351c879af94eaa85f55fb4e164e660696a8d260e767d"
+    },
+    {
+      "id": "KSS_0006_1738",
+      "text": "고기가 참 연하네요.",
+      "expanded_text": "고기가 참 연하네요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1738.wav",
+      "duration_s": 2.508,
+      "sha256": "92ff1b48fb7dc89157876d3e3ed8d2e8d8be070d854ccfda183b0a8ca73cc301"
+    },
+    {
+      "id": "KSS_0006_1740",
+      "text": "이 노래는 연인들이 같이 부르기에 좋아.",
+      "expanded_text": "이 노래는 연인들이 같이 부르기에 좋아.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1740.wav",
+      "duration_s": 3.809,
+      "sha256": "ee0371a4b0311bc5ccf5c3fb08e80ab03622782fe369da06d5ed4f9ee800526a"
+    },
+    {
+      "id": "KSS_0006_1742",
+      "text": "저는 연주할 줄 아는 악기가 하나도 없어요.",
+      "expanded_text": "저는 연주할 줄 아는 악기가 하나도 없어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1742.wav",
+      "duration_s": 3.994,
+      "sha256": "2cad858299ad73085e20178faa1645fe381d57aee03870fd69c4ac35760f5f4e"
+    },
+    {
+      "id": "KSS_0006_1744",
+      "text": "연필로 써도 됩니까?",
+      "expanded_text": "연필로 써도 됩니까?",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1744.wav",
+      "duration_s": 2.369,
+      "sha256": "b19643cbc570375d618b91e7f836bc504e3e4d1c6a9cfb732a08e3982a466f22"
+    },
+    {
+      "id": "KSS_0006_1746",
+      "text": "대통령이 국회의원들 앞에서 연설을 했다.",
+      "expanded_text": "대통령이 국회의원들 앞에서 연설을 했다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1746.wav",
+      "duration_s": 3.994,
+      "sha256": "9c0557602cd0dccd9754e36163ea665738731db7383effd943333889cb5ceacc"
+    },
+    {
+      "id": "KSS_0006_1748",
+      "text": "그 사람의 인생은 불행의 연속이었다.",
+      "expanded_text": "그 사람의 인생은 불행의 연속이었다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1748.wav",
+      "duration_s": 4.018,
+      "sha256": "d43664657057fdf0c595bd2f1165c685cb3c9264928598b024323ff1dc6df2d7"
+    },
+    {
+      "id": "KSS_0006_1750",
+      "text": "사실 대부분의 연예인들은 수입이 많지 않다.",
+      "expanded_text": "사실 대부분의 연예인들은 수입이 많지 않다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1750.wav",
+      "duration_s": 4.529,
+      "sha256": "2e79ac9a3826f7b7a942eb0934c62c2bdfaa1abbdd75974e855b2f63e4a0e85e"
+    },
+    {
+      "id": "KSS_0006_1752",
+      "text": "옆집은 다음 달에 이사 간대요.",
+      "expanded_text": "옆집은 다음 달에 이사 간대요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1752.wav",
+      "duration_s": 3.251,
+      "sha256": "5761387b093eb31a332520aff0aa68b59fc236299a1c243b56f309ee2dd4dade"
+    },
+    {
+      "id": "KSS_0006_1754",
+      "text": "오랜만에 달리기를 했더니 옆구리가 아파요.",
+      "expanded_text": "오랜만에 달리기를 했더니 옆구리가 아파요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1754.wav",
+      "duration_s": 4.227,
+      "sha256": "df7a1c4be0879287ad68284cd275b754c7773054c7b72c82b2f6366a1deee5a9"
+    },
+    {
+      "id": "KSS_0006_1756",
+      "text": "런던에 도착하면 엽서 보내는 거 잊지 마.",
+      "expanded_text": "런던에 도착하면 엽서 보내는 거 잊지 마.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1756.wav",
+      "duration_s": 4.041,
+      "sha256": "5e88ac51f9b3e9b2929209f20cb7a56ad0f8782a472ca72aa71349a60c295547"
+    },
+    {
+      "id": "KSS_0006_1758",
+      "text": "여러 나라를 가 보고 싶어요.",
+      "expanded_text": "여러 나라를 가 보고 싶어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1758.wav",
+      "duration_s": 2.787,
+      "sha256": "3b48ad21426ce1d73a16da4ecc64ab8fd083e32ec73fc2eaff3378e21930d163"
+    },
+    {
+      "id": "KSS_0006_1760",
+      "text": "라면은 여럿이 먹으면 더 맛있는 거 같아.",
+      "expanded_text": "라면은 여럿이 먹으면 더 맛있는 거 같아.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1760.wav",
+      "duration_s": 5.007,
+      "sha256": "d28ef384e93cdb16442cbef2b3729b06cd9fcd6f1e6205c25c2ec9f76e641e86"
+    },
+    {
+      "id": "KSS_0006_1762",
+      "text": "여름철에는 음식이 쉽게 상한다.",
+      "expanded_text": "여름철에는 음식이 쉽게 상한다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1762.wav",
+      "duration_s": 3.298,
+      "sha256": "8c26693a2b03c11ba8cf106a1726187458d388dc175487e272e9c16a465e700c"
+    },
+    {
+      "id": "KSS_0006_1764",
+      "text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다.",
+      "expanded_text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1764.wav",
+      "duration_s": 4.273,
+      "sha256": "e6cd1a4ad30be98493fae8ff60c21af726ab4319d799ec631ca0e7cc90d6aad8"
+    },
+    {
+      "id": "KSS_0006_1766",
+      "text": "당신이 여성으로서는 처음 뽑힌 거라고 들었습니다.",
+      "expanded_text": "당신이 여성으로서는 처음 뽑힌 거라고 들었습니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1766.wav",
+      "duration_s": 4.366,
+      "sha256": "a19a2ead95d4e81f11f18cf0505d09e85918509ffe3a7768f5c6e0fa0d40e61e"
+    },
+    {
+      "id": "KSS_0006_1768",
+      "text": "그들은 가난했지만 행복했다.",
+      "expanded_text": "그들은 가난했지만 행복했다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1768.wav",
+      "duration_s": 3.437,
+      "sha256": "4a68acfaf8b8d0bb9cfad0607a648926b34f4f37361344336929a0b896aba413"
+    },
+    {
+      "id": "KSS_0006_1770",
+      "text": "여자가 왜 여우나 곰과 상관이 있는 거예요?",
+      "expanded_text": "여자가 왜 여우나 곰과 상관이 있는 거예요?",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1770.wav",
+      "duration_s": 3.855,
+      "sha256": "8b9d04fc119f76a2c0f2c524f47385397c524b19e97864df8ec2b5ff565c67b9"
+    },
+    {
+      "id": "KSS_0006_1772",
+      "text": "건강해야 일도 할 수 있죠.",
+      "expanded_text": "건강해야 일도 할 수 있죠.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1772.wav",
+      "duration_s": 3.019,
+      "sha256": "a0df0f0a03413e9fb9c19d8524e96e379c38948a829ba133ae38e039c41551ca"
+    },
+    {
+      "id": "KSS_0006_1774",
+      "text": "긴장하지 말고 여유를 가져.",
+      "expanded_text": "긴장하지 말고 여유를 가져.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1774.wav",
+      "duration_s": 3.158,
+      "sha256": "dba59ced9d98269152a42eda5118715b0fb7cb2b65ed8869270ac8d4ce6bade5"
+    },
+    {
+      "id": "KSS_0006_1776",
+      "text": "예산이 부족한데 어떡하죠?",
+      "expanded_text": "예산이 부족한데 어떡하죠?",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1776.wav",
+      "duration_s": 3.437,
+      "sha256": "3555758e727fae4c473871ba46a6c3a2015b702fc27b21e4f0be4d80187d798f"
+    },
+    {
+      "id": "KSS_0006_1778",
+      "text": "오늘 밤에는 소나기가 예상됩니다.",
+      "expanded_text": "오늘 밤에는 소나기가 예상됩니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1778.wav",
+      "duration_s": 3.205,
+      "sha256": "b6f4deab8f827ff7312ed158e1dad1914ec8fedb6aadc49a75afbb5ea01c377e"
+    },
+    {
+      "id": "KSS_0006_1780",
+      "text": "그 다음 장 예습해 오세요.",
+      "expanded_text": "그 다음 장 예습해 오세요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1780.wav",
+      "duration_s": 2.926,
+      "sha256": "41d316c4bc0e67a3832ed5b37568ce6f1eef224cae809ab606ac848b179c39be"
+    },
+    {
+      "id": "KSS_0006_1782",
+      "text": "저는 예술에 대해 아는 게 없어요.",
+      "expanded_text": "저는 예술에 대해 아는 게 없어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1782.wav",
+      "duration_s": 3.669,
+      "sha256": "ea63640be796d75d17cb9104699626ea18b88cd7c0743ad56edacbedebe21b2b"
+    },
+    {
+      "id": "KSS_0006_1784",
+      "text": "이 아이에게서 예술적 재능이 엿보입니다.",
+      "expanded_text": "이 아이에게서 예술적 재능이 엿보입니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1784.wav",
+      "duration_s": 4.412,
+      "sha256": "df8bf4e1d50a8301c7361d7c2ab6fb85e8d80a9c46d885183fbb621b26ea4a9a"
+    },
+    {
+      "id": "KSS_0006_1786",
+      "text": "그 노래를 들으면 옛 추억이 떠오른다.",
+      "expanded_text": "그 노래를 들으면 옛 추억이 떠오른다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1786.wav",
+      "duration_s": 4.134,
+      "sha256": "c5d704e1437e43555788fecbe6f156c972bfb93431ad43ba9ee530aac8489dd1"
+    },
+    {
+      "id": "KSS_0006_1788",
+      "text": "돈이 없어요.",
+      "expanded_text": "돈이 없어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1788.wav",
+      "duration_s": 2.044,
+      "sha256": "1c5fa5e1389e28ffc5c1bb8f56c2160a2846102b1997146299c0ed5ed3d9b6a7"
+    },
+    {
+      "id": "KSS_0006_1790",
+      "text": "요 근처 아무 데나 내려주세요.",
+      "expanded_text": "요 근처 아무 데나 내려주세요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1790.wav",
+      "duration_s": 3.158,
+      "sha256": "28079430d23b6de3e9198e2aa9b706187e2169e8f170073e8fa4bb8ec18e307d"
+    },
+    {
+      "id": "KSS_0006_1792",
+      "text": "우리는 경찰에 도움을 요청했지만 소용이 없었다.",
+      "expanded_text": "우리는 경찰에 도움을 요청했지만 소용이 없었다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1792.wav",
+      "duration_s": 4.877,
+      "sha256": "0d51ba814c880fe7d2fe701e9edfbfd1ed4926274f50a86a62ac450c2d29de9e"
+    },
+    {
+      "id": "KSS_0006_1794",
+      "text": "한국의 부모들은 자식들에게 너무 많은 것을 요구하는 것 같아요.",
+      "expanded_text": "한국의 부모들은 자식들에게 너무 많은 것을 요구하는 것 같아요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1794.wav",
+      "duration_s": 5.434,
+      "sha256": "41128081d679b717658d7937c7b0156151b2509e7800c3e53d937c138019bc02"
+    },
+    {
+      "id": "KSS_0006_1796",
+      "text": "엄마, 오늘이 무슨 요일이죠?",
+      "expanded_text": "엄마, 오늘이 무슨 요일이죠?",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1796.wav",
+      "duration_s": 3.112,
+      "sha256": "4df92203458834368870b5f4de5d815af2b98fbce96a96be287797018dc19416"
+    },
+    {
+      "id": "KSS_0006_1798",
+      "text": "아이들 앞에서 욕하지 마세요.",
+      "expanded_text": "아이들 앞에서 욕하지 마세요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1798.wav",
+      "duration_s": 2.694,
+      "sha256": "43803b651bbf9bc9ab6a35de48a1cc2152a4ff56effe5aa1bebb6da9da0c5af9"
+    },
+    {
+      "id": "KSS_0006_1800",
+      "text": "그 사람은 돈에 욕심이 많아요.",
+      "expanded_text": "그 사람은 돈에 욕심이 많아요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1800.wav",
+      "duration_s": 4.087,
+      "sha256": "1b33b5336058798f420f0d93be6c0e12f93ada7f59c0281b8b7048761c09a93a"
+    },
+    {
+      "id": "KSS_0006_1802",
+      "text": "법률 용어를 보면 머리가 아파요.",
+      "expanded_text": "법률 용어를 보면 머리가 아파요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1802.wav",
+      "duration_s": 3.669,
+      "sha256": "a273e3efce926affc73662d89ac2c1b2d9328222ec329ee5cc826bf64815fdb8"
+    },
+    {
+      "id": "KSS_0006_1804",
+      "text": "그 애에게 데이트 신청할 용기가 없어요.",
+      "expanded_text": "그 애에게 데이트 신청할 용기가 없어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1804.wav",
+      "duration_s": 4.227,
+      "sha256": "4adb6c860bc40091b09fea45a0d1afa0cca74aaee7607e9dbe687e53d468e43c"
+    },
+    {
+      "id": "KSS_0006_1806",
+      "text": "엄마, 저 용돈 좀 올려 주시면 안 돼요?",
+      "expanded_text": "엄마, 저 용돈 좀 올려 주시면 안 돼요?",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1806.wav",
+      "duration_s": 3.855,
+      "sha256": "695f001ed56c724e9ea47d5d5e2fc955be2466b024e2cb640f93e0b6c65054a6"
+    },
+    {
+      "id": "KSS_0006_1808",
+      "text": "미안하지만 지금은 요리하느라 너무 바빠요.",
+      "expanded_text": "미안하지만 지금은 요리하느라 너무 바빠요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1808.wav",
+      "duration_s": 4.436,
+      "sha256": "7fc9611e3d5644ec019ac2887a09807ccf63ea2f24f948a800d09cbc4cd0af0f"
+    },
+    {
+      "id": "KSS_0006_1810",
+      "text": "요새 스트레스를 많이 받아요.",
+      "expanded_text": "요새 스트레스를 많이 받아요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1810.wav",
+      "duration_s": 3.205,
+      "sha256": "b4249fc74f07c34fe3bd5411a4f7901cb4c2346fc230ba8a13a12d4c1351260b"
+    },
+    {
+      "id": "KSS_0006_1812",
+      "text": "저는 유치원에서 한글을 배웠어요.",
+      "expanded_text": "저는 유치원에서 한글을 배웠어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1812.wav",
+      "duration_s": 3.484,
+      "sha256": "701e52445971140055dc99f9ce47d17e8e45396450157c81c522d6a8fdba9bae"
+    },
+    {
+      "id": "KSS_0006_1814",
+      "text": "올 여름은 70년대 패션이 다시 유행하고 있어요.",
+      "expanded_text": "올 여름은 칠십 년대 패션이 다시 유행하고 있어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1814.wav",
+      "duration_s": 4.598,
+      "sha256": "ff527b20b1f26b3ebe28c4dab16937e72faacdccf9753c91a3d950dda0fce624"
+    },
+    {
+      "id": "KSS_0006_1816",
+      "text": "우리 대학에는 외국인 유학생을 위한 한국어 강좌가 마련되어 있습니다.",
+      "expanded_text": "우리 대학에는 외국인 유학생을 위한 한국어 강좌가 마련되어 있습니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1816.wav",
+      "duration_s": 5.76,
+      "sha256": "277bdce3a3b0616b9642b064605ed4dd39fe2e801e3f8387a4f684bbdec3b015"
+    },
+    {
+      "id": "KSS_0006_1818",
+      "text": "떨어뜨리지 않게 유의하세요.",
+      "expanded_text": "떨어뜨리지 않게 유의하세요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1818.wav",
+      "duration_s": 3.205,
+      "sha256": "0f403aeeb2acece70d4c589e95243841c540fe602c6f9ba29a856e2977700072"
+    },
+    {
+      "id": "KSS_0006_1820",
+      "text": "의사 말로는 저한테 남은 시간이 6개월이래요.",
+      "expanded_text": "의사 말로는 저한테 남은 시간이 육 개월이래요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1820.wav",
+      "duration_s": 5.063,
+      "sha256": "17321932dd245d30a67f8e432682fb7cf98b8f76a62ef1dadbffcea2644ce3a5"
+    },
+    {
+      "id": "KSS_0006_1822",
+      "text": "육체적 고통은 얼마든지 이겨 낼 수 있습니다.",
+      "expanded_text": "육체적 고통은 얼마든지 이겨 낼 수 있습니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1822.wav",
+      "duration_s": 4.087,
+      "sha256": "4e9afcdf5912a426e26ff8732fe644b9f2fb8cb2d99fe44e05bebb3151920ccc"
+    },
+    {
+      "id": "KSS_0006_1824",
+      "text": "마라톤은 육상의 꽃이다.",
+      "expanded_text": "마라톤은 육상의 꽃이다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1824.wav",
+      "duration_s": 3.019,
+      "sha256": "4cfc15b3c9795335f74439498ce2a8b7cbc5609a99da429bc39b217850a32a13"
+    },
+    {
+      "id": "KSS_0006_1826",
+      "text": "유머는 스트레스를 해소하는 좋은 방법입니다.",
+      "expanded_text": "유머는 스트레스를 해소하는 좋은 방법입니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1826.wav",
+      "duration_s": 4.32,
+      "sha256": "f90ab8fa638166a6bd8303a909ecc458025a011dc0550d7bf35332c1721fe08b"
+    },
+    {
+      "id": "KSS_0006_1828",
+      "text": "올해는 유난히 봄이 늦어요.",
+      "expanded_text": "올해는 유난히 봄이 늦어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1828.wav",
+      "duration_s": 2.555,
+      "sha256": "bcf62173c140ca98e8c99318f4528a0e53c987ec7f8bb58c1e42afa5a37259af"
+    },
+    {
+      "id": "KSS_0006_1830",
+      "text": "우리는 유럽 시장에 진출할 계획입니다.",
+      "expanded_text": "우리는 유럽 시장에 진출할 계획입니다.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1830.wav",
+      "duration_s": 3.902,
+      "sha256": "ad323e0ec9486a59ae6d9a6038426167de095994ebd434bb81828781c607c569"
+    },
+    {
+      "id": "KSS_0006_1832",
+      "text": "아드님이 친구들과 야구를 하다 유리창을 깼어요.",
+      "expanded_text": "아드님이 친구들과 야구를 하다 유리창을 깼어요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1832.wav",
+      "duration_s": 5.388,
+      "sha256": "f3089cd18508c232a7501bc9bff233c161fe1581ad16ccac8d1c48e7167f3b81"
+    },
+    {
+      "id": "KSS_0006_1834",
+      "text": "이 두 소설은 줄거리가 유사해요.",
+      "expanded_text": "이 두 소설은 줄거리가 유사해요.",
+      "ref_wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\kss\\KSS_0006_1834.wav",
+      "duration_s": 3.484,
+      "sha256": "221cc852f8bfa18d93071f18c682eaeeb4afbae4e97d695fc5e25cc1ac35dfa8"
+    }
+  ],
+  "multi_ko_targets": {
+    "121": {
+      "speaker_id": "121",
+      "gender": "female",
+      "est_f0_hz": 236.7,
+      "enroll_lang": "ko",
+      "enroll_dur_s": 54.948,
+      "enroll_wavs": [
+        {
+          "id": "121_003_0037",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_0037.wav",
+          "text": "유열씨는 일본 국적자로 분류되면서 군대를 가지 않았다",
+          "duration_s": 5.284,
+          "sha256": "0aa05ed0c0dafdb0e5a1021834b432bf3a9cc4889d9789418c0fae4ed3a5d514"
+        },
+        {
+          "id": "121_003_2618",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_2618.wav",
+          "text": "김희석은 좋은 데 가서 술을 마시자며 강남의 고급 바로 데려갔다",
+          "duration_s": 5.492,
+          "sha256": "cab3921e6aa64eaf86f03bb8a18ae6dc242fa72b6578c9c7fbcc52244fcc2e37"
+        },
+        {
+          "id": "121_003_2962",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_2962.wav",
+          "text": "농민들을 위해 가장 절실한 의료법인 설립도 준비 중이다",
+          "duration_s": 5.543,
+          "sha256": "94dd46f6a37ba348dfe7c979c89db5be6d72b9f791c8fd050bbb12a05a51988c"
+        },
+        {
+          "id": "121_003_0543",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_0543.wav",
+          "text": "얼마 전까지만 해도 여행지를 선택할 때 음식은 이 차 조건이었다",
+          "duration_s": 6.016,
+          "sha256": "303a7a36eb736498928f15bd02efadb96fb85d4d2865e1f64589f8e215926b8e"
+        },
+        {
+          "id": "121_003_1845",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_1845.wav",
+          "text": "반잠수 선박에서 무게를 측정했던 게 만 육천 칠백 톤 정도였습니다",
+          "duration_s": 6.227,
+          "sha256": "455a1a8746aa2cb446695e7eaf278f5faccf1513c4cc18a637a2f88727511a79"
+        },
+        {
+          "id": "121_003_1499",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_1499.wav",
+          "text": "계속 신당 세력과 통합하는데 원외 민주당과 합치면 당명도 민주당이 되나",
+          "duration_s": 6.345,
+          "sha256": "c256abb8287a94dea2310db6e2ae4a6b6b2a3d394544b4b06087c86271bc80ad"
+        },
+        {
+          "id": "121_003_2310",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_2310.wav",
+          "text": "아이 찾는다고 공원 터미널 등을 위험한 줄도 모르고 헤매고 다녔다고 말했다",
+          "duration_s": 6.563,
+          "sha256": "967322e925134b4e8770c2b58bbcd7d094551be7c0e3286d0920515dc24a997f"
+        },
+        {
+          "id": "121_003_0527",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_0527.wav",
+          "text": "인류 역사 시초에 한 영적 피조물이 전능하신 하느님을 반역했습니다",
+          "duration_s": 6.584,
+          "sha256": "924e82ae21135b645a01fc07002d99c77aa868e6f62e128902ddd8e8088dfd0e"
+        },
+        {
+          "id": "121_003_0700",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\enroll\\121_003_0700.wav",
+          "text": "임금을 삭감했는데 유 월 이후에 해고되면 퇴직금까지 반토막난다",
+          "duration_s": 6.894,
+          "sha256": "e369d29da8ec86378e145e6a809d4ceac100d67411482240210e8626b46fe576"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "121_003_2650",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_2650.wav",
+          "text": "그녀는 그 과정을 힘들어 하지 않고 재밌게 받아들인다",
+          "duration_s": 5.331,
+          "sha256": "d5d3f328a484bb880669c1d39f3336631a7014703250da587b0618e533a9ecd2"
+        },
+        {
+          "id": "121_003_1763",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_1763.wav",
+          "text": "언제 이 뚜껑이 들끓어서 열릴까하는 게 시간문제였거든요",
+          "duration_s": 5.495,
+          "sha256": "4d005c36478cbc7ecbaaa82978e9f7f034080de7c9a5263897bbd551a029f939"
+        },
+        {
+          "id": "121_003_0465",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_0465.wav",
+          "text": "그래야 아내가 내게서 위로와 힘을 얻을 수 있을 거라고 생각했거든요",
+          "duration_s": 5.902,
+          "sha256": "4cb0dc8cf32ac15bde7082298283fa4c7312b309280fb97779c7685229fa85a4"
+        },
+        {
+          "id": "121_003_2994",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_2994.wav",
+          "text": "매장 곳곳에는 땡큐 세일 입간판과 영업종료 안내문이 세워졌다",
+          "duration_s": 6.152,
+          "sha256": "0eb90b64ad8897b00000feef87b29c9c07733808de45f807aae96f372886077a"
+        },
+        {
+          "id": "121_003_2684",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_2684.wav",
+          "text": "도시의 사람들은 나무와 자원을 확보하기 위해 아프리카 밀림을 파괴해 나갔다",
+          "duration_s": 6.327,
+          "sha256": "36f2a23664e140cee6e176dcbbfbfab781f22afcf206807d4d60c277018f0bdb"
+        },
+        {
+          "id": "121_003_1720",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_1720.wav",
+          "text": "약 백 명의 성경 연구생이 포즈디쇼브체 마을에서 모였습니다",
+          "duration_s": 6.527,
+          "sha256": "071cd81af564b5ac25efd68be8876845133bb6ffc309ffa3d13a21bbe53c19e5"
+        },
+        {
+          "id": "121_003_2481",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_2481.wav",
+          "text": "시는 조선소 개발에 막대한 예산이 들어가 마땅한 대책을 내놓지 못하고 있다",
+          "duration_s": 6.564,
+          "sha256": "ae11fdc4c489a709dd1eec37f0770cadb99da5d6d1dfd52665ce69a32877d529"
+        },
+        {
+          "id": "121_003_2469",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_2469.wav",
+          "text": "김성현씨를 매개하지 않고서도 차씨와 최씨 사이의 연결고리는 다양하다",
+          "duration_s": 6.755,
+          "sha256": "fa0843494d9c0fb1008328c7b49e4bc0375d2a3357565e460f813f168c9ec1f3"
+        },
+        {
+          "id": "121_003_0845",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_0845.wav",
+          "text": "작품의 매력은 작가의 창조성이 중요한 만큼 오히려 관여하는 사람이 적을 수록 유리하다",
+          "duration_s": 6.974,
+          "sha256": "0bb55f320b8d4a8c3f13c7c0fd8af3da01641fca66ea410cc88e4dd1b0398603"
+        },
+        {
+          "id": "121_003_0261",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_0261.wav",
+          "text": "메탄은 천연가스의 주요 성분이며 온실 효과를 유발하는 매우 강력한 가스이다",
+          "duration_s": 7.053,
+          "sha256": "ca2f965a5231d8099d5d730e8689b6e0a71fd1f20eac1c8cefaffc5bb8391c49"
+        },
+        {
+          "id": "121_003_1564",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_1564.wav",
+          "text": "친구들 만나 차도 마시고 맛집도 찾아 다니고 하루 스물 네 시간이 모자랄 정도로 바쁘네",
+          "duration_s": 7.112,
+          "sha256": "8cc63b656d45626fd720ac39641619c9bd46e2f551888ebbee98d228ce02da1c"
+        },
+        {
+          "id": "121_003_1851",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_1851.wav",
+          "text": "박 사무장 측은 법원에 미국에서 재판을 받아야 한다는 내용을 담은 서면을 제출했다",
+          "duration_s": 7.114,
+          "sha256": "33bb3341c20da4251ea3ea4c09dd25df9e985dae0d023be7e6d139e8b8a3a625"
+        },
+        {
+          "id": "121_003_0041",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_0041.wav",
+          "text": "이 생활 방식을 추구하는 남성들은 자기 자신 특히 자신의 외모에 지나치게 많은 주의를 기울인다",
+          "duration_s": 7.276,
+          "sha256": "5e2a1481ba17d0c1e6cb52e2e03fc240b72734521e618ec924ccc4ab91552462"
+        },
+        {
+          "id": "121_003_1572",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\121\\ref_test\\121_003_1572.wav",
+          "text": "크리스마스에 선물을 하는 정확히 말하자면 선물을 주고받는 관습을 하느님께서는 어떻게 보십니까",
+          "duration_s": 7.387,
+          "sha256": "7a1226b98cf0ec87a80a7169e525f1fdc7cf5090ab37620070e8a6c96325383a"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "KSS_0006_1736",
+          "text": "그 두 섬은 다리로 연결되어 있다."
+        },
+        {
+          "id": "KSS_0006_1738",
+          "text": "고기가 참 연하네요."
+        },
+        {
+          "id": "KSS_0006_1740",
+          "text": "이 노래는 연인들이 같이 부르기에 좋아."
+        },
+        {
+          "id": "KSS_0006_1742",
+          "text": "저는 연주할 줄 아는 악기가 하나도 없어요."
+        },
+        {
+          "id": "KSS_0006_1744",
+          "text": "연필로 써도 됩니까?"
+        },
+        {
+          "id": "KSS_0006_1746",
+          "text": "대통령이 국회의원들 앞에서 연설을 했다."
+        },
+        {
+          "id": "KSS_0006_1748",
+          "text": "그 사람의 인생은 불행의 연속이었다."
+        },
+        {
+          "id": "KSS_0006_1750",
+          "text": "사실 대부분의 연예인들은 수입이 많지 않다."
+        },
+        {
+          "id": "KSS_0006_1752",
+          "text": "옆집은 다음 달에 이사 간대요."
+        },
+        {
+          "id": "KSS_0006_1754",
+          "text": "오랜만에 달리기를 했더니 옆구리가 아파요."
+        },
+        {
+          "id": "KSS_0006_1756",
+          "text": "런던에 도착하면 엽서 보내는 거 잊지 마."
+        },
+        {
+          "id": "KSS_0006_1758",
+          "text": "여러 나라를 가 보고 싶어요."
+        },
+        {
+          "id": "KSS_0006_1760",
+          "text": "라면은 여럿이 먹으면 더 맛있는 거 같아."
+        },
+        {
+          "id": "KSS_0006_1762",
+          "text": "여름철에는 음식이 쉽게 상한다."
+        },
+        {
+          "id": "KSS_0006_1764",
+          "text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다."
+        }
+      ]
+    },
+    "147": {
+      "speaker_id": "147",
+      "gender": "female",
+      "est_f0_hz": 204.0,
+      "enroll_lang": "ko",
+      "enroll_dur_s": 56.02,
+      "enroll_wavs": [
+        {
+          "id": "147_003_0340",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_0340.wav",
+          "text": "그러한 청소년들이 우울증을 이겨 내는 데 무엇이 도움이 됩니까",
+          "duration_s": 6.12,
+          "sha256": "1da221120d6a1051c1adc120e5388d2087774e16e448cd079fb9f777e8f02d86"
+        },
+        {
+          "id": "147_003_2011",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2011.wav",
+          "text": "이들 회사는 텐센트의 거액 투자후 호실적을 기록중이다",
+          "duration_s": 6.405,
+          "sha256": "d021d7dcf89e7ebeeea6bef6c4ce40899672c95d29c9ba81b0d8d125204ea844"
+        },
+        {
+          "id": "147_003_2284",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2284.wav",
+          "text": "떴다방 분양권 불법전매 다운계약서 등에 대한 단속을 피해서다",
+          "duration_s": 6.573,
+          "sha256": "160e81307e7784f937e2318931aacf197e1228d479f2dfd6387116e77d6f6418"
+        },
+        {
+          "id": "147_003_2095",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2095.wav",
+          "text": "손재주가 별로 없는 사람들은 처음에 자주 상처를 입었을 것입니다",
+          "duration_s": 6.764,
+          "sha256": "089fe6138a80a3c112fb11649e52745c82c2222c3d632b875954e2c3839b1c76"
+        },
+        {
+          "id": "147_003_2561",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2561.wav",
+          "text": "결혼은 다른 사람에 대한 영원한 사랑의 서약을 공개적으로 선언하는 것입니다",
+          "duration_s": 6.949,
+          "sha256": "d9a6f4939dccfc93d8510929cd63dea504e9ed3c08fb6bc8ea158d9034e710e3"
+        },
+        {
+          "id": "147_003_0539",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_0539.wav",
+          "text": "애가 다니는 어린이집은 방학에 당직 근무를 하지 않고 통째로 쉰다네요",
+          "duration_s": 7.027,
+          "sha256": "a306a37826e05485c0b99100f8bf4c3011cb5f5008337a50a741a234d512a006"
+        },
+        {
+          "id": "147_003_2971",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2971.wav",
+          "text": "오히려 그는 사람들이 이 문제에 대해 서로 다른 결정을 내릴 수 있다는 사실을 인정하였습니다",
+          "duration_s": 8.066,
+          "sha256": "d9af2a53bd6ed7d42499571d3c8bf73569449f91c8d74586253ddc3eb6518946"
+        },
+        {
+          "id": "147_003_2696",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\enroll\\147_003_2696.wav",
+          "text": "사례 일 은 영어유치원에 다니는 아이의 생활이라는 인터넷에서 떠도는 글을 재구성한 것이다",
+          "duration_s": 8.116,
+          "sha256": "08140add7c290d778947cf95dac92099084146ef02244e0016e05833a289d6bc"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "147_003_1374",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1374.wav",
+          "text": "특히 올해 들어 성범죄 공무원에 감경 비율이 크게 늘어났다",
+          "duration_s": 6.156,
+          "sha256": "ef5ae9562042a10fb812cd98e9c98e1dae423fe4e9712c2bb72500191fa5c885"
+        },
+        {
+          "id": "147_003_1675",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1675.wav",
+          "text": "주 사장은 최근 몇 년 동안 증권가에서 뜨거운 인물이었다",
+          "duration_s": 6.555,
+          "sha256": "4574ead99a57c2560db6ab71b24a2e4e1cb59dcfc406a95888f25d6b1f50d8c1"
+        },
+        {
+          "id": "147_003_1990",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1990.wav",
+          "text": "사실상 가계대출 증가세에 브레이크가 걸리지 않고 있는 것이다",
+          "duration_s": 6.679,
+          "sha256": "59f09e3ed849492c194e4f7e4d4ca55ad636996149d5ef078b6d9e9c32065c6a"
+        },
+        {
+          "id": "147_003_2417",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_2417.wav",
+          "text": "그러나 서면이나 전화보고는 쌍방향 소통이 아닌 일방적 지시 성격이 강하다",
+          "duration_s": 6.843,
+          "sha256": "1d19f5af6b89071d8bb80d9f52d96a0fcdcb445a281b2499840a7d9dedb07f72"
+        },
+        {
+          "id": "147_003_2796",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_2796.wav",
+          "text": "이번 시음은 오스트리아 출신의 소믈리에 거장인 안드레아스 비크호프가 맡았다",
+          "duration_s": 7.017,
+          "sha256": "44a96176f1b824f0439f3660862f0572ca3dc52dc5cf42ad6a1615bc86899668"
+        },
+        {
+          "id": "147_003_1340",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1340.wav",
+          "text": "혹시 경찰에 알려졌다가 아들이 잘못되면 어쩌나하는 걱정 때문이었다",
+          "duration_s": 7.4,
+          "sha256": "d838e1f0f3c5a61b0a3e60e3402b3f296ca0c35c8379488c3f11bc6bc8e04486"
+        },
+        {
+          "id": "147_003_0097",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_0097.wav",
+          "text": "천 구백 육십 년대 초반 우리는 남부 아프리카에서 여행하는 봉사를 수행하라는 임무를 받았습니다",
+          "duration_s": 8.086,
+          "sha256": "ecc2eb9a513d3bc4499f5566990b26742fc9d3d62bec6f8057a7f87b5dc7828e"
+        },
+        {
+          "id": "147_003_1221",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1221.wav",
+          "text": "세계암연구재단은 매주 붉은 고기 요리 섭취를 오백 그램 으로 제한할 것을 권한 바 있다",
+          "duration_s": 8.197,
+          "sha256": "b5e46a1f5ee7304574abdc95e4747d97d89214f13987dc0b3ca6c3a65c3901ff"
+        },
+        {
+          "id": "147_003_0237",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_0237.wav",
+          "text": "선대인 그런데 누구나 느끼시겠지만 지금 이천 육 년 부동산 폭등기 때보다 지금 호황인가",
+          "duration_s": 8.424,
+          "sha256": "d64cc7398c3cafa9b85b6d1d3c19c4e6c6d4dff1d2e60704eb6533394b286a07"
+        },
+        {
+          "id": "147_003_2509",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_2509.wav",
+          "text": "탄핵안 기각 소식에 실망한 촛불 시민 일부가 극단적 행동을 행할 가능성도 배제할 수 없다",
+          "duration_s": 8.59,
+          "sha256": "c5f3fa1a81ac487f7dab69825863909152d6203223cab03542e9348fde6e4898"
+        },
+        {
+          "id": "147_003_2999",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_2999.wav",
+          "text": "국립 박물관의 연구원 테레자 본토르치히는 자신의 저서 믿음 때문에 투옥되다 아우슈비츠 강제 수용소의 여호와의 증인 에서 이렇게 썼습니다",
+          "duration_s": 8.671,
+          "sha256": "e84b43edb1192ca98c04604c8d2c63bd6bad6c13526d4dd0397d42e471e04ddd"
+        },
+        {
+          "id": "147_003_0513",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_0513.wav",
+          "text": "이들 도시 및 다른 스물 다섯 개의 도시에는 각각 이천 만 명 이상의 주민이 살게 될 것이다",
+          "duration_s": 8.806,
+          "sha256": "969c1e47f3ce0e8565b5654c8e04fc1225d45f8e3c4fae9042734c7a9e1b36e5"
+        },
+        {
+          "id": "147_003_1590",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1590.wav",
+          "text": "이에 국민의당이 여전히 호남에서 높은 인지도를 보이고 있는 정 전 의원의 영입에 팔을 걷고 나선 것이다",
+          "duration_s": 8.813,
+          "sha256": "9b0bb7fd0a03296c863baa811cee677b3e4303cd29b8653f53b07f5c900667af"
+        },
+        {
+          "id": "147_003_1115",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\147\\ref_test\\147_003_1115.wav",
+          "text": "여기에 미쓰비시자동차의 스캔들까지 겹치면선 일본 기업의 윤리의식에 대한 비판이 거세지고 있다",
+          "duration_s": 9.075,
+          "sha256": "c6670e3625b3628779caaa6ed76e26056a71029974e53c5ba027499965584f51"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "KSS_0006_1736",
+          "text": "그 두 섬은 다리로 연결되어 있다."
+        },
+        {
+          "id": "KSS_0006_1738",
+          "text": "고기가 참 연하네요."
+        },
+        {
+          "id": "KSS_0006_1740",
+          "text": "이 노래는 연인들이 같이 부르기에 좋아."
+        },
+        {
+          "id": "KSS_0006_1742",
+          "text": "저는 연주할 줄 아는 악기가 하나도 없어요."
+        },
+        {
+          "id": "KSS_0006_1744",
+          "text": "연필로 써도 됩니까?"
+        },
+        {
+          "id": "KSS_0006_1746",
+          "text": "대통령이 국회의원들 앞에서 연설을 했다."
+        },
+        {
+          "id": "KSS_0006_1748",
+          "text": "그 사람의 인생은 불행의 연속이었다."
+        },
+        {
+          "id": "KSS_0006_1750",
+          "text": "사실 대부분의 연예인들은 수입이 많지 않다."
+        },
+        {
+          "id": "KSS_0006_1752",
+          "text": "옆집은 다음 달에 이사 간대요."
+        },
+        {
+          "id": "KSS_0006_1754",
+          "text": "오랜만에 달리기를 했더니 옆구리가 아파요."
+        },
+        {
+          "id": "KSS_0006_1756",
+          "text": "런던에 도착하면 엽서 보내는 거 잊지 마."
+        },
+        {
+          "id": "KSS_0006_1758",
+          "text": "여러 나라를 가 보고 싶어요."
+        },
+        {
+          "id": "KSS_0006_1760",
+          "text": "라면은 여럿이 먹으면 더 맛있는 거 같아."
+        },
+        {
+          "id": "KSS_0006_1762",
+          "text": "여름철에는 음식이 쉽게 상한다."
+        },
+        {
+          "id": "KSS_0006_1764",
+          "text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다."
+        }
+      ]
+    },
+    "104": {
+      "speaker_id": "104",
+      "gender": "male",
+      "est_f0_hz": 135.3,
+      "enroll_lang": "ko",
+      "enroll_dur_s": 53.82,
+      "enroll_wavs": [
+        {
+          "id": "104_003_1305",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1305.wav",
+          "text": "근데 여전히 세월호 일곱 시간에 대해서는 미궁이거든요",
+          "duration_s": 5.443,
+          "sha256": "281b9d52e929114eded7166d1badcec9b2f074451f164081a00f40c182c3529a"
+        },
+        {
+          "id": "104_003_1938",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1938.wav",
+          "text": "계열별로는 의약계열 교수를 제외하고 모두 불안하다고 느꼈다",
+          "duration_s": 6.082,
+          "sha256": "340fdf8619a53d99ff098828e8ba13864197f252ca4ba056e2be67800b112eea"
+        },
+        {
+          "id": "104_003_1188",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1188.wav",
+          "text": "이노근 아이들이 그렇다는 게 아니라 이건 학부모님들이 신청하는 것이죠",
+          "duration_s": 6.237,
+          "sha256": "e84cb9c60c652994806b4363f7f1673cc554e0c5701ec67fa1bedf98f97495ed"
+        },
+        {
+          "id": "104_003_1447",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1447.wav",
+          "text": "이 기사에 언급된 모든 원칙은 하느님의 말씀인 성경에 나오는 것입니다",
+          "duration_s": 6.658,
+          "sha256": "07c637ffcfcf7a9c222323417cf43b1f5abc294bc9c78a73655da4e310efc38e"
+        },
+        {
+          "id": "104_003_1364",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1364.wav",
+          "text": "이후 중국 정부에서 우리나라와 같이 표준화된 매뉴얼을 쓸 것으로 기대하고 있다",
+          "duration_s": 7.022,
+          "sha256": "8db76df140def7e9456a5c0fb9e3daa1368654f25599964aa5d262c60b90d888"
+        },
+        {
+          "id": "104_003_1621",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_1621.wav",
+          "text": "그러나 비박계 유승민 의원은 침묵을 지키며 박 대통령의 퇴장을 바라만 봤다",
+          "duration_s": 7.16,
+          "sha256": "675994cdcca6bd0a0c08fb5e6d57576d80d2123869a88303ec482ca111ebefb1"
+        },
+        {
+          "id": "104_003_2507",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_2507.wav",
+          "text": "집이나 아파트를 구입할 때 한 번에 값을 모두 치를 수 있는 사람은 많지 않습니다",
+          "duration_s": 7.455,
+          "sha256": "d4e31926f3bdfebe57c845e749660682404f15e9dc396cd0109c09f7b569f7fb"
+        },
+        {
+          "id": "104_003_2993",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\enroll\\104_003_2993.wav",
+          "text": "멋있게 손질한 건강한 모발은 그 사람을 돋보이게 해 주며 보는 이들의 감탄을 자아냅니다",
+          "duration_s": 7.763,
+          "sha256": "9faf9754da1f0f0843cdda65c1cd87c477f5948204ef167b6d9cee736039492d"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "104_003_1313",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_1313.wav",
+          "text": "그래도 권위있는 아이비리그 명문대학의 발표이니 믿어야 할까요",
+          "duration_s": 5.956,
+          "sha256": "c4db7100501c4ed9463b3b1bb6b4c7fb50552268dfbaadb1ad916f9437a4fa7c"
+        },
+        {
+          "id": "104_003_0733",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0733.wav",
+          "text": "각 언론사에서 대선주자 취재를 전담하는 마크맨도 아예 없다",
+          "duration_s": 6.223,
+          "sha256": "8b744f27a00ce5b3542c73f37a666bcdd2aa949fe71a6ea582b381b6b4f4e40e"
+        },
+        {
+          "id": "104_003_2347",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_2347.wav",
+          "text": "또 바른정당을 제외한 야 삼 당은 탄핵을 공동 추진키로 했다",
+          "duration_s": 6.252,
+          "sha256": "106ca3ffcac0a17c639dc9b7a5866fc2adcfc3cc5ac07d1d467d42226ca3e8d7"
+        },
+        {
+          "id": "104_003_0294",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0294.wav",
+          "text": "한 잔의 커피가 소비자에게 전해지기 위해선 여러 차례의 공정을 거쳐야 한다",
+          "duration_s": 6.865,
+          "sha256": "7bef4466b7819c511ce579ffbea78739abed5fa94a23053482bb9883d4d4f532"
+        },
+        {
+          "id": "104_003_1570",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_1570.wav",
+          "text": "마약이 구석구석까지 침투해 있는 많은 사회에 대해서도 그렇게 말할 수 있습니다",
+          "duration_s": 7.091,
+          "sha256": "c217b5799717daa0c2beacacf59fb90dac739b58c8d0613c3799df6b5f2f7e12"
+        },
+        {
+          "id": "104_003_1452",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_1452.wav",
+          "text": "재판부는 우선 피해자 조중필씨를 직접 칼로 찌른 사람은 패터슨이라고 판단했다",
+          "duration_s": 7.244,
+          "sha256": "2923b80ee5ec36181ffd7defdcf81249cb91a9712e24a7557912da245f4c2373"
+        },
+        {
+          "id": "104_003_0756",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0756.wav",
+          "text": "이준호는 캐릭터를 위해 눈빛 입꼬리 자세 걸음걸이 등 사소한 부분까지 신경 썼다",
+          "duration_s": 7.666,
+          "sha256": "7c5c25a841fea8ae779b0fc242cf5ad6e820665a8290f425713cc5223078d816"
+        },
+        {
+          "id": "104_003_0352",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0352.wav",
+          "text": "다른 지역에서는 그곳이 아무리 넓다 하더라도 푸야 라이몬디를 발견하기가 어려울 것입니다",
+          "duration_s": 8.032,
+          "sha256": "a4181007c8310303083c0e7d19e397871561bef318cee9ba51dc60d507c07fe5"
+        },
+        {
+          "id": "104_003_0374",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0374.wav",
+          "text": "만약 박근혜 대통령이 정말로 손을 내밀면 안철수 대표와 국민의당은 어떤 선택을 할까요",
+          "duration_s": 8.119,
+          "sha256": "b6060743a06b610a7705e9a00c242f7bde00ef14bbe887e114e47f410a887b3a"
+        },
+        {
+          "id": "104_003_1661",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_1661.wav",
+          "text": "그렇게 해주시면 후보들은 정책과 비전을 가지고 국민들에게 새로운 대한민국을 어떻게 만들 것인지",
+          "duration_s": 8.148,
+          "sha256": "c334c09dc835c638ef7b35d31c92bcd1eeb81fbf1628367a23b7bf0dbd7ab019"
+        },
+        {
+          "id": "104_003_0993",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0993.wav",
+          "text": "통신 회사들 역시 수중 케이블을 설치할 때 가장 안전하고 효과적인 경로를 결정할 수 있게 된다",
+          "duration_s": 8.15,
+          "sha256": "685aa1a33b2e44feb3298312acf53e96601ed50f3f2231415be477a62daade26"
+        },
+        {
+          "id": "104_003_0672",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_0672.wav",
+          "text": "세계 보건 기구의 노화 및 보건 프로그램의 팀장인 알렉상드르 칼라슈는 다음과 같이 말합니다",
+          "duration_s": 8.273,
+          "sha256": "5eef39cd270993828b2632248f1a1e42aba3b413efb834b3c9b107dbab837b30"
+        },
+        {
+          "id": "104_003_1470",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_1470.wav",
+          "text": "중도금 대출 은행이 정해지지 않았다는 소식에 당첨자들은 계약을 망설이거나 심지어 포기하기도 했다",
+          "duration_s": 8.344,
+          "sha256": "63c322bab33d52e761cc9b8b801b593c42273516a39eea1e0e9e4ce48cd7d364"
+        },
+        {
+          "id": "104_003_2128",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\104\\ref_test\\104_003_2128.wav",
+          "text": "높을수록 습도유지 성능이 우수한 채소실의 보습률은 팔십 팔 퍼센트 구십 사 퍼센트 수준이었다",
+          "duration_s": 8.439,
+          "sha256": "f36555867c8c16e0576a1906d1038eccafab17b242ea12c69c9f07b7bc0e68d6"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "KSS_0006_1736",
+          "text": "그 두 섬은 다리로 연결되어 있다."
+        },
+        {
+          "id": "KSS_0006_1738",
+          "text": "고기가 참 연하네요."
+        },
+        {
+          "id": "KSS_0006_1740",
+          "text": "이 노래는 연인들이 같이 부르기에 좋아."
+        },
+        {
+          "id": "KSS_0006_1742",
+          "text": "저는 연주할 줄 아는 악기가 하나도 없어요."
+        },
+        {
+          "id": "KSS_0006_1744",
+          "text": "연필로 써도 됩니까?"
+        },
+        {
+          "id": "KSS_0006_1746",
+          "text": "대통령이 국회의원들 앞에서 연설을 했다."
+        },
+        {
+          "id": "KSS_0006_1748",
+          "text": "그 사람의 인생은 불행의 연속이었다."
+        },
+        {
+          "id": "KSS_0006_1750",
+          "text": "사실 대부분의 연예인들은 수입이 많지 않다."
+        },
+        {
+          "id": "KSS_0006_1752",
+          "text": "옆집은 다음 달에 이사 간대요."
+        },
+        {
+          "id": "KSS_0006_1754",
+          "text": "오랜만에 달리기를 했더니 옆구리가 아파요."
+        },
+        {
+          "id": "KSS_0006_1756",
+          "text": "런던에 도착하면 엽서 보내는 거 잊지 마."
+        },
+        {
+          "id": "KSS_0006_1758",
+          "text": "여러 나라를 가 보고 싶어요."
+        },
+        {
+          "id": "KSS_0006_1760",
+          "text": "라면은 여럿이 먹으면 더 맛있는 거 같아."
+        },
+        {
+          "id": "KSS_0006_1762",
+          "text": "여름철에는 음식이 쉽게 상한다."
+        },
+        {
+          "id": "KSS_0006_1764",
+          "text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다."
+        }
+      ]
+    },
+    "118": {
+      "speaker_id": "118",
+      "gender": "male",
+      "est_f0_hz": 114.5,
+      "enroll_lang": "ko",
+      "enroll_dur_s": 52.282,
+      "enroll_wavs": [
+        {
+          "id": "118_003_1082",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_1082.wav",
+          "text": "하느님 은 우리 의 눈에서 모든 눈물을 닦아 주실 것이다",
+          "duration_s": 5.514,
+          "sha256": "5fb654110552e548aac57021734b7ea17816b3f746c51a14624ba30c738244d4"
+        },
+        {
+          "id": "118_003_0037",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_0037.wav",
+          "text": "유열씨는 일본 국적자로 분류되면서 군대를 가지 않았다",
+          "duration_s": 5.821,
+          "sha256": "06fffddb2f48cb88db821a9600f2d577842873f47b745d710884bdbc6864b1e8"
+        },
+        {
+          "id": "118_003_0862",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_0862.wav",
+          "text": "글이 안 풀릴 때면 인풋이 부족하다는 핑계로 교내 서점으로 도피했다",
+          "duration_s": 6.083,
+          "sha256": "2eee2d1dc39ee8c30d0c83e7e9523ba1f3d69712be864bac1d8584b94ea93a60"
+        },
+        {
+          "id": "118_003_2971",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_2971.wav",
+          "text": "오히려 그는 사람들이 이 문제에 대해 서로 다른 결정을 내릴 수 있다는 사실을 인정하였습니다",
+          "duration_s": 6.545,
+          "sha256": "3daabd1c7c7d3d936b4fa9a34847e1f8e5d8e7da95d2c44bec4975301035d7a2"
+        },
+        {
+          "id": "118_003_1672",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_1672.wav",
+          "text": "지지율은 정권 출범 후 최저점 반대율은 최고점을 찍었다",
+          "duration_s": 6.582,
+          "sha256": "355d208b03679d9c9ed8f27e415978a4d6cd61d2a6b1d5799c8f58374fedb9fb"
+        },
+        {
+          "id": "118_003_1157",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_1157.wav",
+          "text": "책임있는 상담을 위한 변화였다는 설명이지만 고객들 역시 문의를 마치면 바로 전화를 끊는 식이었다",
+          "duration_s": 6.827,
+          "sha256": "ec5a9830f8c28c42f5e51ab7d3cec68bf74d8e489ba51699e17d0903e225762b"
+        },
+        {
+          "id": "118_003_2150",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_2150.wav",
+          "text": "대전의 배재대도 이천 십 사 학년부터 법학부를 공무원법학과로 개편했다",
+          "duration_s": 7.207,
+          "sha256": "125e8795e6aec9cf6566ce175914beb6d53a2c4d6484f7c4dee3a4bbef41c8f7"
+        },
+        {
+          "id": "118_003_0845",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\enroll\\118_003_0845.wav",
+          "text": "작품의 매력은 작가의 창조성이 중요한 만큼 오히려 관여하는 사람이 적을 수록 유리하다",
+          "duration_s": 7.703,
+          "sha256": "752539149ca908da9964cafed30f970ae9d3347122b0a51f0a6478c6dc0360cc"
+        }
+      ],
+      "ref_test_wavs": [
+        {
+          "id": "118_003_2800",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_2800.wav",
+          "text": "크리스티의 청각 장애는 여전히 우리 모두에게 도전이 되는 것입니다",
+          "duration_s": 5.762,
+          "sha256": "10fe1659afdededb46f77357d0c2e17ce62aad1a36bf3347b21135d9e4eca0c7"
+        },
+        {
+          "id": "118_003_1526",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1526.wav",
+          "text": "만일 내가 그 사람과 결혼했더라면 그리스도인 집회에 혼자 다닐 뻔했어요",
+          "duration_s": 5.98,
+          "sha256": "040b03e68ba594828af44aedd902d0eacccce446c6633b73ed0836e66a0d77ca"
+        },
+        {
+          "id": "118_003_0180",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_0180.wav",
+          "text": "지면 혹은 방송을 통한 인용 보도시 출처를 밝혀주시기 바랍니다",
+          "duration_s": 6.542,
+          "sha256": "733e98c22ccd0273b457c4507b99f4c6d7653fd4f96ba7745b1487b5d320a721"
+        },
+        {
+          "id": "118_003_1105",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1105.wav",
+          "text": "어머니와 동생이 떠날 때 나도 아내를 떠나 우리 셋은 오클랜드로 이사를 갔습니다",
+          "duration_s": 6.57,
+          "sha256": "ee641d4e9b5834cbd228c82b0b4015b550a13e149e6f515cdb1a56a841eca22f"
+        },
+        {
+          "id": "118_003_1951",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1951.wav",
+          "text": "그는 스코틀랜드와 아일랜드를 우회해서 스페인으로 돌아가기로 결정했습니다",
+          "duration_s": 6.677,
+          "sha256": "459a6bdaa25165173be802def6101e32acbbe21e4340e6d0333cbe0f7f40dd89"
+        },
+        {
+          "id": "118_003_1083",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1083.wav",
+          "text": "성서에 나와 있는 조건은 한 가지 그리스도인은 주 안에서만 결혼하라는 것입니다",
+          "duration_s": 6.923,
+          "sha256": "0b4caf07fc2690ac667cc73130c00de3684c8dc380a11beb0f0589106a529827"
+        },
+        {
+          "id": "118_003_0905",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_0905.wav",
+          "text": "정관용 그러니까 원천적으로 국정화 자체의 방향에 지금 야당은 반대하고 계시고",
+          "duration_s": 7.329,
+          "sha256": "0bc7b0796da92e1662e061711477658a92e29ba49d378524956538cd7d950151"
+        },
+        {
+          "id": "118_003_0562",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_0562.wav",
+          "text": "이 말이 사실이라면 국정원이 아이디를 만들고 민간인이 이를 활용해 좌파를 공격하도록 했다는 뜻이다",
+          "duration_s": 7.754,
+          "sha256": "4da80ce624679f7ca63cd3c163b878947d36cae1502613c8d9cbfc9c46542e8a"
+        },
+        {
+          "id": "118_003_2316",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_2316.wav",
+          "text": "심지어 범행 뒤 무서워서 눈을 감고 있는 여성을 앞에 두고 지인과 느긋하게 통화까지 한 것으로 알려졌습니다",
+          "duration_s": 7.886,
+          "sha256": "6ee3a53fa6d8c7e75500497cae8ceda4501792b72dfb7079950feadc41c29aff"
+        },
+        {
+          "id": "118_003_1200",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1200.wav",
+          "text": "이들 대부분이 암소를 키워 송아지를 생산하는 번식농가여서 사육마릿수 감소가 심화되고 있는 것이다",
+          "duration_s": 8.106,
+          "sha256": "fdca30c591ca2bf3e50692db8711fdff57562bbad3a2e54edfc4ddf150f4dd64"
+        },
+        {
+          "id": "118_003_1098",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1098.wav",
+          "text": "미국 이통사들도 우리나라처럼 단말기를 사면 보조금을 줬는데 그 상황이 변할 것으로 보여서 그래",
+          "duration_s": 8.343,
+          "sha256": "41217c5411cd54a9899a849cb6a9b070568ff73c3d03b1de1b4c9eda4652a8f5"
+        },
+        {
+          "id": "118_003_0174",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_0174.wav",
+          "text": "서민들 밥상을 걱정한 정부의 정책이라고 하는데 과연 누구의 걱정이 덜어지고 누구의 주머니가 불려지는 걸까",
+          "duration_s": 8.625,
+          "sha256": "45214821595290cf88f70b3003acae88c9a548fb20517e3c307d06bec20af7de"
+        },
+        {
+          "id": "118_003_2493",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_2493.wav",
+          "text": "집에 아무도 없는 것을 의아해하던 두씨의 여동생은 거실에 생긴 구멍을 보고는 소스라치게 놀랐다",
+          "duration_s": 8.71,
+          "sha256": "f9e649977c1e902514291fa680639c889bbe0a343eb42a9a4c906696d7afdee2"
+        },
+        {
+          "id": "118_003_1381",
+          "wav": "D:\\ZaWu\\PyBotTTS\\.cache\\ko_corpora\\eval_wavs\\zeroth\\118\\ref_test\\118_003_1381.wav",
+          "text": "그리고 제가 이 나라가 처한 문제들에 대해서 과연 그런 해법을 제시하고 그것을 실행할 의지나 능력이 있느냐",
+          "duration_s": 8.73,
+          "sha256": "e39931d14a2b2100a11046ef677dc563d2db1594ffe20f7307433e3698320bf6"
+        }
+      ],
+      "test_sentences": [
+        {
+          "id": "KSS_0006_1736",
+          "text": "그 두 섬은 다리로 연결되어 있다."
+        },
+        {
+          "id": "KSS_0006_1738",
+          "text": "고기가 참 연하네요."
+        },
+        {
+          "id": "KSS_0006_1740",
+          "text": "이 노래는 연인들이 같이 부르기에 좋아."
+        },
+        {
+          "id": "KSS_0006_1742",
+          "text": "저는 연주할 줄 아는 악기가 하나도 없어요."
+        },
+        {
+          "id": "KSS_0006_1744",
+          "text": "연필로 써도 됩니까?"
+        },
+        {
+          "id": "KSS_0006_1746",
+          "text": "대통령이 국회의원들 앞에서 연설을 했다."
+        },
+        {
+          "id": "KSS_0006_1748",
+          "text": "그 사람의 인생은 불행의 연속이었다."
+        },
+        {
+          "id": "KSS_0006_1750",
+          "text": "사실 대부분의 연예인들은 수입이 많지 않다."
+        },
+        {
+          "id": "KSS_0006_1752",
+          "text": "옆집은 다음 달에 이사 간대요."
+        },
+        {
+          "id": "KSS_0006_1754",
+          "text": "오랜만에 달리기를 했더니 옆구리가 아파요."
+        },
+        {
+          "id": "KSS_0006_1756",
+          "text": "런던에 도착하면 엽서 보내는 거 잊지 마."
+        },
+        {
+          "id": "KSS_0006_1758",
+          "text": "여러 나라를 가 보고 싶어요."
+        },
+        {
+          "id": "KSS_0006_1760",
+          "text": "라면은 여럿이 먹으면 더 맛있는 거 같아."
+        },
+        {
+          "id": "KSS_0006_1762",
+          "text": "여름철에는 음식이 쉽게 상한다."
+        },
+        {
+          "id": "KSS_0006_1764",
+          "text": "우리는 두 시에 도착해서 한 시간 뒤에 떠났다."
+        }
+      ]
+    }
+  },
+  "xling_zh_to_ko": {
+    "speaker_id": "sparkle",
+    "enroll_lang": "zh",
+    "enroll_wavs": [
+      {
+        "id": "VO_ZH_Archive_Sparkle_1",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_1.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 12.487,
+        "sha256": "5a97e51a2ae62ab93d8547c9d2026172bc5ea9ee9c9f751b6c1d613f5c414108"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_10",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_10.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 16.073,
+        "sha256": "a47235c6709464f536d6ef498392adb97ba2d78aa3c442776538db1cd7e6bdd9"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_2",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_2.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 9.362,
+        "sha256": "d09e419067af8b9543df41a368706d6e58123cb6a31a2b1f92ada6b7f4d8c753"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_3",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_3.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 9.274,
+        "sha256": "d3dfb828eff813d4a78cf126570d993c32d624a90481d802123984cf6c8bd422"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_4",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_4.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 19.155,
+        "sha256": "88a4e65d0277a29f81a39607934a31bb4021010525763296cb907107187c8654"
+      },
+      {
+        "id": "VO_ZH_Archive_Sparkle_6",
+        "wav": "exp_20_pybot_larynx/samples_stage13_multilingual/sparkle_demo/ref_wav/VO_ZH_Archive_Sparkle_6.wav",
+        "text": "",
+        "lang": "zh",
+        "duration_s": 10.67,
+        "sha256": "26860217c37cd970a2297117b91b704e2eff3f53294f9f18cdc9f055beee9016"
+      }
+    ],
+    "texts_ko": [
+      "오늘 날씨가 정말 좋네요.",
+      "비가 조금씩 내리기 시작했어요.",
+      "새로 산 책이 아주 재미있어요.",
+      "봄에는 벚꽃이 예쁘게 핍니다.",
+      "도서관에서 조용히 공부해요.",
+      "잠시만 기다려 주세요.",
+      "아침에 일찍 학교에 갔어요.",
+      "서울에서 부산까지 기차로 가요.",
+      "어머니는 매일 따뜻한 차를 마십니다.",
+      "내일 회의는 몇 시에 시작하나요?",
+      "이 지하철은 강남역에 서나요?",
+      "앞으로도 잘 부탁드립니다.",
+      "어제는 정말 감사했습니다.",
+      "주말에 친구와 함께 영화를 보려고 해요.",
+      "건강을 항상 소중히 챙기세요."
+    ]
+  },
+  "sf_ko_seam": {
+    "speaker_id": "sf_or_sparkle",
+    "texts_zh_ko": [
+      "今天去서울역坐地铁真方便。",
+      "她笑着说了声감사합니다然后离开了。",
+      "这首배경음악的旋律非常温柔。",
+      "我在카페点了一杯热美式。",
+      "周末想和朋友一起去看벚꽃。",
+      "请帮我查一下明天的일기예보。",
+      "刚才路过편의점顺便买了点心。",
+      "这部드라마的配乐让人印象深刻。",
+      "老师说[ko]안녕하세요[/ko]，大家立刻安静下来。",
+      "他在信的最后写了[ko]다음에 또 만나요[/ko]。",
+      "门口的牌子上写着[ko]오늘 휴무[/ko]几个大字。",
+      "她温柔地回答[ko]괜찮아요[/ko]，让我们别担心。",
+      "活动开场时主持人用韩语说了[ko]환영합니다[/ko]。",
+      "电脑屏幕上突然弹出[ko]연결이 완료되었습니다[/ko]的提示。",
+      "节目结束前他向观众鞠躬说[ko]정말 고맙습니다[/ko]。"
+    ]
+  }
+}
