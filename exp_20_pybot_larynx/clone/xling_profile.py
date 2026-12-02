@@ -6,6 +6,7 @@ cross-lingual cloning so timbre improves across F/M/en->zh speakers without harm
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, replace as dc_replace
 from functools import lru_cache
 import math
@@ -16,10 +17,14 @@ from numpy.fft import rfftfreq
 
 from exp_20_pybot_larynx import EXP_DIR, HOP, N_FFT, SR
 from exp_20_pybot_larynx.clone.adapter import (
+    _build_3formant_knots,
     _cached_codebook_lsf,
+    _coral_transform,
+    _warp_log_env_3formant,
     apply_clone_to_control,
     enforce_lsf_spacing,
     env_to_lpc,
+    estimate_clone_vtln,
     lpc_to_log_env,
     lpc_to_lsf_fast,
     lsf_to_lpc_batch,
@@ -27,7 +32,9 @@ from exp_20_pybot_larynx.clone.adapter import (
 )
 from exp_20_pybot_larynx.clone.profile import (
     VoiceCloneProfile,
+    _dequantize_cep_int8,
     cep_to_log_env,
+    decode_manifold_codebook_with_format_b64,
     load_base_speaker_profile,
     load_voiced_pool,
     log_env_to_cep,
@@ -57,7 +64,7 @@ _LO_BP = np.clip((_FREQS - 60.0) / 80.0, 0.0, 1.0) * _HI_TAPER
 
 @dataclass(frozen=True)
 class XlingCloneConfig:
-    """Parameters governing cross-lingual split-band V5 LSF + closed-loop LTAS cloning."""
+    """Parameters governing cross-lingual & same-language Stage 13/14 timbre cloning."""
 
     strength_scale: float = 1.022
     ot_lo: float = 0.45
@@ -74,6 +81,14 @@ class XlingCloneConfig:
     env_mel_blend: float = 0.0
     en_post_f0_max_step_st: float = 0.70
     ceiling: str | None = None
+    # P3: Split-band CMN-invariant Mel-DCT covariance OT
+    mel_coral_ot: bool = True
+    mel_coral_d0: int = 4
+    mel_coral_d1: int = 42
+    mel_coral_split_k: int = 10
+    mel_coral_alpha_lo: float = 0.20
+    mel_coral_alpha_hi: float = 0.78
+    mel_coral_reg: float = 0.60
 
 
 DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
@@ -369,6 +384,112 @@ def _group_language_spans(events: Sequence[PhoneEvent], n_fr: int) -> list[tuple
     return pieces
 
 
+_MEL_CORAL_CACHE: OrderedDict[tuple[Any, ...], tuple[np.ndarray, np.ndarray]] = OrderedDict()
+
+
+def _get_mel_coral_ot_mats(
+    src_prof: VoiceCloneProfile,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    d0: int,
+    d1: int,
+    reg: float,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Compute cached split-band VTLN-warped Mel-DCT covariance OT transform `(mt, w_ot)`."""
+    src_pool = getattr(src_prof, "voiced_pool", None)
+    tgt_pool = getattr(tgt_prof, "voiced_pool", None)
+    tgt_cb = str(getattr(tgt_prof, "manifold_codebook_b64", "") or "")
+    has_src_pool = isinstance(src_pool, dict) and "mel48_q" in src_pool
+    has_tgt_pool = isinstance(tgt_pool, dict) and "mel48_q" in tgt_pool
+    if not has_src_pool or (not has_tgt_pool and not tgt_cb):
+        return None
+
+    tgt_tag = f"pool:{tgt_pool['pool_hash']}" if has_tgt_pool else f"cb:{hash(tgt_cb)}"
+    key = (str(src_pool["pool_hash"]), tgt_tag, int(d0), int(d1), round(float(reg), 4))
+    hit = _MEL_CORAL_CACHE.get(key)
+    if hit is not None:
+        _MEL_CORAL_CACHE.move_to_end(key)
+        return hit
+
+    if has_tgt_pool:
+        m_tgt_all = _dequantize_cep_int8(tgt_pool["mel48_mid"], tgt_pool["mel48_half"], tgt_pool["mel48_q"])
+    else:
+        cb_raw, _, _, _, is_mel = decode_manifold_codebook_with_format_b64(tgt_cb)
+        if len(cb_raw) < 24:
+            return None
+        if is_mel:
+            m_tgt_all = cb_raw
+        else:
+            m_tgt_all = log_env_to_mel_dct(cep_to_log_env(cb_raw, n_bins=_N_BINS), n_dim=48, sr=SR)
+
+    m_src_all = _dequantize_cep_int8(src_pool["mel48_mid"], src_pool["mel48_half"], src_pool["mel48_q"])
+    alpha_raw, _ = estimate_clone_vtln(src_prof, tgt_prof)
+    knots_3f = _build_3formant_knots(src_prof, tgt_prof, alpha_raw, 0.90, sr=SR)
+    src_env = normalize_env_shared_band(mel_dct_to_log_env(m_src_all, n_bins=_N_BINS, sr=SR), _FREQS)
+    if knots_3f is not None:
+        src_env = _warp_log_env_3formant(src_env, knots_3f[0], knots_3f[1], sr=SR, n_fft=N_FFT)
+    m_src_sub = log_env_to_mel_dct(src_env, n_dim=48, sr=SR)[:, d0:d1]
+    m_tgt_sub = m_tgt_all[:, d0:d1]
+    _, mt, w_ot = _coral_transform(m_src_sub, m_tgt_sub, reg=float(reg))
+    res = (mt, w_ot)
+    _MEL_CORAL_CACHE[key] = res
+    while len(_MEL_CORAL_CACHE) > 32:
+        _MEL_CORAL_CACHE.popitem(last=False)
+    return res
+
+
+def _apply_mel_coral_ot(
+    ctrl: LarynxControl,
+    src_pool_prof: VoiceCloneProfile,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    strength: float,
+    cfg: XlingCloneConfig,
+) -> tuple[LarynxControl, bool]:
+    """Apply CMN-invariant split-band Mel-DCT covariance OT preserving mean LTAS and F1-F2."""
+    if not bool(cfg.mel_coral_ot) or strength <= 0.15:
+        return ctrl, False
+    vm = ctrl.voiced & (ctrl.f0_hz > 40.0)
+    if int(np.count_nonzero(vm)) < 8:
+        return ctrl, False
+    d0 = max(1, min(46, int(cfg.mel_coral_d0)))
+    d1 = max(d0 + 2, min(48, int(cfg.mel_coral_d1)))
+    mats = _get_mel_coral_ot_mats(
+        src_pool_prof,
+        tgt_prof,
+        d0=d0,
+        d1=d1,
+        reg=float(cfg.mel_coral_reg),
+    )
+    if mats is None:
+        return ctrl, False
+    mt, w_ot = mats
+
+    out = ctrl.copy()
+    v_in = out.log_env[vm]
+    pre_pwr = np.sum(np.exp(2.0 * v_in), axis=1)
+    q_norm = v_in - np.mean(v_in[:, _M_NORM_CB], axis=1, keepdims=True)
+    m_q_all = log_env_to_mel_dct(q_norm, n_dim=48, sr=SR)
+    m_in = m_q_all[:, d0:d1]
+
+    m_ot = mt + (m_in - mt) @ w_ot
+    s_w = float(np.clip((strength - 0.15) / 0.75, 0.0, 1.0))
+    alpha_vec = np.full(d1 - d0, float(cfg.mel_coral_alpha_hi) * s_w, dtype=np.float64)
+    split_k = int(cfg.mel_coral_split_k)
+    if split_k > d0:
+        n_lo = min(split_k - d0, d1 - d0)
+        alpha_vec[:n_lo] = float(cfg.mel_coral_alpha_lo) * s_w
+
+    d_mel = np.zeros_like(m_q_all)
+    d_mel[:, d0:d1] = (m_ot - m_in) * alpha_vec[None, :]
+    corr_env = np.clip(mel_dct_to_log_env(d_mel, n_bins=_N_BINS, sr=SR), -2.2, 2.2) * _LO_BP[None, :]
+    recon_v = v_in + corr_env
+    post_pwr = np.sum(np.exp(2.0 * recon_v), axis=1)
+    recon_v += (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None]
+    out.log_env[vm] = np.clip(recon_v, -16.0, 5.0)
+    return out, True
+
+
 def _clone_single_run(
     sub: LarynxControl,
     run_lang: str,
@@ -391,16 +512,20 @@ def _clone_single_run(
             clone_f0=True,
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
+            ceiling=cfg.ceiling,
         )
         if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
             slew_limit_voiced_f0(c_out.f0_hz, c_out.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
+        c_out, mel_coral_applied = _apply_mel_coral_ot(c_out, src_prof, tgt_prof, strength=float(strength), cfg=cfg)
         return c_out, eff_ph, {
             **clone_meta,
             "src_profile_id": src_prof.profile_id,
             "is_cross_lingual": False,
             "xling_split_lsf": False,
+            "mel_coral_ot": mel_coral_applied,
         }
 
+    src_pool_prof = load_sf_s13_source_profile(run_lang)
     src_prof = _load_xling_source_profile(run_lang)
     adapted_tgt = build_xling_adapted_target(src_prof, tgt_prof, is_cross_lingual=True, cfg=cfg)
     eff_s = float(np.clip(float(strength) * float(cfg.strength_scale), 0.0, 1.0))
@@ -434,11 +559,13 @@ def _clone_single_run(
     if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
         slew_limit_voiced_f0(c_full.f0_hz, c_full.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
 
+    c_full, mel_coral_applied = _apply_mel_coral_ot(c_full, src_pool_prof, adapted_tgt, strength=eff_s, cfg=cfg)
     return c_full, eff_ph, {
         **clone_meta,
         "src_profile_id": src_prof.profile_id,
         "is_cross_lingual": True,
         "xling_split_lsf": split_applied,
+        "mel_coral_ot": mel_coral_applied,
     }
 
 
@@ -515,6 +642,7 @@ def apply_xling_clone_to_control(
                 "is_cross_lingual": is_xling,
                 "trueharm_v9": bool(sub_meta.get("trueharm_v9")),
                 "xling_split_lsf": bool(sub_meta.get("xling_split_lsf")),
+                "mel_coral_ot": bool(sub_meta.get("mel_coral_ot")),
                 "manifold_mode": sub_meta.get("manifold_mode"),
             }
         )
@@ -528,5 +656,6 @@ def apply_xling_clone_to_control(
         "xling_mode": "multi_run_matched",
         "runs": run_metas,
         "target_enroll_lang": enroll_norm,
+        "mel_coral_ot": any(bool(r.get("mel_coral_ot")) for r in run_metas),
         "recommended_subharm_strength": round(rec_subh, 4),
     }
