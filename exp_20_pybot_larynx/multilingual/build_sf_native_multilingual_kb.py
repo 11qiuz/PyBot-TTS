@@ -36,6 +36,8 @@ from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (  # noqa: E40
     SF_NATIVE_JA_KB_PATH,
     SF_NATIVE_JA_SUMMARY_PATH,
     SF_NATIVE_KB_PATH,
+    SF_NATIVE_KO_KB_PATH,
+    SF_NATIVE_KO_SUMMARY_PATH,
     SF_NATIVE_SUMMARY_PATH,
     clear_sf_native_multilingual_cache,
     extract_multilingual_acoustic_features,
@@ -55,6 +57,8 @@ LJ_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "en_stage10_train_tokens.pkl
 LJ_SOURCE_PROFILE_PATH = EXP_DIR / "crossling_data" / "en_source_profile.json"
 JA_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "ja_jsut_train_tokens.pkl"
 JA_SOURCE_PROFILE_PATH = EXP_DIR / "multilingual" / "jsut_source_profile.json"
+KO_TRAIN_TOKENS_PATH = EXP_DIR / "crossling_data" / "ko_kss_train_tokens.pkl"
+KO_SOURCE_PROFILE_PATH = EXP_DIR / "multilingual" / "kss_source_profile.json"
 _SONORANT_MANNERS_KB = frozenset({"vowel", "diphthong", "nasal", "liquid", "glide", "approximant", "tap"})
 
 
@@ -1249,14 +1253,504 @@ def build_sf_native_stage14_ja_kb(
     return summary
 
 
+def _warp_studio_ko_tokens_kss_to_sf(
+    *,
+    sf_zh_prof: VoiceCloneProfile,
+    sf_ref_log_amp: float,
+    target_zh_voiced_c0: float | None = None,
+    ko_tokens_path: Path = KO_TRAIN_TOKENS_PATH,
+    ko_profile_path: Path = KO_SOURCE_PROFILE_PATH,
+    max_total_tokens: int = 50000,
+    max_per_ctx: int = 45,
+) -> tuple[list[dict[str, Any]], float]:
+    """Build studio KO->SF_KO token bank from KSS TRAIN tokens warped to SF timbre."""
+    if not ko_tokens_path.is_file():
+        raise FileNotFoundError(f"Missing KO train tokens: {ko_tokens_path}")
+    if not ko_profile_path.is_file():
+        raise FileNotFoundError(f"Missing KSS source profile: {ko_profile_path}")
+
+    kss_prof = VoiceCloneProfile.from_json(ko_profile_path.read_text(encoding="utf-8"))
+    with open(ko_tokens_path, "rb") as f:
+        ko_data = pickle.load(f)
+    ko_ref_amp = float(ko_data.get("ref_log_amp", -4.5))
+    ko_f0 = float(ko_data.get("speaker_f0_med_hz", kss_prof.f0_median_hz or 200.0))
+
+    by_utt: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for raw_t in ko_data.get("tokens", []):
+        by_utt[str(raw_t.get("utt_id", ""))].append(raw_t)
+
+    annotated: list[dict[str, Any]] = []
+    for _uid, utoks in by_utt.items():
+        utoks.sort(key=lambda t: int(t.get("phone_idx", 0)))
+        n_u = len(utoks)
+        for idx_u, t in enumerate(utoks):
+            base = str(t.get("ipa", "")).strip()
+            if not base:
+                continue
+            allo = str(t.get("allophone") or base).strip()
+            prev_t = utoks[idx_u - 1] if idx_u > 0 else None
+            next_t = utoks[idx_u + 1] if idx_u + 1 < n_u else None
+            p_prev = max(
+                float(t.get("pause_prev_ms", 0.0)),
+                999.0 if prev_t is None else float(prev_t.get("pause_after_ms", 0.0)),
+            )
+            p_after = 999.0 if next_t is None else float(t.get("pause_after_ms", 0.0))
+
+            if prev_t is None or p_prev >= 25.0:
+                prev_pk = "sil"
+            else:
+                prev_allo = str(prev_t.get("allophone") or prev_t.get("ipa") or "sil").strip()
+                prev_pk = f"ko:{prev_allo}"
+
+            if next_t is None or p_after >= 25.0:
+                next_pk = "sil"
+            else:
+                next_allo = str(next_t.get("allophone") or next_t.get("ipa") or "sil").strip()
+                next_pk = f"ko:{next_allo}"
+
+            prev_c = classify_universal_art_class(prev_pk)
+            next_c = classify_universal_art_class(next_pk)
+            t_ann = dict(t)
+            t_ann["lang"] = "ko"
+            t_ann["_prebuilt_prev_pk"] = prev_pk
+            t_ann["_prebuilt_next_pk"] = next_pk
+            t_ann["_prebuilt_pause_prev_ms"] = p_prev
+            t_ann["_prebuilt_pause_after_ms"] = p_after
+            t_ann["_prebuilt_prev_cls"] = prev_c
+            t_ann["_prebuilt_next_cls"] = next_c
+            t_ann["_prebuilt_pos_id"] = 0 if prev_c == 0 else (2 if next_c == 0 else 1)
+            t_ann["same_word_prev"] = bool(
+                prev_t is not None and p_prev < 20.0 and prev_t.get("word_idx") == t.get("word_idx")
+            )
+            t_ann["same_word_next"] = bool(
+                next_t is not None and p_after < 20.0 and next_t.get("word_idx") == t.get("word_idx")
+            )
+            annotated.append(t_ann)
+
+    picked: list[dict[str, Any]] = []
+    ctx_picked: Counter[str] = Counter()
+    for purity_req in (True, False):
+        for raw_t in annotated:
+            is_pure = bool(raw_t.get("purity_ok", True))
+            if purity_req and not is_pure:
+                continue
+            base = str(raw_t.get("ipa", "")).strip()
+            allo = str(raw_t.get("allophone") or base).strip()
+            pk = f"ko:{allo}"
+            prev_c = int(raw_t["_prebuilt_prev_cls"])
+            next_c = int(raw_t["_prebuilt_next_cls"])
+            ptag = normalize_prosody_tag("ko", raw_t.get("stress"), base)
+            ctx_k = f"{prev_c}|{pk}|{next_c}|{ptag}"
+
+            cap_ctx = max_per_ctx if purity_req else 3
+            if ctx_picked[ctx_k] >= cap_ctx:
+                continue
+            if len(picked) >= max_total_tokens:
+                break
+            ctx_picked[ctx_k] += 1
+            picked.append(raw_t)
+        if len(picked) >= max_total_tokens:
+            break
+
+    if not picked:
+        return [], 0.0
+
+    n_tok = len(picked)
+    ceps = np.stack([np.asarray(t["cep_5"], dtype=np.float64) for t in picked], axis=0)
+    baps = np.stack([np.asarray(t["bap_5"], dtype=np.float64) for t in picked], axis=0)
+    vps = np.stack([np.asarray(t["vp_5"], dtype=np.float64) for t in picked], axis=0)
+    ceps_flat = ceps.reshape(-1, N_CEP)
+    flat_log_env = cep_to_log_env(ceps_flat, n_bins=N_BINS) + ko_ref_amp
+    flat_vp = vps.reshape(-1) >= 0.45
+    flat_f0 = np.where(flat_vp, ko_f0, 0.0)
+
+    ctrl = LarynxControl(
+        f0_hz=flat_f0,
+        voiced=flat_vp,
+        log_env=flat_log_env,
+        bap=np.clip(baps.reshape(-1, N_BAP), 0.004, 0.995),
+        glottal_tilt_db_per_oct=np.zeros(n_tok * N_BINS_M, dtype=np.float64),
+        jitter_frac=np.full(n_tok * N_BINS_M, 0.0055, dtype=np.float64),
+        shimmer_frac=np.full(n_tok * N_BINS_M, 0.025, dtype=np.float64),
+        n_samples=n_tok * N_BINS_M * HOP,
+        rd=np.ones(n_tok * N_BINS_M, dtype=np.float64),
+    )
+    warped_ctrl, _, _ = apply_clone_to_control(
+        ctrl, kss_prof, sf_zh_prof, strength=0.92, clone_f0=False, clone_glottal=False
+    )
+    warped_flat = log_env_to_cep(warped_ctrl.log_env - sf_ref_log_amp, n_cep=N_CEP)
+
+    orig_q = np.sqrt(np.sum(ceps_flat[:, 8:24] ** 2, axis=1) + 1e-12)
+    warp_q = np.sqrt(np.sum(warped_flat[:, 8:24] ** 2, axis=1) + 1e-12)
+    scale_q = np.where(flat_vp, np.clip(orig_q / warp_q, 0.96, 1.07), 1.0)
+    warped_flat[:, 8:24] *= scale_q[:, None]
+
+    c0_shift = 0.0
+    if target_zh_voiced_c0 is not None and np.any(flat_vp):
+        cur_v_c0 = float(np.median(warped_flat[flat_vp, 0]))
+        c0_shift = float(np.clip(float(target_zh_voiced_c0) - cur_v_c0, -12.0, 12.0))
+        warped_flat[:, 0] += c0_shift
+
+    warped_cep = warped_flat.reshape(n_tok, N_BINS_M, N_CEP)
+    warped_bap = warped_ctrl.bap.reshape(n_tok, N_BINS_M, N_BAP)
+    for k, tok in enumerate(picked):
+        clean_bap = _sanitize_bap_bins(str(tok.get("ipa", "ə")), warped_bap[k], vps[k])
+        tok["cep_5"] = warped_cep[k].astype(np.float16)
+        tok["bap_5"] = clean_bap.astype(np.float16)
+        tok["speaker"] = "sf_ko_kss"
+    return picked, c0_shift
+
+
+def build_sf_native_stage15_ko_kb(
+    *,
+    reuse_stage14_from: Path | str = SF_NATIVE_JA_KB_PATH,
+    out_path: Path | str = SF_NATIVE_KO_KB_PATH,
+    summary_path: Path | str = SF_NATIVE_KO_SUMMARY_PATH,
+    ko_tokens_path: Path | str = KO_TRAIN_TOKENS_PATH,
+    ko_profile_path: Path | str = KO_SOURCE_PROFILE_PATH,
+    sf_zh_profile_path: Path | str = SF_ZH_PROFILE_PATH,
+    c_dim: int = N_COARSE_CEP_M,
+    k_max: int = 6,
+    max_ko_tokens: int = 50000,
+) -> dict[str, Any]:
+    """Build Stage 15 zero-ML SF (`zh`+`en`+`ja`+`ko`) KB reusing frozen Stage 14 verbatim."""
+    t0 = time.perf_counter()
+    stage14_p = Path(reuse_stage14_from)
+    if not stage14_p.is_file():
+        raise FileNotFoundError(f"Missing Stage 14 KB: {stage14_p}")
+    out_p = Path(out_path)
+    if out_p.resolve() in (stage14_p.resolve(), SF_NATIVE_KB_PATH.resolve()):
+        raise ValueError("Refusing to overwrite Stage 13/14 KB; choose a distinct Stage 15 out_path")
+
+    print(f"[SF-Stage15 KO] Reusing frozen ZH+EN+JA tables from {stage14_p}...", flush=True)
+    kb14 = MultilingualIPAKnowledge.load(stage14_p)
+    sf_zh_prof = VoiceCloneProfile.from_json(Path(sf_zh_profile_path).read_text(encoding="utf-8"))
+
+    zh_c0_vals: list[float] = []
+    for k, grp in kb14.ctx_ps.items():
+        if not k.startswith("zh:"):
+            continue
+        ph_part = strip_allophone_suffix(k.split("|", 1)[0].split(":", 1)[1])
+        if lookup_ipa_info(ph_part).manner in ("vowel", "diphthong"):
+            zh_c0_vals.extend(grp.cep[:, :, 0].ravel().astype(np.float64).tolist())
+    target_zh_voiced_c0 = float(np.median(zh_c0_vals)) if zh_c0_vals else None
+
+    ko_toks, c0_shift = _warp_studio_ko_tokens_kss_to_sf(
+        sf_zh_prof=sf_zh_prof,
+        sf_ref_log_amp=float(kb14.ref_log_amp),
+        target_zh_voiced_c0=target_zh_voiced_c0,
+        ko_tokens_path=Path(ko_tokens_path),
+        ko_profile_path=Path(ko_profile_path),
+        max_total_tokens=max_ko_tokens,
+    )
+    print(
+        f"[SF-Stage15 KO] Warped {len(ko_toks)} KSS->SF_KO tokens (target_zh_c0={target_zh_voiced_c0}, shift={c0_shift:+.3f})",
+        flush=True,
+    )
+
+    cep_l, bap_l, vp_l = [], [], []
+    prev_cls_l, next_cls_l, pos_l, dur_l, f0_l, purity_l = [], [], [], [], [], []
+    pns_idx: dict[str, list[int]] = defaultdict(list)
+    pn_idx: dict[str, list[int]] = defaultdict(list)
+    ps_idx: dict[str, list[int]] = defaultdict(list)
+    p_idx: dict[str, list[int]] = defaultdict(list)
+    base_idx: dict[str, list[int]] = defaultdict(list)
+    shared_idx: dict[str, list[int]] = defaultdict(list)
+    p_start_acc: dict[str, list[np.ndarray]] = defaultdict(list)
+    p_end_acc: dict[str, list[np.ndarray]] = defaultdict(list)
+    flat_tokens: list[dict[str, Any]] = []
+
+    for tok in ko_toks:
+        cep_a = np.asarray(tok["cep_5"], dtype=np.float16)
+        bap_a = np.asarray(tok["bap_5"], dtype=np.float16)
+        vp_a = np.asarray(tok["vp_5"], dtype=np.float16)
+        if cep_a.shape != (N_BINS_M, N_CEP) or not np.all(np.isfinite(cep_a)):
+            continue
+
+        base_ipa = str(tok.get("ipa", "ə")).strip()
+        raw_allo = str(tok.get("allophone") or base_ipa).strip()
+        is_coda = bool(tok.get("is_coda", False) or raw_allo.endswith("_coda"))
+        allo_clean = strip_allophone_suffix(raw_allo)
+        phone_str = f"{allo_clean}_coda" if raw_allo.endswith("_coda") else allo_clean
+        phone_key = f"ko:{phone_str}"
+        lang_base_key = f"ko:{base_ipa}"
+        ptag = normalize_prosody_tag("ko", tok.get("stress"), base_ipa)
+
+        prev_pk = str(tok["_prebuilt_prev_pk"])
+        next_pk = str(tok["_prebuilt_next_pk"])
+        pause_prev = float(tok["_prebuilt_pause_prev_ms"])
+        pause_after = float(tok["_prebuilt_pause_after_ms"])
+        prev_c = int(tok["_prebuilt_prev_cls"])
+        next_c = int(tok["_prebuilt_next_cls"])
+        pos_id = int(tok["_prebuilt_pos_id"])
+
+        n_w_ph = int(tok.get("word_n_phones", 1))
+        if n_w_ph <= 1:
+            word_pos = 0
+        elif tok.get("is_word_initial", False):
+            word_pos = 1
+        elif tok.get("is_word_final", False):
+            word_pos = 3
+        else:
+            word_pos = 2
+
+        dur_ms = float(tok.get("dur_ms", 65.0))
+        f0_st = float(tok.get("f0_med_st", 0.0))
+        f0_5 = tok.get("f0_st_5")
+        f3_st = (float(f0_5[0]), float(f0_5[2]), float(f0_5[4])) if (f0_5 is not None and len(f0_5) >= 5) else (f0_st, f0_st, f0_st)
+        is_pure = bool(tok.get("purity_ok", True))
+
+        ti = len(cep_l)
+        cep_l.append(cep_a)
+        bap_l.append(bap_a)
+        vp_l.append(vp_a)
+        prev_cls_l.append(prev_c)
+        next_cls_l.append(next_c)
+        pos_l.append(pos_id)
+        dur_l.append(dur_ms)
+        f0_l.append(f0_st)
+        purity_l.append(is_pure)
+
+        pns_idx[f"{prev_c}|{phone_key}|{next_c}|{ptag}"].append(ti)
+        pn_idx[f"{phone_key}|{next_c}|{ptag}"].append(ti)
+        ps_idx[f"{phone_key}|{ptag}"].append(ti)
+        p_idx[phone_key].append(ti)
+        base_idx[lang_base_key].append(ti)
+        shared_idx[base_ipa].append(ti)
+
+        if is_pure:
+            p_start_acc[phone_key].append(cep_a[0, 1:9].astype(np.float64))
+            p_end_acc[phone_key].append(cep_a[-1, 1:9].astype(np.float64))
+            p_start_acc[base_ipa].append(cep_a[0, 1:9].astype(np.float64))
+            p_end_acc[base_ipa].append(cep_a[-1, 1:9].astype(np.float64))
+
+        flat_tokens.append({
+            "base_ipa": base_ipa,
+            "lang_base_key": lang_base_key,
+            "phone_key": phone_key,
+            "ptag": ptag,
+            "prev_cls": prev_c,
+            "next_cls": next_c,
+            "pos_id": pos_id,
+            "word_pos": word_pos,
+            "is_func_word": False,
+            "is_coda": is_coda,
+            "same_word_prev": bool(tok.get("same_word_prev", False)),
+            "same_word_next": bool(tok.get("same_word_next", False)),
+            "dur_ms": dur_ms,
+            "f3_st": f3_st,
+            "pause_prev_ms": pause_prev,
+            "pause_after_ms": pause_after,
+            "prev_pk": prev_pk,
+            "next_pk": next_pk,
+        })
+
+    n_tok = len(cep_l)
+    cep_arr = np.stack(cep_l, axis=0).astype(np.float16)
+    bap_arr = np.stack(bap_l, axis=0).astype(np.float16)
+    vp_arr = np.stack(vp_l, axis=0).astype(np.float16)
+    prev_arr = np.array(prev_cls_l, dtype=np.int8)
+    next_arr = np.array(next_cls_l, dtype=np.int8)
+    pos_arr = np.array(pos_l, dtype=np.int8)
+    dur_arr = np.array(dur_l, dtype=np.float32)
+    f0_arr = np.array(f0_l, dtype=np.float32)
+    purity_arr = np.array(purity_l, dtype=bool)
+
+    pns_clean = _filter_strict_indices(pns_idx, purity_arr, min_strict=3)
+    pn_clean = _filter_strict_indices(pn_idx, purity_arr, min_strict=3)
+    ps_clean = _filter_strict_indices(ps_idx, purity_arr, min_strict=3)
+    p_clean = _filter_strict_indices(p_idx, purity_arr, min_strict=3)
+    base_clean = _filter_strict_indices(base_idx, purity_arr, min_strict=3)
+    shared_clean = _filter_strict_indices(shared_idx, purity_arr, min_strict=3)
+
+    for k, idxs in p_idx.items():
+        if k not in p_start_acc:
+            p_start_acc[k] = [cep_arr[i, 0, 1:9].astype(np.float64) for i in idxs]
+            p_end_acc[k] = [cep_arr[i, -1, 1:9].astype(np.float64) for i in idxs]
+    ko_p_start = {k: np.mean(v, axis=0) for k, v in p_start_acc.items()}
+    ko_p_end = {k: np.mean(v, axis=0) for k, v in p_end_acc.items()}
+    p_start_proto = {**ko_p_start, **kb14.p_start_proto}
+    p_end_proto = {**ko_p_end, **kb14.p_end_proto}
+
+    t_pns_ko, _ = _build_medoid_table_en10("ctx_pns", pns_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max)
+    t_pn_ko, _ = _build_medoid_table_en10("ctx_pn", pn_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max)
+    t_ps_ko, _ = _build_medoid_table_en10("ctx_ps", ps_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max, compute_gv=True)
+    t_p_ko, _ = _build_medoid_table_en10("ctx_p", p_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max)
+    t_base_ko, _ = _build_medoid_table_en10("ctx_base", base_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max)
+    t_shared_ko, _ = _build_medoid_table_en10("ipa_shared", shared_clean, cep_arr, bap_arr, vp_arr, prev_arr, next_arr, pos_arr, dur_arr, f0_arr, k_max=k_max)
+
+    X = np.empty((n_tok, D_ACOUSTIC_FEAT_M), dtype=np.float32)
+    for ti, ft in enumerate(flat_tokens):
+        X[ti] = extract_multilingual_acoustic_features(
+            prev_cls=ft["prev_cls"],
+            next_cls=ft["next_cls"],
+            prosody_tag=ft["ptag"],
+            pos_id=ft["pos_id"],
+            word_pos=ft["word_pos"],
+            is_func_word=False,
+            is_coda=ft["is_coda"],
+            same_word_prev=ft["same_word_prev"],
+            same_word_next=ft["same_word_next"],
+            dur_ms=ft["dur_ms"],
+            f3_st=ft["f3_st"],
+            pause_prev_ms=ft["pause_prev_ms"],
+            pause_after_ms=ft["pause_after_ms"],
+            prev_phone_key=ft["prev_pk"],
+            next_phone_key=ft["next_pk"],
+            p_end_proto=p_end_proto,
+            p_start_proto=p_start_proto,
+        )
+
+    Y_cep = cep_arr[:, :, :c_dim].reshape(n_tok, N_BINS_M * c_dim)
+    Y_bap = bap_arr.reshape(n_tok, N_BINS_M * N_BAP)
+
+    w_shared_ko = {k: _fit_ridge(X, Y_cep, idxs, lam=28.0) for k, idxs in shared_clean.items() if len(idxs) >= 1}
+    w_shared = {**w_shared_ko, **kb14.w_shared}
+
+    w_base_ko = {
+        k: _fit_ridge(X, Y_cep, idxs, lam=24.0, prior_W=w_shared.get(k.split(":", 1)[1]))
+        for k, idxs in base_clean.items()
+        if len(idxs) >= 1
+    }
+    w_phone_ko: dict[str, np.ndarray] = {}
+    for k, idxs in p_clean.items():
+        if len(idxs) < 12:
+            continue
+        ph_nm = k.split(":", 1)[1]
+        b_key = f"ko:{strip_allophone_suffix(ph_nm)}"
+        w_phone_ko[k] = _fit_ridge(X, Y_cep, idxs, lam=20.0, prior_W=w_base_ko.get(b_key, w_shared.get(strip_allophone_suffix(ph_nm))))
+
+    w_ps_ko: dict[str, np.ndarray] = {}
+    for k, idxs in ps_clean.items():
+        if len(idxs) < 16:
+            continue
+        ph_k = k.split("|", 1)[0]
+        ph_nm = ph_k.split(":", 1)[1]
+        b_key = f"ko:{strip_allophone_suffix(ph_nm)}"
+        parent = w_phone_ko.get(ph_k, w_base_ko.get(b_key, w_shared.get(strip_allophone_suffix(ph_nm))))
+        w_ps_ko[k] = _fit_ridge(X, Y_cep, idxs, lam=16.0, prior_W=parent)
+
+    w_pns_ko: dict[str, np.ndarray] = {}
+    d_pns_ko: dict[str, np.ndarray] = {}
+    for k, idxs in pns_clean.items():
+        _, pk, _, pt_k = k.split("|", 3)
+        ph_nm = pk.split(":", 1)[1]
+        b_key = f"ko:{strip_allophone_suffix(ph_nm)}"
+        parent = w_ps_ko.get(f"{pk}|{pt_k}", w_phone_ko.get(pk, w_base_ko.get(b_key, w_shared.get(strip_allophone_suffix(ph_nm)))))
+        if len(idxs) >= 32:
+            w_pns_ko[k] = _fit_ridge(X, Y_cep, idxs, lam=14.0, prior_W=parent)
+        elif parent is not None and len(idxs) >= 1:
+            arr = np.asarray(idxs, dtype=np.int64)
+            res = Y_cep[arr].astype(np.float64) - (X[arr].astype(np.float64) @ parent)
+            d_pns_ko[k] = ((float(len(idxs)) / (float(len(idxs)) + 6.0)) * np.mean(res, axis=0)).reshape(N_BINS_M, c_dim)
+
+    w_bap_ps_ko = {k: _fit_ridge(X, Y_bap, idxs, lam=24.0) for k, idxs in ps_clean.items() if len(idxs) >= 4}
+    for k, idxs in shared_clean.items():
+        if len(idxs) >= 4 and f"{k}|0" not in kb14.w_bap_ps:
+            w_bap_ps_ko[f"{k}|0"] = _fit_ridge(X, Y_bap, idxs, lam=26.0)
+
+    def _is_prior_lang(key: str) -> bool:
+        return key.startswith(("zh:", "en:", "ja:")) or "|zh:" in key or "|en:" in key or "|ja:" in key
+
+    merged_pns = {**{k: v for k, v in kb14.ctx_pns.items() if _is_prior_lang(k)}, **_unpack_table_to_groups(t_pns_ko, "ctx_pns")}
+    merged_pn = {**{k: v for k, v in kb14.ctx_pn.items() if _is_prior_lang(k)}, **_unpack_table_to_groups(t_pn_ko, "ctx_pn")}
+    merged_ps = {**{k: v for k, v in kb14.ctx_ps.items() if _is_prior_lang(k)}, **_unpack_table_to_groups(t_ps_ko, "ctx_ps")}
+    merged_p = {**{k: v for k, v in kb14.ctx_p.items() if _is_prior_lang(k)}, **_unpack_table_to_groups(t_p_ko, "ctx_p")}
+    merged_base = {**{k: v for k, v in kb14.ctx_base.items() if _is_prior_lang(k)}, **_unpack_table_to_groups(t_base_ko, "ctx_base")}
+    merged_shared = {**_unpack_table_to_groups(t_shared_ko, "ipa_shared"), **kb14.ipa_shared}
+
+    ko_gv = {str(k): t_ps_ko["gv_ps_std"][i].astype(np.float64) for i, k in enumerate(t_ps_ko["gv_ps_keys"])}
+    merged_gv = {**{k: v for k, v in kb14.gv_ps.items() if _is_prior_lang(k)}, **ko_gv}
+
+    t_pns, n_pns = _pack_medoid_groups("ctx_pns", merged_pns)
+    t_pn, n_pn = _pack_medoid_groups("ctx_pn", merged_pn)
+    t_ps, n_ps = _pack_medoid_groups("ctx_ps", merged_ps, gv_ps=merged_gv)
+    t_p, n_p = _pack_medoid_groups("ctx_p", merged_p)
+    t_base, n_base = _pack_medoid_groups("ctx_base", merged_base)
+    t_shared, n_shared = _pack_medoid_groups("ipa_shared", merged_shared)
+
+    w_base = {**{k: v for k, v in kb14.w_base.items() if _is_prior_lang(k)}, **w_base_ko}
+    w_phone = {**{k: v for k, v in kb14.w_phone.items() if _is_prior_lang(k)}, **w_phone_ko}
+    w_ps = {**{k: v for k, v in kb14.w_ps.items() if _is_prior_lang(k)}, **w_ps_ko}
+    w_pns = {**{k: v for k, v in kb14.w_pns.items() if _is_prior_lang(k)}, **w_pns_ko}
+    d_pns = {**{k: v for k, v in kb14.d_pns.items() if _is_prior_lang(k)}, **d_pns_ko}
+    w_bap_ps = {**w_bap_ps_ko, **kb14.w_bap_ps}
+
+    payload: dict[str, np.ndarray] = {}
+    for tbl in (t_pns, t_pn, t_ps, t_p, t_base, t_shared):
+        payload.update(tbl)
+    payload["gv_glob"] = kb14.gv_glob.astype(np.float16)
+    payload.update(_pack_protos("p_start_proto", p_start_proto))
+    payload.update(_pack_protos("p_end_proto", p_end_proto))
+    payload.update(_pack_weights("w_shared", w_shared))
+    payload.update(_pack_weights("w_base", w_base))
+    payload.update(_pack_weights("w_phone", w_phone))
+    payload.update(_pack_weights("w_ps", w_ps))
+    payload.update(_pack_weights("w_pns", w_pns))
+    payload.update(_pack_weights("d_pns", d_pns))
+    payload.update(_pack_weights("w_bap_ps", w_bap_ps))
+    payload["glob_cep"] = kb14.global_proto[0].astype(np.float16)
+    payload["glob_bap"] = kb14.global_proto[1].astype(np.float16)
+    payload["glob_vp"] = kb14.global_proto[2].astype(np.float16)
+    payload["sil_cep64"] = kb14.sil_cep64.astype(np.float32)
+    payload["sil_bap6"] = kb14.sil_bap6.astype(np.float32)
+    payload["speaker_f0_med_hz"] = np.array([float(kb14.speaker_f0_med_hz)], dtype=np.float32)
+    payload["ref_log_amp"] = np.array([float(kb14.ref_log_amp)], dtype=np.float32)
+    payload["n_train_utts"] = np.array([int(kb14.n_train_utts)], dtype=np.int32)
+    payload["c_dim"] = np.array([int(kb14.c_dim)], dtype=np.int32)
+
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out_p, **payload)
+    clear_sf_native_multilingual_cache()
+    size_mb = out_p.stat().st_size / (1024.0 * 1024.0)
+    kb_chk = MultilingualIPAKnowledge.load(out_p)
+    assert any(k.startswith("ko:") for k in kb_chk.ctx_base)
+    assert any(k.startswith("ja:") for k in kb_chk.ctx_base)
+    assert any(k.startswith("zh:") for k in kb_chk.ctx_base)
+    assert any(k.startswith("en:") for k in kb_chk.ctx_base)
+
+    summary = {
+        "schema": "sf_native_multilingual_stage15_ko",
+        "ml_weights_mb": 0.0,
+        "allow_pickle": False,
+        "reused_stage14_from": str(stage14_p),
+        "n_ko_warped_tokens": n_tok,
+        "n_ko_strict_tokens": int(np.sum(purity_arr)),
+        "ko_c0_shift_to_zh": round(c0_shift, 4),
+        "npz_size_mb": round(size_mb, 3),
+        "medoid_counts": {
+            "ctx_pns": n_pns,
+            "ctx_pn": n_pn,
+            "ctx_ps": n_ps,
+            "ctx_p": n_p,
+            "ctx_base": n_base,
+            "ipa_shared": n_shared,
+        },
+        "ko_counts": {
+            "ctx_pns": len([k for k in kb_chk.ctx_pns if not _is_prior_lang(k)]),
+            "ctx_ps": len([k for k in kb_chk.ctx_ps if not _is_prior_lang(k)]),
+            "ctx_base": len([k for k in kb_chk.ctx_base if k.startswith("ko:")]),
+            "w_pns": len(w_pns_ko),
+        },
+        "build_time_s": round(time.perf_counter() - t0, 2),
+    }
+    Path(summary_path).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[SF-Stage15 KO] Built {out_p} ({size_mb:.2f} MB, KO_tokens={n_tok}, shared={n_shared}) in {summary['build_time_s']}s", flush=True)
+    return summary
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--reuse-zh-from", type=str, default=None)
     ap.add_argument("--with-ja", action="store_true")
+    ap.add_argument("--with-ko", action="store_true")
     ap.add_argument("--reuse-stage13-from", type=str, default=str(SF_NATIVE_KB_PATH))
+    ap.add_argument("--reuse-stage14-from", type=str, default=str(SF_NATIVE_JA_KB_PATH))
     args = ap.parse_args()
-    if args.with_ja:
+    if args.with_ko:
+        build_sf_native_stage15_ko_kb(reuse_stage14_from=args.reuse_stage14_from)
+    elif args.with_ja:
         build_sf_native_stage14_ja_kb(reuse_stage13_from=args.reuse_stage13_from)
     else:
         build_sf_native_multilingual_kb(workers=args.workers, reuse_zh_from=args.reuse_zh_from)
