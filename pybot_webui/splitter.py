@@ -7,7 +7,9 @@ from typing import Any
 _HANZI_RE = re.compile(r"[\u3400-\u9fff]")
 _ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
 _KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]")
+_HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
 _JA_TAG_RE = re.compile(r"\[(?:lang:)?ja\]", re.IGNORECASE)
+_KO_TAG_RE = re.compile(r"\[(?:lang:)?ko\]", re.IGNORECASE)
 _ZH_TAG_RE = re.compile(r"\[(?:lang:)?zh\]", re.IGNORECASE)
 _TAG_MASK_RE = re.compile(
     r"\[(?:breath|inhale|吸气|换气|gasp|倒吸气|惊呼|sigh|叹气|叹息|laugh|笑|大笑|哈哈|chuckle|轻笑|"
@@ -39,13 +41,18 @@ _STANDALONE_NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?)(?![A-Za-z0
 
 
 def detect_lang_tag(text: str) -> str:
-    """Detect whether a segment contains Mandarin ('zh'), English ('en'), Japanese ('ja'), or mixed."""
+    """Detect whether a segment contains Mandarin ('zh'), English ('en'), Japanese ('ja'), Korean ('ko'), or mixed."""
     raw = str(text or "")
     cleaned = _TAG_MASK_RE.sub(" ", raw).replace("*", "")
-    cleaned = re.sub(r"\[/?(?:ja|zh|en|lang(?::[a-z_]+)?)\]", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\[/?(?:ja|ko|zh|en|lang(?::[a-z_]+)?)\]", " ", cleaned, flags=re.IGNORECASE)
     has_zh = bool(_HANZI_RE.search(cleaned))
     has_en = bool(_ASCII_LETTER_RE.search(cleaned))
     has_ja = bool(_KANA_RE.search(cleaned) or _JA_TAG_RE.search(raw))
+    has_ko = bool(_HANGUL_RE.search(cleaned) or _KO_TAG_RE.search(raw))
+    if has_ko:
+        if has_zh or _ZH_TAG_RE.search(raw):
+            return "zh+ko"
+        return "ko+en" if has_en else "ko"
     if has_ja:
         if _ZH_TAG_RE.search(raw):
             return "zh+ja"
@@ -148,7 +155,7 @@ def normalize_text_for_larynx(text: str, *, allow_english: bool = True) -> str:
         return ""
 
     stripped = _TAG_MASK_RE.sub(" ", src).replace("*", "")
-    if _KANA_RE.search(stripped) or _JA_TAG_RE.search(src):
+    if _KANA_RE.search(stripped) or _JA_TAG_RE.search(src) or _HANGUL_RE.search(stripped) or _KO_TAG_RE.search(src):
         return src
     has_zh = bool(_HANZI_RE.search(stripped))
     if not has_zh and allow_english:

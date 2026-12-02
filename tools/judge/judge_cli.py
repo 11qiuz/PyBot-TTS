@@ -76,8 +76,8 @@ def normalize_for_wer(text: str) -> list[str]:
 
 
 def compute_asr_error(ref_text: str, hyp_text: str, lang: str) -> tuple[str, float]:
-    """Return `(metric_name, error_rate)` (`CER` for zh/ja/mixed, `WER` for en)."""
-    if lang in ("zh", "ja", "mixed"):
+    """Return `(metric_name, error_rate)` (`CER` for zh/ja/ko/mixed, `WER` for en)."""
+    if lang in ("zh", "ja", "ko", "mixed"):
         ref_seq = normalize_for_cer(ref_text)
         hyp_seq = normalize_for_cer(hyp_text)
         metric = "CER"
@@ -146,7 +146,7 @@ class JudgeModels:
         if self.whisper is None:
             return ""
         kw: dict[str, Any] = {"beam_size": 5, "vad_filter": False}
-        if lang in ("zh", "en", "ja"):
+        if lang in ("zh", "en", "ja", "ko"):
             kw["language"] = lang
         if lang == "zh":
             kw["initial_prompt"] = "以下是普通话的句子。"
@@ -230,7 +230,7 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
         ref_text = str(item.get("text", ""))
         if no_asr or not ref_text.strip():
             asr_text = ""
-            asr_metric = "CER" if lang in ("zh", "ja", "mixed") else "WER"
+            asr_metric = "CER" if lang in ("zh", "ja", "ko", "mixed") else "WER"
             asr_err = float("nan")
         else:
             asr_text = asr_cache[(wav_p, lang)]

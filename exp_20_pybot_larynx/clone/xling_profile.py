@@ -50,9 +50,11 @@ MULTILINGUAL_DIR = EXP_DIR / "multilingual"
 SF_S13_ZH_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_zh_profile.json"
 SF_S13_EN_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_en_profile.json"
 SF_S13_JA_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_ja_profile.json"
+SF_S13_KO_PROFILE_PATH = MULTILINGUAL_DIR / "sf_s13_ko_profile.json"
 SF_S13_ZH_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_zh_pool.npz"
 SF_S13_EN_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_en_pool.npz"
 SF_S13_JA_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_ja_pool.npz"
+SF_S13_KO_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_ko_pool.npz"
 SF_LEGACY_ZH_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_zh_profile.json"
 
 _FREQS = rfftfreq(N_FFT, 1.0 / SR)
@@ -101,13 +103,14 @@ class XlingCloneConfig:
 DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=6)
 def load_sf_s13_source_profile(lang: str) -> VoiceCloneProfile:
-    """Load cached full-schema Stage 13/14 SF source profile and voiced pool for `zh`, `en`, or `ja`."""
+    """Load cached full-schema Stage 13/14/15 SF source profile and voiced pool for `zh`, `en`, `ja`, or `ko`."""
     norm_lang = str(lang or "zh").strip().lower()
     candidates = (
         ("en", SF_S13_EN_PROFILE_PATH, SF_S13_EN_POOL_PATH),
         ("ja", SF_S13_JA_PROFILE_PATH, SF_S13_JA_POOL_PATH),
+        ("ko", SF_S13_KO_PROFILE_PATH, SF_S13_KO_POOL_PATH),
         ("zh", SF_S13_ZH_PROFILE_PATH, SF_S13_ZH_POOL_PATH),
     )
     for tag, prof_p, pool_p in candidates:

@@ -158,7 +158,7 @@ class VoiceParams:
             engine_mode = "studio"
 
         primary_lang = str(merged.get("primary_lang") or "auto").strip().lower()
-        if primary_lang not in ("auto", "zh", "en", "ja"):
+        if primary_lang not in ("auto", "zh", "en", "ja", "ko"):
             primary_lang = "auto"
 
         emo_mode = str(merged.get("emotion_mode") or "auto").strip().lower()

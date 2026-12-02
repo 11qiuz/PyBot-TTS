@@ -561,7 +561,7 @@ class LarynxStudioEngine:
             "crossling_engine": "stage9_donor_transfer",
             "multilingual_s13_ready": bool(SF_NATIVE_KB_PATH.is_file()),
             "engine_modes": ["studio", "multilingual_s13"],
-            "primary_langs": ["auto", "zh", "en", "ja"],
+            "primary_langs": ["auto", "zh", "en", "ja", "ko"],
             "en_articulation_loaded": bool(get_en_articulation_table() is not None),
             "en_stage10_loaded": bool(is_stage10_en_ready()),
             "default_save_dir": str(self.default_save_dir),
@@ -616,6 +616,8 @@ class LarynxStudioEngine:
             if vp.primary_lang != "auto" and "[lang:" not in clean_text:
                 if vp.primary_lang == "ja" and get_language_frontend("ja") is None:
                     raise ValueError("日语前端尚未安装（计划在 P2 引入）")
+                if vp.primary_lang == "ko" and get_language_frontend("ko") is None:
+                    raise ValueError("韩语前端尚未安装（计划在 P4 引入）")
                 synth_text = f"[lang:{vp.primary_lang}]{clean_text}[/lang]"
 
             cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]

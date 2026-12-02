@@ -70,6 +70,7 @@ from exp_20_pybot_larynx.frontend.prosody_stage7 import predict_prosody_stage7
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
 from exp_20_pybot_larynx.multilingual.ja_frontend import JapaneseFrontend, is_ja_frontend_ready
+from exp_20_pybot_larynx.multilingual.ko_frontend import KoreanFrontend, is_ko_frontend_ready
 from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     MultilingualIPAKnowledge,
     SF_NATIVE_JA_KB_PATH,
@@ -92,6 +93,7 @@ _PUNCT_AFTER_RE = re.compile(r"^[，,、。\.！!？\?；;：:…—\"'\u201d\u2
 _LANG_TAG_RE = re.compile(r"\[lang:([a-zA-Z]{2,4})\](.*?)\[/lang\]", re.DOTALL)
 _SHORT_LANG_TAG_RE = re.compile(r"\[(zh|en|ja|ko)\](.*?)\[/\1\]", re.DOTALL | re.IGNORECASE)
 _KANA_RE = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]")
+_HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
 _JA_CLAUSE_SPLIT_RE = re.compile(r"([^，,、。！？!?；;]+[，,、。！？!?；;]*)")
 _EN_WORD_RUN_RE = re.compile(r"([A-Za-z][A-Za-z0-9'\-]*(?:\s+[A-Za-z][A-Za-z0-9'\-]*)*)")
 _GLIDES_ZH = frozenset({"j", "w", "ɥ"})
@@ -572,13 +574,15 @@ class EnglishFrontend:
 
 
 def register_default_frontends() -> None:
-    """Ensure built-in `zh`, `en`, and ready `ja` frontends are registered without clobbering user overrides."""
+    """Ensure built-in `zh`, `en`, and ready `ja`/`ko` frontends are registered without clobbering user overrides."""
     if get_language_frontend("zh") is None:
         register_language_frontend("zh", MandarinFrontend())
     if get_language_frontend("en") is None:
         register_language_frontend("en", EnglishFrontend())
     if get_language_frontend("ja") is None and is_ja_frontend_ready():
         register_language_frontend("ja", JapaneseFrontend())
+    if get_language_frontend("ko") is None and is_ko_frontend_ready():
+        register_language_frontend("ko", KoreanFrontend())
 
 
 register_default_frontends()
@@ -641,6 +645,47 @@ def _parse_language_runs(text: str, allow_english: bool = True) -> tuple[str, li
                 runs_ja.extend(sub_r)
         if runs_ja:
             return norm_tags, runs_ja
+
+    if _HANGUL_RE.search(norm_tags):
+        runs_ko: list[tuple[str, Any]] = []
+        clauses = _JA_CLAUSE_SPLIT_RE.findall(norm_tags) or [norm_tags]
+        for cl in clauses:
+            cl_s = cl.strip()
+            if not cl_s:
+                continue
+            if _HANGUL_RE.search(cl_s):
+                has_hanzi = bool(re.search(r"[\u3400-\u9fff]", cl_s))
+                has_eng = bool(allow_english and re.search(r"[A-Za-z]", cl_s))
+                if not has_hanzi and not has_eng:
+                    runs_ko.append(("ko", cl_s))
+                else:
+                    pos = 0
+                    for km in re.finditer(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]+(?:\s+[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]+)*[,.?!;:\u2026，、。！？；：]*", cl_s):
+                        if km.start() > pos:
+                            pre = cl_s[pos : km.start()].strip()
+                            if pre:
+                                if allow_english and re.search(r"[A-Za-z]", pre) and not re.search(r"[\u3400-\u9fff]", pre):
+                                    runs_ko.append(("en", pre))
+                                else:
+                                    _sn, sub_r = _parse_language_runs(pre, allow_english=allow_english)
+                                    runs_ko.extend(sub_r)
+                        ko_seg = km.group(0).strip()
+                        if ko_seg:
+                            runs_ko.append(("ko", ko_seg))
+                        pos = km.end()
+                    if pos < len(cl_s):
+                        tail = cl_s[pos:].strip()
+                        if tail:
+                            if allow_english and re.search(r"[A-Za-z]", tail) and not re.search(r"[\u3400-\u9fff]", tail):
+                                runs_ko.append(("en", tail))
+                            else:
+                                _sn, sub_r = _parse_language_runs(tail, allow_english=allow_english)
+                                runs_ko.extend(sub_r)
+            else:
+                _sn, sub_r = _parse_language_runs(cl_s, allow_english=allow_english)
+                runs_ko.extend(sub_r)
+        if runs_ko:
+            return norm_tags, runs_ko
 
     try:
         from pybot_webui.splitter import normalize_text_for_larynx
@@ -1153,6 +1198,10 @@ def build_multilingual_native_utterance(
                 extra_kw["range_scale"] = pitch_range
                 extra_kw["expressive_seg"] = seg if (seg.intensity > 1e-4 or getattr(seg, "focus_spans", None)) else None
             elif lang == "ja" and isinstance(fe, JapaneseFrontend):
+                extra_kw["is_question"] = (is_last_r and seg_q)
+                extra_kw["embedded_in_zh"] = has_zh
+                extra_kw["expressive_seg"] = seg if seg.intensity > 1e-4 else None
+            elif lang == "ko" and isinstance(fe, KoreanFrontend):
                 extra_kw["is_question"] = (is_last_r and seg_q)
                 extra_kw["embedded_in_zh"] = has_zh
                 extra_kw["expressive_seg"] = seg if seg.intensity > 1e-4 else None

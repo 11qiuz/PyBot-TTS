@@ -30,6 +30,8 @@ SF_NATIVE_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage13.npz"
 SF_NATIVE_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage13_summary.json"
 SF_NATIVE_JA_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja.npz"
 SF_NATIVE_JA_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja_summary.json"
+SF_NATIVE_KO_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage15_ko.npz"
+SF_NATIVE_KO_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage15_ko_summary.json"
 
 _IPA_ART_FALLBACK: dict[str, str] = {
     "ɯ": "u",
@@ -42,6 +44,11 @@ _IPA_ART_FALLBACK: dict[str, str] = {
     "dʑ": "dʒ",
     "dz": "z",
     "g": "ɡ",
+    "p͈": "p",
+    "t͈": "t",
+    "k͈": "k",
+    "s͈": "s",
+    "tɕ͈": "tɕ",
 }
 
 N_BINS_M = 5
@@ -306,7 +313,9 @@ class MultilingualIPAKnowledge:
 
 
 def get_default_multilingual_kb() -> MultilingualIPAKnowledge | None:
-    """Load Stage 14 multilingual KB (with Japanese) if present, else fallback to Stage 13 KB."""
+    """Load Stage 15 (KO+JA) -> Stage 14 (JA) -> Stage 13 (ZH+EN) multilingual KB."""
+    if SF_NATIVE_KO_KB_PATH.is_file():
+        return get_sf_native_multilingual_kb(SF_NATIVE_KO_KB_PATH)
     if SF_NATIVE_JA_KB_PATH.is_file():
         return get_sf_native_multilingual_kb(SF_NATIVE_JA_KB_PATH)
     return get_sf_native_multilingual_kb(SF_NATIVE_KB_PATH)
@@ -692,6 +701,8 @@ def build_multilingual_native_control(
     )
     ja_total = 0
     ja_fb = 0
+    ko_total = 0
+    ko_fb = 0
     for idx in nonpause_indices:
         ev = events[idx]
         if ev.lang == "ja":
@@ -701,7 +712,16 @@ def build_multilingual_native_control(
             )
             if _tag in ("ipa_shared", "ipa_art_fallback", "fallback"):
                 ja_fb += 1
+        elif ev.lang == "ko":
+            ko_total += 1
+            _, _tag = knowledge.lookup_candidates(
+                ev_meta[idx][2], ev_meta[idx][9], ev_meta[idx][3], ev_meta[idx][4]
+            )
+            if _tag in ("ipa_shared", "ipa_art_fallback", "fallback"):
+                ko_fb += 1
     out_info: dict[str, Any] = {"mode": "sf_native_multilingual", "hits": hit_counts}
     if ja_total > 0:
         out_info["ja_fallback_rate"] = round(float(ja_fb) / float(ja_total), 4)
+    if ko_total > 0:
+        out_info["ko_fallback_rate"] = round(float(ko_fb) / float(ko_total), 4)
     return ctrl, out_info
