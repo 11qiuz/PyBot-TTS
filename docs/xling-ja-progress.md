@@ -305,6 +305,42 @@ Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`�
   - 单元测试与零权重门禁（[test_p3_timbre_ceiling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py)、[test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py)）：现行套件 `--ignore=legacy -k "not test_end_to_end_http_workflow"` 为 `168 passed, 1 skipped, 1 deselected`（`test_stage10_bilingual.py::test_antiblur_and_dynamic_naturalness_forensics` 末段出现 `med_rtf = 0.0642 > 0.06` 墙钟耗时瞬时抖动，单独重跑 [test_stage10_bilingual.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_stage10_bilingual.py) **`22 passed in 49.38s`**；`test_p3_timbre_ceiling.py` + `test_runtime_has_no_neural_imports.py` 专项校验 100% 通过）。
 - **M3 盲听试听页（已用 `P3c` 刷新）**：[voice-cue-12-p3-ceiling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-12-p3-ceiling.html)（由 [build_voice_cue_12_p3.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_12_p3.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本 + 真人参考 + `C0` 锚点，页面不含答案，盲测键值存放在 gitignored `samples/p3_ceiling/blind_key.json`）。
 
+---
+
+## P4 韩语插件（M4）
+
+### 1. 零依赖韩语前端与语料准备（P4a / P4b）
+
+- **零神经韩语前端（[ko_frontend.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/ko_frontend.py) · `0.0 MB` 权重）**：
+  - 实现 Unicode 韩文音节分解（`0xAC00..0xD7A3`）、汉字词数字规范化、标准韩语发音变化（`표준발음법`：腭化、ㅎ 送气/脱落、连音化、7 代表音收音中和与不除阻 `p_coda/t_coda/k_coda`、鼻音化、流音化、紧音化、语境浊化与 `ㅅ` 腭化），以及首尔 **K-ToBI** 重音短语韵律（强辅音起音 `H-H-L-H` vs 弱/响音起音 `L-H-L-H`、陈述句尾降调与疑问句尾升调）。
+  - 统一接入 [renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py)（谚文自动识别与 `[ko]`/`[lang:ko]` 标签路由）、[pybot_webui](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/engine.py)（`primary_langs` 新增 `ko`，[splitter.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/splitter.py) 支持 `ko`/`zh+ko`/`ko+en`）以及 [judge_cli.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/judge/judge_cli.py)（Whisper `ko` + `CER`）。
+- **KSS 零神经 GMM-HMM 对齐与 Stage 15 声库**：
+  - [fetch_ko_corpora.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/fetch_ko_corpora.py) 下载 `Bingsu/KSS_Dataset`（含末尾分片共 `5,510` 句）与 `kresnik/zeroth_korean` `test` 分片（10 名说话人、`457` 句）；[build_ko_eval_set.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_ko_eval_set.py) 冻结零泄漏评测集 [ko_v1.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/eval_sets/ko_v1.json)（LF SHA-256 `e2906dd8...`，隔离 KSS 末 `100` 句，导出 `50` 句 `kss_heldout`、Zeroth `2` 女 `2` 男留出说话人、花火 `zh->ko` 15 句及中韩混排 `sf_ko_seam` 15 句）。
+  - [build_ko_tokens.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_ko_tokens.py) 在非留出 `5,000` 条 KSS 训练句上运行纯 NumPy/SciPy 29 维特征 3-State 对角 GMM-HMM（4 轮 EM-Viterbi）强制对齐：`kept_utts=5000/5000 (dropped_anom=0)`，提取 `157,526` 个音素 token（元音中位有声率 `1.000`，清阻塞音 `0.233`），生成 [prosody_ko_tables.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/prosody_ko_tables.npz)（`38` 项中位时长）与 [kss_source_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/kss_source_profile.json)（`F0=260.61 Hz`）。
+  - [build_sf_native_multilingual_kb.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_sf_native_multilingual_kb.py) `--with-ko` 原封复用 Stage 14 `zh/en/ja` 全部表项，将 `41,365` 个 KSS token 映射至 SF 音色（`shift=+2.171`），产出 [knowledge_sf_native_stage15_ko.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage15_ko.npz)（`55.97 MB`, `allow_pickle=False`）；[build_sf_ko_profile.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_sf_ko_profile.py) 验证 `dev10` `10/10` 通过且 `ko_fallback_rate=0.0000`，产出 [sf_s13_ko_profile.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_ko_profile.json) 与 [sf_s13_ko_pool.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/sf_s13_ko_pool.npz)（`4,087` 帧）。
+
+### 2. M4 锁定评测结果（`eval_sets/ko_v1.json` · [probe_p4_ko.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_p4_ko.py)）
+
+| 评测任务 | `P4a`（Stage 14 零韩语） | `P4b`（Stage 15 + `P3c`） | 变化 / 95% 配对 CI | 门禁 |
+| :--- | :---: | :---: | :---: | :--- |
+| **`sf_kss_50` Whisper `ko` CER** | `0.5654` `[0.4967, 0.6373]` | **`0.2130` `[0.1572, 0.2780]`** | **`-0.3524` (`-35.24 pp`) `[-0.4285, -0.2762]`** | **PASS**（CI 严格 < 0） |
+| `sf_kss_50` `ko_fallback_rate` | `1.0000` | **`0.0000`** | `-1.0000` | **PASS**（`< 0.05`） |
+| `sf_ko_seam` (`n=15`, 25 切换) | `lvl_p90 15.6187 dB`<br>`f0_p90 0.3487 st`, `mcd 125.13` | **`lvl_p90 7.4506 dB`**<br>`f0_p90 0.8277 st`, `mcd 106.15` | 电平跳变降 **`-52.3%`** | **PASS** |
+| **`multi_ko_targets` (4 人 × 15)** | `sim 0.1365 -> 0.3495`<br>`gc 0.3201`, `CER 0.6681` | **`sim 0.1925 -> 0.4342`**<br>**`gc 0.3848`**, **`CER 0.3745`** | `Δsim +0.2418` `[+0.2036, +0.2777]`<br>`gc [0.3318, 0.4326]`, CER **`-29.36 pp`** | **PASS**（CI 严格 > 0） |
+| **`sparkle zh -> ko` (`n=15`)** | `sim 0.3868`, `gc 0.1197`<br>`CER 0.5277` | **`sim 0.4936` `[0.4630, 0.5228]`**<br>**`gc 0.3828` `[0.3275, 0.4364]`**, **`CER 0.4166`** | `sim +0.1068`, `gc +0.2631`, CER `-11.11 pp` | **PASS** |
+| **相对 Stage 14 零回归 (`zh/en/ja`)** | — | **`0.0 / 0.0 / 0.0 dB` Mel-LSD** | 严格 `< 0.05 dB`（完全无损） | **PASS** |
+
+- 分说话人克隆（Zeroth-Korean 留出 2 女 2 男，`P4b + P3c`）：
+  - `zeroth_121`（女）：`base 0.2633 -> 0.3856`, `gc 0.2262`, `CER 0.4002`
+  - `zeroth_147`（女）：`base 0.1660 -> 0.3136`, `gc 0.2443`, `CER 0.3345`
+  - `zeroth_104`（男）：`base 0.2037 -> 0.4434`, `gc 0.4327`, `CER 0.3460`
+  - `zeroth_118`（男）：`base 0.1367 -> 0.5943`, `gc 0.6471`, `CER 0.4172`
+- **M4 盲听试听页**：[voice-cue-13-p4-ko.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-13-p4-ko.html)（由 [build_voice_cue_13_p4_ko.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_13_p4_ko.py) 生成，含 5 组 `-20 dBFS` 随机盲序 A/B 样本，页面不含答案，盲测键值存放在 gitignored `samples/p4b_ko/blind_key.json`）。
+- **验证与单测**：
+  - 专项验证（[test_ko_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ko_plugin.py)、[test_ja_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ja_plugin.py)、[test_p3_timbre_ceiling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py)、[test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py)）：**`15 passed in 19.63s`**。
+  - 全量活跃测试（`pytest --ignore=legacy -k "not test_end_to_end_http_workflow"`）：**`173 passed, 1 skipped, 1 deselected in 181.35s`**（零失败，运行时 AST 确认 `0.0 MB` 神经权重）。
+
+
 
 
 
