@@ -80,6 +80,7 @@ from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     get_sf_native_multilingual_kb,
 )
 from exp_20_pybot_larynx.multilingual.native_rules import apply_multilingual_native_rules
+from exp_20_pybot_larynx.multilingual.vowel_hiatus import prepare_english_hiatus, preserve_english_hiatus
 from exp_20_pybot_larynx.multilingual.schema import (
     PhoneEvent,
     get_language_frontend,
@@ -1302,13 +1303,16 @@ def synthesize_multilingual_native(
     clone_strength: float = 0.90,
     seam_params: SeamParams | None = None,
     xling_clone: bool = False,
+    protect_english_hiatus: bool = False,
     target_enroll_lang: str | None = None,
     xling_cfg: Any | None = None,
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
-    """Synthesize native bilingual/multilingual speech (0 projections by default; optional single-exit clone)."""
+    """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
+    preserving word-internal English vowel transitions before primary stress.
+    """
     kb = knowledge or (
         get_sf_native_multilingual_kb(kb_path) if kb_path is not None else get_default_multilingual_kb()
     )
@@ -1331,8 +1335,11 @@ def synthesize_multilingual_native(
         if xling_clone:
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
 
+            # The audition and default clone use strength 0.90. Fade the repair at lower strengths.
+            hiatus_mix = float(np.clip(clone_strength / 0.90, 0.0, 1.0)) if protect_english_hiatus else 0.0
+            source = prepare_english_hiatus(ctrl, meta["events"], mix=hiatus_mix) if hiatus_mix else ctrl
             ctrl, eff_c_ph, clone_meta = apply_xling_clone_to_control(
-                ctrl,
+                source,
                 meta["events"],
                 target_profile,
                 strength=float(clone_strength),
@@ -1341,6 +1348,8 @@ def synthesize_multilingual_native(
                 seam_params=seam_params,
                 cfg=xling_cfg,
             )
+            if hiatus_mix:
+                ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix)
             if not return_events:
                 meta.pop("events", None)
         else:
