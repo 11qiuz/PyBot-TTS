@@ -188,6 +188,7 @@ _CONSONANT_DEFAULT_MS: dict[str, float] = {
     "ɕ": 94.0,
     "s͈": 106.0,
     "h": 68.0,
+    "ɦ": 32.0,
     "m": 58.0,
     "n": 54.0,
     "ŋ": 64.0,
@@ -484,6 +485,9 @@ def korean_text_to_phones(text: str) -> list[dict[str, Any]]:
                     c_ipa = "l" if prev_ipa == "l" else "ɾ"
                 elif cho == "ㅅ" and jung in _PALATAL_JUNG:
                     c_ipa = "ɕ"
+                elif cho == "ㅎ" and s_idx > 0 and prev_is_voiced_seg:
+                    # Intervocalic / post-sonorant Korean ㅎ weakens to a voiced glottal transition [ɦ]
+                    c_ipa = "ɦ"
                 elif prev_is_voiced_seg and c_ipa in _LAX_VOICED_MAP:
                     c_ipa = _LAX_VOICED_MAP[c_ipa]
 
@@ -509,8 +513,12 @@ def korean_text_to_phones(text: str) -> list[dict[str, Any]]:
 
             # Medial vowel / diphthong
             v_ipas = _JUNG_TO_IPAS.get(jung, ("ʌ",))
-            if jung == "ㅢ" and (s_idx > 0 or cho != "ㅇ"):
-                v_ipas = ("i",)
+            if jung == "ㅢ":
+                if n_sylls >= 3 and s_idx == n_sylls - 1 and cho == "ㅇ" and jong == "":
+                    # Genitive / post-stem particle 의 -> [에]
+                    v_ipas = ("e",)
+                elif s_idx > 0 or cho != "ㅇ":
+                    v_ipas = ("i",)
             for v_pos, v_ipa in enumerate(v_ipas):
                 is_glide = v_ipa in ("j", "w")
                 out.append(
@@ -739,6 +747,14 @@ class KoreanFrontend:
                 raw_ms = dur_tbl.get(pk, _CONSONANT_DEFAULT_MS.get(allo_s, _CONSONANT_DEFAULT_MS.get(ipa_s, 60.0)))
                 if is_coda and is_last_nonpause and is_clause_final:
                     raw_ms *= 1.15
+                if is_coda and info.manner == "stop":
+                    raw_ms = float(np.clip(raw_ms, 35.0, 68.0))
+                elif info.voiceless_obstruent and info.manner in ("stop", "affricate"):
+                    raw_ms = float(np.clip(raw_ms, 35.0, 92.0))
+                elif ipa_s == "ɦ":
+                    raw_ms = float(np.clip(raw_ms, 20.0, 36.0))
+                elif ipa_s in ("j", "w"):
+                    raw_ms = max(35.0, float(raw_ms))
 
             seg_ms = max(22.0, raw_ms / eff_speed)
             nf = max(2, int(round(seg_ms / 5.0)))

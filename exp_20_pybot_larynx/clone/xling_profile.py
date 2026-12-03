@@ -30,6 +30,7 @@ from exp_20_pybot_larynx.clone.adapter import (
     lsf_to_lpc_batch,
     sharpen_lsf_formant_gaps_2band,
 )
+from exp_20_pybot_larynx.clone.gmm_ot import GMMOTConfig, apply_articulatory_gmm_ot
 from exp_20_pybot_larynx.clone.profile import (
     VoiceCloneProfile,
     _dequantize_cep_int8,
@@ -98,9 +99,20 @@ class XlingCloneConfig:
     mel_coral_same_alpha_lo: float = 0.14
     mel_coral_same_alpha_hi: float = 0.72
     mel_coral_same_reg_rel: float = 0.35
+    # M5: State-conditioned articulatory GMM-OT & synth-domain cross-lingual source anchoring
+    mel_gmm_ot: bool = False
+    gmm_ot_n_states: int = 12
+    use_synth_source_for_xling: bool = False
+    protect_vowel_hiatus: bool = False
+    gmm_ot_cfg: GMMOTConfig | None = None
 
 
 DEFAULT_XLING_CLONE_CONFIG = XlingCloneConfig()
+M5_GMM_OT_CANDIDATE_CONFIG = XlingCloneConfig(
+    mel_gmm_ot=True,
+    gmm_ot_n_states=12,
+    use_synth_source_for_xling=True,
+)
 
 
 @lru_cache(maxsize=6)
@@ -539,6 +551,75 @@ def _apply_mel_coral_ot(
     return out, True
 
 
+def _slice_events(events: Sequence[PhoneEvent] | None, start_fr: int, end_fr: int) -> list[PhoneEvent] | None:
+    if not events:
+        return None
+    out: list[PhoneEvent] = []
+    for e in events:
+        sa = max(start_fr, int(e.start_fr))
+        sb = min(end_fr, int(e.end_fr))
+        if sb > sa:
+            out.append(dc_replace(e, start_fr=sa - start_fr, end_fr=sb - start_fr))
+    return out
+
+
+def _ensure_voiced_boundary_safety(ctrl: LarynxControl) -> None:
+    """Keep unvoiced F0 zeroed and strip degenerate sub-40 Hz voiced flags at boundaries."""
+    bad_v = ctrl.voiced & (~np.isfinite(ctrl.f0_hz) | (ctrl.f0_hz <= 40.0))
+    if np.any(bad_v):
+        ctrl.voiced[bad_v] = False
+        ctrl.f0_hz[bad_v] = 0.0
+    if np.any(~ctrl.voiced):
+        ctrl.f0_hz[~ctrl.voiced] = 0.0
+    if np.any(ctrl.voiced):
+        ctrl.f0_hz[ctrl.voiced] = np.clip(ctrl.f0_hz[ctrl.voiced], 55.0, 520.0)
+
+
+def _apply_post_timbre_ot(
+    ctrl: LarynxControl,
+    src_pool_prof: VoiceCloneProfile,
+    tgt_eff: VoiceCloneProfile,
+    *,
+    run_lang: str,
+    strength: float,
+    cfg: XlingCloneConfig,
+    is_xling: bool,
+    events: Sequence[PhoneEvent] | None,
+) -> tuple[LarynxControl, bool, bool]:
+    """Apply post-F0 slew guard and either M5 ArticulatoryGMMOT or P3/P3c Mel-CORAL OT."""
+    from exp_20_pybot_larynx.multilingual.renderer import slew_limit_voiced_f0
+
+    if run_lang in ("en", "ja", "ko") and float(cfg.en_post_f0_max_step_st) > 0.0:
+        slew_limit_voiced_f0(ctrl.f0_hz, ctrl.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
+    if run_lang == "ko" or bool(cfg.mel_gmm_ot):
+        _ensure_voiced_boundary_safety(ctrl)
+
+    mel_gmm_applied = False
+    mel_coral_applied = False
+    if bool(cfg.mel_gmm_ot):
+        base_gmm = cfg.gmm_ot_cfg or GMMOTConfig()
+        gmm_cfg = dc_replace(
+            base_gmm,
+            n_states=int(cfg.gmm_ot_n_states) if cfg.gmm_ot_cfg is None else int(base_gmm.n_states),
+            min_strength=0.15,
+            mean_aligned_already=True,
+            frames_in_target_space=True,
+        )
+        ctrl, mel_gmm_applied = apply_articulatory_gmm_ot(
+            ctrl,
+            src_pool_prof,
+            tgt_eff,
+            events=events,
+            strength=float(strength),
+            cfg=gmm_cfg,
+        )
+    if not mel_gmm_applied:
+        ctrl, mel_coral_applied = _apply_mel_coral_ot(
+            ctrl, src_pool_prof, tgt_eff, strength=float(strength), cfg=cfg, is_xling=is_xling
+        )
+    return ctrl, mel_coral_applied, mel_gmm_applied
+
+
 def _clone_single_run(
     sub: LarynxControl,
     run_lang: str,
@@ -548,9 +629,8 @@ def _clone_single_run(
     strength: float,
     base_coherent_phasor: np.ndarray | None,
     cfg: XlingCloneConfig,
+    events: Sequence[PhoneEvent] | None = None,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
-    from exp_20_pybot_larynx.multilingual.renderer import slew_limit_voiced_f0
-
     if not is_xling:
         src_prof = load_sf_s13_source_profile(run_lang)
         c_out, eff_ph, clone_meta = apply_clone_to_control(
@@ -563,10 +643,15 @@ def _clone_single_run(
             base_coherent_phasor=base_coherent_phasor,
             ceiling=cfg.ceiling,
         )
-        if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
-            slew_limit_voiced_f0(c_out.f0_hz, c_out.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
-        c_out, mel_coral_applied = _apply_mel_coral_ot(
-            c_out, src_prof, tgt_prof, strength=float(strength), cfg=cfg, is_xling=False
+        c_out, mel_coral_applied, mel_gmm_applied = _apply_post_timbre_ot(
+            c_out,
+            src_prof,
+            tgt_prof,
+            run_lang=run_lang,
+            strength=float(strength),
+            cfg=cfg,
+            is_xling=False,
+            events=events,
         )
         return c_out, eff_ph, {
             **clone_meta,
@@ -574,10 +659,11 @@ def _clone_single_run(
             "is_cross_lingual": False,
             "xling_split_lsf": False,
             "mel_coral_ot": mel_coral_applied,
+            "mel_gmm_ot": mel_gmm_applied,
         }
 
     src_pool_prof = load_sf_s13_source_profile(run_lang)
-    src_prof = _load_xling_source_profile(run_lang)
+    src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
     adapted_tgt = build_xling_adapted_target(src_prof, tgt_prof, is_cross_lingual=True, cfg=cfg)
     eff_s = float(np.clip(float(strength) * float(cfg.strength_scale), 0.0, 1.0))
     c_full, eff_ph, clone_meta = apply_clone_to_control(
@@ -607,11 +693,15 @@ def _clone_single_run(
             c_pre, c_full, adapted_tgt, strength=eff_s, cfg=cfg
         )
 
-    if run_lang in ("en", "ja") and float(cfg.en_post_f0_max_step_st) > 0.0:
-        slew_limit_voiced_f0(c_full.f0_hz, c_full.voiced, max_step_st=float(cfg.en_post_f0_max_step_st), n_iter=12)
-
-    c_full, mel_coral_applied = _apply_mel_coral_ot(
-        c_full, src_pool_prof, adapted_tgt, strength=eff_s, cfg=cfg, is_xling=True
+    c_full, mel_coral_applied, mel_gmm_applied = _apply_post_timbre_ot(
+        c_full,
+        src_pool_prof,
+        adapted_tgt,
+        run_lang=run_lang,
+        strength=eff_s,
+        cfg=cfg,
+        is_xling=True,
+        events=events,
     )
     return c_full, eff_ph, {
         **clone_meta,
@@ -619,6 +709,7 @@ def _clone_single_run(
         "is_cross_lingual": True,
         "xling_split_lsf": split_applied,
         "mel_coral_ot": mel_coral_applied,
+        "mel_gmm_ot": mel_gmm_applied,
     }
 
 
@@ -657,6 +748,7 @@ def apply_xling_clone_to_control(
             strength=strength,
             base_coherent_phasor=base_coherent_phasor,
             cfg=eff_cfg,
+            events=events,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
@@ -682,6 +774,7 @@ def apply_xling_clone_to_control(
             strength=strength,
             base_coherent_phasor=base_coherent_phasor,
             cfg=eff_cfg,
+            events=_slice_events(events, pa, pb),
         )
         out_parts.append((sub_out, 0.0))
         if eff_phasor is base_coherent_phasor and sub_ph is not None:
@@ -696,6 +789,7 @@ def apply_xling_clone_to_control(
                 "trueharm_v9": bool(sub_meta.get("trueharm_v9")),
                 "xling_split_lsf": bool(sub_meta.get("xling_split_lsf")),
                 "mel_coral_ot": bool(sub_meta.get("mel_coral_ot")),
+                "mel_gmm_ot": bool(sub_meta.get("mel_gmm_ot")),
                 "manifold_mode": sub_meta.get("manifold_mode"),
             }
         )
@@ -710,5 +804,6 @@ def apply_xling_clone_to_control(
         "runs": run_metas,
         "target_enroll_lang": enroll_norm,
         "mel_coral_ot": any(bool(r.get("mel_coral_ot")) for r in run_metas),
+        "mel_gmm_ot": any(bool(r.get("mel_gmm_ot")) for r in run_metas),
         "recommended_subharm_strength": round(rec_subh, 4),
     }

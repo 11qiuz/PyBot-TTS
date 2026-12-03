@@ -335,34 +335,44 @@ class IPAObstruentCrispnessRule:
                     nxt_is_c_stop_nasal = nxt_info.manner in ("stop", "affricate", "fricative", "nasal")
 
             if not info.voiced:
-                # Enforce clean unvoiced excitation so pitch leakage cannot buzz inside stops/fricatives
-                ctrl.voiced[a:b] = False
-                ctrl.f0_hz[a:b] = 0.0
-                ctrl.bap[a:b] = np.maximum(ctrl.bap[a:b], 0.96)
-                # Suppress sub-380 Hz low rumble in unvoiced noise envelopes (-3.2 dB * cutoff)
-                ctrl.log_env[a:b] = np.clip(
-                    ctrl.log_env[a:b] - (3.2 * _DB_TO_NEPER) * _VOICELESS_RUMBLE_CUT[None, :],
-                    -16.0,
-                    2.5,
-                )
-                length = b - a
-                if info.manner == "stop" and length >= 4:
-                    u = np.linspace(0.0, 1.0, length)
-                    clos_db = 10.0 if nxt_is_c_stop_nasal else 11.0
-                    ramp = np.clip((u - 0.40) / 0.14, 0.0, 1.0)
-                    clos_w = 0.5 * (1.0 + np.cos(math.pi * ramp))
-                    ctrl.log_env[a:b] = np.clip(
-                        ctrl.log_env[a:b] - (clos_db * _DB_TO_NEPER) * clos_w[:, None],
+                is_zh_unasp_stop = ev.lang == "zh" and ev.ipa in ("p", "t", "k")
+                is_zh_stop_affr = ev.lang == "zh" and info.manner in ("stop", "affricate")
+                is_native_stop = ev.lang in ("zh", "ko") and info.manner == "stop"
+                if is_zh_unasp_stop:
+                    # Preserve voiced release tail planned for Mandarin unaspirated stops
+                    uv_m = ~ctrl.voiced[a:b]
+                else:
+                    # Enforce clean unvoiced excitation so pitch leakage cannot buzz inside stops/fricatives
+                    ctrl.voiced[a:b] = False
+                    ctrl.f0_hz[a:b] = 0.0
+                    uv_m = np.ones(b - a, dtype=bool)
+                if np.any(uv_m):
+                    ctrl.bap[a:b][uv_m] = np.maximum(ctrl.bap[a:b][uv_m], 0.96)
+                    # Suppress sub-380 Hz low rumble in unvoiced noise envelopes (-3.2 dB * cutoff)
+                    ctrl.log_env[a:b][uv_m] = np.clip(
+                        ctrl.log_env[a:b][uv_m] - (3.2 * _DB_TO_NEPER) * _VOICELESS_RUMBLE_CUT[None, :],
                         -16.0,
                         2.5,
                     )
-                    if nxt_is_c_stop_nasal:
+                length = b - a
+                if info.manner == "stop" and length >= 4:
+                    u = np.linspace(0.0, 1.0, length)
+                    if not is_zh_stop_affr and not is_native_stop:
+                        clos_db = 10.0 if nxt_is_c_stop_nasal else 11.0
+                        ramp = np.clip((u - 0.40) / 0.14, 0.0, 1.0)
+                        clos_w = 0.5 * (1.0 + np.cos(math.pi * ramp))
+                        ctrl.log_env[a:b] = np.clip(
+                            ctrl.log_env[a:b] - (clos_db * _DB_TO_NEPER) * clos_w[:, None],
+                            -16.0,
+                            2.5,
+                        )
+                    if nxt_is_c_stop_nasal and not is_zh_stop_affr and not is_native_stop:
                         # Unreleased English stop before another obstruent/nasal: soften trailing 2 frames
                         tr_k = min(2, length)
                         ctrl.log_env[b - tr_k : b] = np.clip(
                             ctrl.log_env[b - tr_k : b] - (2.5 * _DB_TO_NEPER), -16.0, 2.5
                         )
-                    else:
+                    elif not nxt_is_c_stop_nasal:
                         burst = np.exp(-0.5 * ((u - 0.64) / 0.16) ** 2)
                         hf = (_FREQS >= 1400.0).astype(np.float64)
                         ctrl.log_env[a:b] = np.clip(
@@ -381,8 +391,9 @@ class IPAObstruentCrispnessRule:
                     )
 
                 # Soft per-frame peak guard preventing loud static hiss bursts on fricatives/aspirates
+                cap_db = (v_med_db + 0.5) if is_zh_stop_affr else uv_cap_db
                 frm_db = 10.0 * np.log10(np.mean(np.exp(2.0 * ctrl.log_env[a:b]), axis=1) + 1e-18)
-                over = frm_db - uv_cap_db
+                over = frm_db - cap_db
                 hi_m = over > 0.0
                 if np.any(hi_m):
                     ctrl.log_env[a:b][hi_m] = np.clip(
@@ -396,7 +407,7 @@ class IPAObstruentCrispnessRule:
                 length = b - a
                 if info.manner == "stop" and length >= 4:
                     u = np.linspace(0.0, 1.0, length)
-                    vclos_db = 4.5 if nxt_is_c_stop_nasal else 5.0
+                    vclos_db = (1.8 if ev.lang == "ko" else 4.5) if nxt_is_c_stop_nasal else (2.0 if ev.lang == "ko" else 5.0)
                     ramp = np.clip((u - 0.30) / 0.28, 0.0, 1.0)
                     clos_w = 0.5 * (1.0 + np.cos(math.pi * ramp))
                     ctrl.log_env[a:b] = np.clip(

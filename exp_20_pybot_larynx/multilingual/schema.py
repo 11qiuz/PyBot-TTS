@@ -175,6 +175,7 @@ IPA_ARTICULATORY_TABLE: dict[str, IPAArticulatoryInfo] = dict([
     _fr("ʒ", "palatal", True),
     _fr("x", "velar", False),
     _fr("h", "glottal", False),
+    _fr("ɦ", "glottal", True),   # Korean intervocalic/post-sonorant voiced glottal transition
 ])
 
 UNIVERSAL_VOICELESS_OBSTRUENTS: frozenset[str] = frozenset(

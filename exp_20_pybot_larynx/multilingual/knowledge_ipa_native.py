@@ -49,6 +49,7 @@ _IPA_ART_FALLBACK: dict[str, str] = {
     "k͈": "k",
     "s͈": "s",
     "tɕ͈": "tɕ",
+    "ɦ": "h",
 }
 
 N_BINS_M = 5
@@ -63,6 +64,11 @@ DEFAULT_MULTILINGUAL_TAPER_24 = np.array(
     [0.84] * 6 + [0.44] * 2 + [0.22] * 4 + [0.10] * 4 + [0.04] * 8,
     dtype=np.float64,
 )
+_ZH_TAPER_24 = np.array(
+    [0.84] + [0.92] * 11 + [0.58] * 6 + [0.26] * 6,
+    dtype=np.float64,
+)
+_ZH_BELL_W = 0.5 * (1.0 - np.cos(2.0 * math.pi * np.linspace(0.0, 1.0, 16, dtype=np.float64)))
 
 _KB_LOCK = Lock()
 _CACHED_KB_PATH: str | None = None
@@ -555,8 +561,20 @@ def build_multilingual_native_control(
         info = lookup_ipa_info(base_ipa)
         pr = pred_ceps[idx_ev]
         if pr is not None:
-            av = t_vec[:c_dim][None, :]
-            m_cep[:, :c_dim] = av * pr[:, :c_dim] + (1.0 - av) * m_cep[:, :c_dim]
+            if ev.lang == "zh" and taper_vec is None:
+                av = _ZH_TAPER_24[:c_dim][None, :].copy()
+            else:
+                av = t_vec[:c_dim][None, :].copy()
+            pr_use = pr[:, :c_dim].copy()
+            if ev.lang == "zh":
+                # Guard c0 against Ridge extrapolation/smearing on ZH stops/affricates and sparse parent fallbacks
+                is_exact_ridge = f"{ev_meta[idx_ev][2]}|{pk}|{ev_meta[idx_ev][3]}|{ptag}" in knowledge.w_pns
+                if info.manner in ("stop", "affricate"):
+                    av[0, 0] = min(av[0, 0], 0.22)
+                    pr_use[:, 0] = np.clip(pr_use[:, 0], m_cep[:, 0] - 1.5, m_cep[:, 0] + 2.0)
+                elif not is_exact_ridge:
+                    pr_use[:, 0] = np.clip(pr_use[:, 0], m_cep[:, 0] - 2.0, m_cep[:, 0] + 2.5)
+            m_cep[:, :c_dim] = av * pr_use + (1.0 - av) * m_cep[:, :c_dim]
 
         pb = pred_baps[idx_ev]
         if pb is not None and br_w > 0.0:
@@ -574,7 +592,22 @@ def build_multilingual_native_control(
         bap[a:b] = _interp_phase_bins(m_bap, u_ph, _BIN_CENTERS_M)
         vp_fr = _interp_phase_bins(m_vp[:, None], u_ph, _BIN_CENTERS_M)[:, 0]
 
-        if base_ipa in UNIVERSAL_VOICELESS_OBSTRUENTS or info.voiceless_obstruent:
+        if ev.lang == "zh" and base_ipa in ("p", "t", "k") and nf >= 2:
+            # Preserve MandarinFrontend's voiced release tail (F2 locus transition) on unaspirated stops
+            tail_v = voi_arr[a:b] & (f0_arr[a:b] > 40.0)
+            max_tail = max(1, min(3, nf // 2))
+            if np.any(tail_v):
+                keep_mask = np.zeros(nf, dtype=bool)
+                keep_mask[-max_tail:] = tail_v[-max_tail:]
+                voi_arr[a:b] = keep_mask
+                f0_arr[a:b][~keep_mask] = 0.0
+                if np.any(keep_mask):
+                    bap[a:b, 0][keep_mask] = np.minimum(bap[a:b, 0][keep_mask], 0.24)
+                    bap[a:b, 1][keep_mask] = np.minimum(bap[a:b, 1][keep_mask], 0.46)
+            else:
+                voi_arr[a:b] = False
+                f0_arr[a:b] = 0.0
+        elif base_ipa in UNIVERSAL_VOICELESS_OBSTRUENTS or info.voiceless_obstruent:
             voi_arr[a:b] = False
             f0_arr[a:b] = 0.0
         elif info.manner in ("stop", "affricate", "fricative") and info.voiced:
@@ -605,6 +638,8 @@ def build_multilingual_native_control(
                     bap[a:b, 1][vm_ev] = np.minimum(bap[a:b, 1][vm_ev], 0.48)
 
         if info.manner in ("vowel", "diphthong", "glide", "liquid", "nasal", "tap") and gv_s > 0.0 and nf >= 4:
+            if ev.lang == "zh" and info.manner in ("vowel", "diphthong", "glide"):
+                cep[a:b, 6:22] *= (1.0 + 0.14 * _ZH_BELL_W)[None, :]
             seg_sub = cep[a:b, _GV_Q_START:_GV_Q_END]
             mu = np.mean(seg_sub, axis=0, keepdims=True)
             cur_std = np.std(seg_sub, axis=0)
@@ -662,7 +697,7 @@ def build_multilingual_native_control(
                 g_nep = float(np.clip(float(ev.gain_db), -5.0, 5.0)) / 8.685889638065035
                 log_env[a:b] += g_sc * g_nep
 
-    # Dead-quiet floor for pauses & uncovered spans + smooth 2-frame speech<->pause fades
+    # Dead-quiet floor for pauses & uncovered spans + smooth 1-frame speech<->pause fades
     sil_mask = ~covered
     if np.any(sil_mask):
         log_env[sil_mask] = -16.0
@@ -679,13 +714,9 @@ def build_multilingual_native_control(
                 end_s += 1
             if (end_s - idx_s) >= 3:
                 if idx_s >= 1 and covered[idx_s - 1]:
-                    log_env[idx_s - 1] = np.clip(log_env[idx_s - 1] - (13.0 / 8.685889638065035), -16.0, 6.0)
-                    if idx_s >= 2 and covered[idx_s - 2]:
-                        log_env[idx_s - 2] = np.clip(log_env[idx_s - 2] - (5.0 / 8.685889638065035), -16.0, 6.0)
+                    log_env[idx_s - 1] = np.clip(log_env[idx_s - 1] - (6.0 / 8.685889638065035), -16.0, 6.0)
                 if end_s < n_fr and covered[end_s]:
-                    log_env[end_s] = np.clip(log_env[end_s] - (13.0 / 8.685889638065035), -16.0, 6.0)
-                    if end_s + 1 < n_fr and covered[end_s + 1]:
-                        log_env[end_s + 1] = np.clip(log_env[end_s + 1] - (5.0 / 8.685889638065035), -16.0, 6.0)
+                    log_env[end_s] = np.clip(log_env[end_s] - (5.0 / 8.685889638065035), -16.0, 6.0)
             idx_s = end_s
 
     ctrl = LarynxControl(

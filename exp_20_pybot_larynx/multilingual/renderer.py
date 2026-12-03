@@ -1336,8 +1336,9 @@ def synthesize_multilingual_native(
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
 
             # The audition and default clone use strength 0.90. Fade the repair at lower strengths.
-            hiatus_mix = float(np.clip(clone_strength / 0.90, 0.0, 1.0)) if protect_english_hiatus else 0.0
-            source = prepare_english_hiatus(ctrl, meta["events"], mix=hiatus_mix) if hiatus_mix else ctrl
+            use_hiatus = bool(protect_english_hiatus or getattr(xling_cfg, "protect_vowel_hiatus", False))
+            hiatus_mix = float(np.clip(clone_strength / 0.90, 0.0, 1.0)) if use_hiatus else 0.0
+            source = prepare_english_hiatus(ctrl, meta["events"], mix=hiatus_mix, generalize=True) if hiatus_mix else ctrl
             ctrl, eff_c_ph, clone_meta = apply_xling_clone_to_control(
                 source,
                 meta["events"],
@@ -1349,7 +1350,7 @@ def synthesize_multilingual_native(
                 cfg=xling_cfg,
             )
             if hiatus_mix:
-                ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix)
+                ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
             if not return_events:
                 meta.pop("events", None)
         else:

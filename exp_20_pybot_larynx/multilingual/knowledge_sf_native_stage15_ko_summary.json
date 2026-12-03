@@ -3,23 +3,23 @@
   "ml_weights_mb": 0.0,
   "allow_pickle": false,
   "reused_stage14_from": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\knowledge_sf_native_stage14_ja.npz",
-  "n_ko_warped_tokens": 41365,
-  "n_ko_strict_tokens": 41356,
-  "ko_c0_shift_to_zh": 2.1708,
-  "npz_size_mb": 55.965,
+  "n_ko_warped_tokens": 41812,
+  "n_ko_strict_tokens": 41754,
+  "ko_c0_shift_to_zh": 2.0986,
+  "npz_size_mb": 56.031,
   "medoid_counts": {
-    "ctx_pns": 7092,
-    "ctx_pn": 1531,
-    "ctx_ps": 263,
-    "ctx_p": 153,
-    "ctx_base": 143,
-    "ipa_shared": 74
+    "ctx_pns": 7256,
+    "ctx_pn": 1559,
+    "ctx_ps": 264,
+    "ctx_p": 154,
+    "ctx_base": 144,
+    "ipa_shared": 75
   },
   "ko_counts": {
-    "ctx_pns": 1519,
-    "ctx_ps": 54,
-    "ctx_base": 35,
-    "w_pns": 754
+    "ctx_pns": 1683,
+    "ctx_ps": 55,
+    "ctx_base": 36,
+    "w_pns": 729
   },
-  "build_time_s": 38.69
+  "build_time_s": 37.0
 }

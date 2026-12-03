@@ -165,11 +165,15 @@ def _manner_group(key: str) -> str:
 def _substate_count(key: str, is_pause: bool = False) -> int:
     if is_pause or key == "sil":
         return 2
-    if key.endswith("_coda") or key in ("ɾ",):
+    if key.endswith("_coda"):
+        return 3  # 15 ms min (prevents pause swallowing on coda stops)
+    if key in ("ɾ", "ɦ"):
+        return 3
+    if key == "h":
         return 4
     mg = _manner_group(key)
     if mg == "uv_stop":
-        return 4  # 20 ms
+        return 3  # 15 ms min
     if mg in ("sonorant", "v_obstruent"):
         return 5  # 25 ms
     return 6  # 30 ms vowels / fricatives / affricates
@@ -536,9 +540,13 @@ def main() -> None:
             for ph, ns in zip(rec["phones"], rec["subcounts"]):
                 key = "sil" if ph.get("is_pause", False) else str(ph["allophone"])
                 lmap = [0, 1][:ns] if ns <= 2 else ([0] + [1] * (ns - 2) + [2])
+                is_tight = key.endswith("_coda") or (_manner_group(key) == "uv_stop")
                 for ls in lmap:
                     seq_keys.append((key, ls))
-                    self_b.append(0.15 if ls == 1 else -0.05)
+                    if is_tight:
+                        self_b.append(-0.14 if ls == 1 else -0.18)
+                    else:
+                        self_b.append(0.15 if ls == 1 else -0.05)
             emit = gmm.score_sequence(rec["X29"], seq_keys)
             cur_bounds[rec["uid"]] = _viterbi_bakis(emit, rec["subcounts"], np.asarray(self_b, dtype=np.float64))
         print(f"[build_ko_tokens]   EM iteration {it + 1}/{args.n_em} done ({time.perf_counter() - t0:.1f}s)", flush=True)
@@ -546,6 +554,7 @@ def main() -> None:
     # Extract 5-bin acoustic tokens, prosody duration stats, and alignment health audit
     all_tokens: list[dict[str, Any]] = []
     dur_acc: dict[str, list[float]] = defaultdict(list)
+    dur_acc_fallback: dict[str, list[float]] = defaultdict(list)
     vowel_vf: list[float] = []
     vl_vf: list[float] = []
     n_dropped_anom = 0
@@ -583,8 +592,6 @@ def main() -> None:
             allo_s = str(ph["allophone"])
             is_coda = bool(ph.get("is_coda", False))
             pk = f"ko:{allo_s}"
-            if 15.0 <= seg_ms <= 420.0:
-                dur_acc[pk].append(seg_ms)
 
             cep_5 = _bin_segment(cep64[s:e], N_BINS_M).astype(np.float16)
             bap_5 = _bin_segment(bap6[s:e], N_BINS_M).astype(np.float16)
@@ -597,11 +604,20 @@ def main() -> None:
                 purity_ok = (e - s) >= 3 and v_frac >= 0.45
             elif ipa_info.voiceless_obstruent:
                 vl_vf.append(v_frac)
-                purity_ok = (e - s) >= 2
+                if allo_s == "h":
+                    purity_ok = (e - s) >= 2 and v_frac <= 0.70 and seg_ms <= 120.0
+                else:
+                    # Quarantine vowel-bleed & pause-swallowing outliers on voiceless obstruents
+                    purity_ok = (e - s) >= 2 and v_frac <= 0.35 and seg_ms <= 150.0
             elif ipa_info.voiced and ipa_info.manner != "stop":
-                purity_ok = (e - s) >= 3 and v_frac >= 0.40
+                purity_ok = (e - s) >= 2 and v_frac >= 0.40
             else:
-                purity_ok = (e - s) >= 2
+                purity_ok = (e - s) >= 2 and seg_ms <= 140.0
+
+            if 15.0 <= seg_ms <= 420.0:
+                dur_acc_fallback[pk].append(seg_ms)
+                if purity_ok:
+                    dur_acc[pk].append(seg_ms)
 
             f0_seg = f0_hz[s:e]
             v_seg = voiced[s:e] & (f0_seg >= 60.0) & (f0_seg <= 480.0)
@@ -658,9 +674,12 @@ def main() -> None:
     key_samples = ("ko:a", "ko:ʌ", "ko:i", "ko:u", "ko:k_coda", "ko:t_coda", "ko:p_coda", "ko:k͈", "ko:tɕʰ", "ko:ɾ", "ko:l", "ko:s")
     print("[build_ko_tokens] Sample median durations (ms): " + ", ".join(f"{k}={np.median(dur_acc[k]):.1f}" for k in key_samples if dur_acc[k]), flush=True)
 
-    p_keys = sorted(dur_acc.keys())
-    med_durs = np.array([float(np.median(dur_acc[k])) for k in p_keys], dtype=np.float32)
-    tok_cnts = np.array([len(dur_acc[k]) for k in p_keys], dtype=np.int32)
+    p_keys = sorted(dur_acc_fallback.keys())
+    med_durs = np.array(
+        [float(np.median(dur_acc[k] if len(dur_acc[k]) >= 10 else dur_acc_fallback[k])) for k in p_keys],
+        dtype=np.float32,
+    )
+    tok_cnts = np.array([len(dur_acc[k] if len(dur_acc[k]) >= 10 else dur_acc_fallback[k]) for k in p_keys], dtype=np.int32)
     max_len = max((len(k) for k in p_keys), default=1)
     args.prosody_out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
