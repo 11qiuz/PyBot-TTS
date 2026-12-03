@@ -77,6 +77,7 @@ from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     SF_NATIVE_KB_PATH,
     build_multilingual_native_control,
     get_default_multilingual_kb,
+    get_multilingual_kb,
     get_sf_native_multilingual_kb,
 )
 from exp_20_pybot_larynx.multilingual.native_rules import apply_multilingual_native_rules
@@ -101,6 +102,7 @@ _GLIDES_ZH = frozenset({"j", "w", "ɥ"})
 _NASALS_ZH = frozenset({"n", "ŋ"})
 _SF_PHASOR_CACHE: np.ndarray | None = None
 _SF_PHASOR_LOADED: bool = False
+_BASE_PHASOR_CACHE: dict[str, np.ndarray | None] = {}
 _DB_TO_NEPER = 1.0 / NEPER_TO_DB
 _SEAM_DCT18 = dct(np.eye(N_BINS, dtype=np.float64), type=2, norm="ortho", axis=1)[:, :18]
 
@@ -169,6 +171,89 @@ def get_sf_coherent_phasor() -> np.ndarray | None:
             prof = VoiceCloneProfile.from_json(SF_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
             _SF_PHASOR_CACHE = prof.reconstruct_coherent_phasor()
     return _SF_PHASOR_CACHE
+
+
+def get_coherent_phasor_for_base(base_id: str = "sf") -> np.ndarray | None:
+    """Load cached harmonic glottal phase spectrum for a base speaker ID (`sf`, `male`, ...)."""
+    low = str(base_id or "sf").strip().lower()
+    if low in ("", "sf", "sf_female", "sf_female_s15", "female"):
+        return get_sf_coherent_phasor()
+    canon = "male" if low in ("male", "male_s16") else str(base_id).strip()
+    if canon in _BASE_PHASOR_CACHE:
+        return _BASE_PHASOR_CACHE[canon]
+
+    phasor: np.ndarray | None = None
+    if canon == "male":
+        male_zh_p = Path(__file__).resolve().parent / "male_s16_zh_profile.json"
+        if male_zh_p.is_file():
+            prof = VoiceCloneProfile.from_json(male_zh_p.read_text(encoding="utf-8"))
+            phasor = prof.reconstruct_coherent_phasor()
+    if phasor is None:
+        from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
+
+        try:
+            prof = get_default_base_router().load_base_source_profile(canon, lang="zh")
+            if prof is not None:
+                phasor = prof.reconstruct_coherent_phasor()
+        except KeyError:
+            phasor = None
+    if phasor is None:
+        phasor = get_sf_coherent_phasor()
+    _BASE_PHASOR_CACHE[canon] = phasor
+    return phasor
+
+
+def _resolve_base_choice(
+    *,
+    base_policy: str = "sf",
+    target_profile: VoiceCloneProfile | None = None,
+    knowledge: MultilingualIPAKnowledge | None = None,
+    kb_path: Path | str | None = None,
+    route_lang: str = "zh",
+) -> tuple[str, str, str, dict[str, float], dict[str, dict[str, float]], MultilingualIPAKnowledge]:
+    """Resolve active base ID, router diagnostics, and `MultilingualIPAKnowledge`."""
+    pol_raw = str(base_policy or "sf").strip()
+    pol_low = pol_raw.lower()
+
+    if knowledge is not None or kb_path is not None:
+        kb = knowledge or get_sf_native_multilingual_kb(kb_path)  # type: ignore[arg-type]
+        if kb is None:
+            raise FileNotFoundError(f"Native multilingual KB not found at {kb_path or SF_NATIVE_KB_PATH}")
+        if pol_low in ("male", "male_s16") or (
+            pol_low == "auto" and abs(float(kb.speaker_f0_med_hz) - 141.9) < 25.0
+        ):
+            return "male", "male_s16", "explicit_knowledge", {}, {}, kb
+        if pol_low in ("", "sf", "sf_female", "sf_female_s15", "female", "auto"):
+            return "sf", "sf_female_s15", "explicit_knowledge", {}, {}, kb
+        return pol_raw, pol_raw, "explicit_knowledge", {}, {}, kb
+
+    if pol_low in ("", "sf", "sf_female", "sf_female_s15", "female"):
+        kb = get_default_multilingual_kb()
+        if kb is None:
+            raise FileNotFoundError(f"Native multilingual KB not found at {SF_NATIVE_KB_PATH}")
+        return "sf", "sf_female_s15", "policy_explicit", {}, {}, kb
+
+    from exp_20_pybot_larynx.multilingual.base_selector import canonical_base_id, get_default_base_router
+
+    router = get_default_base_router()
+    decision = router.select(
+        target_profile,
+        base_policy=pol_raw,
+        lang=route_lang,
+        require_available=True,
+    )
+    resolved_id = canonical_base_id(decision.base_id)
+    kb = get_multilingual_kb(resolved_id) or get_sf_native_multilingual_kb(decision.kb_path)
+    if kb is None:
+        raise FileNotFoundError(f"Native multilingual KB not found for base {decision.base_id!r} at {decision.kb_path}")
+    return (
+        resolved_id,
+        decision.base_id,
+        decision.reason,
+        dict(decision.distances),
+        dict(decision.group_distances),
+        kb,
+    )
 
 
 def _silence_control(n_frames: int) -> LarynxControl:
@@ -1073,16 +1158,20 @@ def build_multilingual_native_utterance(
     stability: float = 0.55,
     auto_breath: bool = True,
     seam_params: SeamParams | None = None,
+    base_policy: str = "sf",
+    target_profile: VoiceCloneProfile | None = None,
     return_events: bool = False,
     seed: int = 2026,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
     register_default_frontends()
-    kb = knowledge or (
-        get_sf_native_multilingual_kb(kb_path) if kb_path is not None else get_default_multilingual_kb()
+    resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
+        base_policy=base_policy,
+        target_profile=target_profile,
+        knowledge=knowledge,
+        kb_path=kb_path,
+        route_lang="zh",
     )
-    if kb is None:
-        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path or SF_NATIVE_KB_PATH}")
 
     if params is not None:
         speed = float(getattr(params, "speed", speed))
@@ -1264,6 +1353,12 @@ def build_multilingual_native_utterance(
     out_meta: dict[str, Any] = {
         "mode": "stage13_native_zero_mapping",
         "projections": 0,
+        "base_id": resolved_base,
+        "base_spec_id": base_spec_id,
+        "base_policy": str(base_policy),
+        "base_route_reason": route_reason,
+        "base_distances": route_dists,
+        "base_group_distances": route_gdists,
         "speaker_f0_med_hz": base_f0,
         "n_phones_by_lang": n_by_lang,
         "n_events": len(all_events_log),
@@ -1306,6 +1401,7 @@ def synthesize_multilingual_native(
     protect_english_hiatus: bool = False,
     target_enroll_lang: str | None = None,
     xling_cfg: Any | None = None,
+    base_policy: str = "sf",
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
@@ -1313,11 +1409,14 @@ def synthesize_multilingual_native(
     """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
     preserving word-internal English vowel transitions before primary stress.
     """
-    kb = knowledge or (
-        get_sf_native_multilingual_kb(kb_path) if kb_path is not None else get_default_multilingual_kb()
+    route_lang = "zh"
+    resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
+        base_policy=base_policy,
+        target_profile=target_profile,
+        knowledge=knowledge,
+        kb_path=kb_path,
+        route_lang=route_lang,
     )
-    if kb is None:
-        raise FileNotFoundError(f"Native multilingual KB not found at {kb_path or SF_NATIVE_KB_PATH}")
 
     need_events = bool(return_events or (xling_clone and target_profile is not None))
     ctrl, meta = build_multilingual_native_utterance(
@@ -1326,11 +1425,19 @@ def synthesize_multilingual_native(
         runs_override=runs_override,
         params=params,
         seam_params=seam_params,
+        base_policy=resolved_base,
+        target_profile=target_profile,
         return_events=need_events,
         seed=seed,
     )
+    meta["base_id"] = resolved_base
+    meta["base_spec_id"] = base_spec_id
+    meta["base_policy"] = str(base_policy)
+    meta["base_route_reason"] = route_reason
+    meta["base_distances"] = route_dists
+    meta["base_group_distances"] = route_gdists
 
-    eff_phasor = get_sf_coherent_phasor()
+    eff_phasor = get_coherent_phasor_for_base(resolved_base)
     if target_profile is not None:
         if xling_clone:
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
@@ -1348,14 +1455,19 @@ def synthesize_multilingual_native(
                 base_coherent_phasor=eff_phasor,
                 seam_params=seam_params,
                 cfg=xling_cfg,
+                base_id=resolved_base,
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
             if not return_events:
                 meta.pop("events", None)
         else:
-            # Legacy single-exit cloning path (100% backward-compatible when xling_clone=False)
-            if SF_ZH_PROFILE_PATH.is_file():
+            # Legacy single-exit cloning path (100% backward-compatible when xling_clone=False & base_id='sf')
+            if resolved_base != "sf":
+                from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
+
+                src_prof = load_base_source_profile(resolved_base, "zh")
+            elif SF_ZH_PROFILE_PATH.is_file():
                 src_prof = VoiceCloneProfile.from_json(SF_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
             else:
                 src_prof = load_base_speaker_profile()

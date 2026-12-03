@@ -36,6 +36,7 @@ from exp_20_pybot_larynx.clone.profile import (
     _dequantize_cep_int8,
     cep_to_log_env,
     decode_manifold_codebook_with_format_b64,
+    load_base_male_speaker_profile,
     load_base_speaker_profile,
     load_voiced_pool,
     log_env_to_cep,
@@ -57,6 +58,15 @@ SF_S13_EN_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_en_pool.npz"
 SF_S13_JA_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_ja_pool.npz"
 SF_S13_KO_POOL_PATH = MULTILINGUAL_DIR / "sf_s13_ko_pool.npz"
 SF_LEGACY_ZH_PROFILE_PATH = EXP_DIR / "crossling_data" / "sf_zh_profile.json"
+
+MALE_S16_ZH_PROFILE_PATH = MULTILINGUAL_DIR / "male_s16_zh_profile.json"
+MALE_S16_EN_PROFILE_PATH = MULTILINGUAL_DIR / "male_s16_en_profile.json"
+MALE_S16_JA_PROFILE_PATH = MULTILINGUAL_DIR / "male_s16_ja_profile.json"
+MALE_S16_KO_PROFILE_PATH = MULTILINGUAL_DIR / "male_s16_ko_profile.json"
+MALE_S16_ZH_POOL_PATH = MULTILINGUAL_DIR / "male_s16_zh_pool.npz"
+MALE_S16_EN_POOL_PATH = MULTILINGUAL_DIR / "male_s16_en_pool.npz"
+MALE_S16_JA_POOL_PATH = MULTILINGUAL_DIR / "male_s16_ja_pool.npz"
+MALE_S16_KO_POOL_PATH = MULTILINGUAL_DIR / "male_s16_ko_pool.npz"
 
 _FREQS = rfftfreq(N_FFT, 1.0 / SR)
 _N_BINS = N_FFT // 2 + 1
@@ -141,6 +151,51 @@ def _load_xling_source_profile(fallback_lang: str) -> VoiceCloneProfile:
     if SF_LEGACY_ZH_PROFILE_PATH.is_file():
         return VoiceCloneProfile.from_json(SF_LEGACY_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
     return load_sf_s13_source_profile(fallback_lang)
+
+
+@lru_cache(maxsize=6)
+def load_male_s16_source_profile(lang: str) -> VoiceCloneProfile:
+    """Load cached Stage 16 male source profile and voiced pool for `zh`, `en`, `ja`, or `ko`."""
+    norm_lang = str(lang or "zh").strip().lower()
+    candidates = (
+        ("en", MALE_S16_EN_PROFILE_PATH, MALE_S16_EN_POOL_PATH),
+        ("ja", MALE_S16_JA_PROFILE_PATH, MALE_S16_JA_POOL_PATH),
+        ("ko", MALE_S16_KO_PROFILE_PATH, MALE_S16_KO_POOL_PATH),
+        ("zh", MALE_S16_ZH_PROFILE_PATH, MALE_S16_ZH_POOL_PATH),
+    )
+    for tag, prof_p, pool_p in candidates:
+        if (norm_lang == tag or tag == "zh") and prof_p.is_file():
+            prof = VoiceCloneProfile.from_json(prof_p.read_text(encoding="utf-8"))
+            if pool_p.is_file():
+                prof.voiced_pool = load_voiced_pool(pool_p)
+            elif voiced_pool_path_for(prof_p).is_file():
+                prof.voiced_pool = load_voiced_pool(voiced_pool_path_for(prof_p))
+            return prof
+    return load_base_male_speaker_profile()
+
+
+def _canonical_base_id(base_id: str | None) -> str:
+    low = str(base_id or "sf").strip().lower()
+    if low in ("", "sf", "sf_female", "sf_female_s15", "female"):
+        return "sf"
+    if low in ("male", "male_s16"):
+        return "male"
+    return str(base_id).strip()
+
+
+def load_base_source_profile(base_id: str = "sf", lang: str = "zh") -> VoiceCloneProfile:
+    """Load language-matched source `VoiceCloneProfile` + voiced pool for a base speaker ID."""
+    bid = _canonical_base_id(base_id)
+    if bid == "sf":
+        return load_sf_s13_source_profile(lang)
+    if bid == "male":
+        return load_male_s16_source_profile(lang)
+    from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
+
+    prof = get_default_base_router().load_base_source_profile(bid, lang=lang)
+    if prof is not None:
+        return prof
+    return load_sf_s13_source_profile(lang)
 
 
 def _blend_rows(tgt_rows: list[list[float]], src_rows: list[list[float]], keep_tgt_w: float) -> list[list[float]]:
@@ -630,9 +685,11 @@ def _clone_single_run(
     base_coherent_phasor: np.ndarray | None,
     cfg: XlingCloneConfig,
     events: Sequence[PhoneEvent] | None = None,
+    base_id: str = "sf",
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
+    bid = _canonical_base_id(base_id)
     if not is_xling:
-        src_prof = load_sf_s13_source_profile(run_lang)
+        src_prof = load_base_source_profile(bid, run_lang)
         c_out, eff_ph, clone_meta = apply_clone_to_control(
             sub,
             src_prof,
@@ -655,6 +712,7 @@ def _clone_single_run(
         )
         return c_out, eff_ph, {
             **clone_meta,
+            "base_id": bid,
             "src_profile_id": src_prof.profile_id,
             "is_cross_lingual": False,
             "xling_split_lsf": False,
@@ -662,10 +720,25 @@ def _clone_single_run(
             "mel_gmm_ot": mel_gmm_applied,
         }
 
-    src_pool_prof = load_sf_s13_source_profile(run_lang)
-    src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
-    adapted_tgt = build_xling_adapted_target(src_prof, tgt_prof, is_cross_lingual=True, cfg=cfg)
-    eff_s = float(np.clip(float(strength) * float(cfg.strength_scale), 0.0, 1.0))
+    src_pool_prof = load_base_source_profile(bid, run_lang)
+    eff_cfg = cfg
+    if bid == "sf":
+        src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
+    else:
+        # Never anchor non-SF (e.g. male_s16) runs against female SF_LEGACY_ZH_PROFILE_PATH.
+        # When caller leaves default config, protect Mel[1..7] F1-F2 clarity during male->male xling OT.
+        src_prof = src_pool_prof
+        if cfg == DEFAULT_XLING_CLONE_CONFIG:
+            eff_cfg = dc_replace(
+                cfg,
+                strength_scale=0.86,
+                mel_coral_d0=8,
+                mel_coral_split_k=12,
+                mel_coral_alpha_lo=0.05,
+                mel_coral_alpha_hi=0.72,
+            )
+    adapted_tgt = build_xling_adapted_target(src_prof, tgt_prof, is_cross_lingual=True, cfg=eff_cfg)
+    eff_s = float(np.clip(float(strength) * float(eff_cfg.strength_scale), 0.0, 1.0))
     c_full, eff_ph, clone_meta = apply_clone_to_control(
         sub,
         src_prof,
@@ -674,7 +747,7 @@ def _clone_single_run(
         clone_f0=True,
         clone_glottal=True,
         base_coherent_phasor=base_coherent_phasor,
-        ceiling=cfg.ceiling,
+        ceiling=eff_cfg.ceiling,
     )
     split_applied = False
     if getattr(adapted_tgt, "manifold_codebook_b64", ""):
@@ -687,10 +760,10 @@ def _clone_single_run(
             clone_f0=True,
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
-            ceiling=cfg.ceiling,
+            ceiling=eff_cfg.ceiling,
         )
         c_full, split_applied = _apply_xling_split_v5_lsf_and_ltas(
-            c_pre, c_full, adapted_tgt, strength=eff_s, cfg=cfg
+            c_pre, c_full, adapted_tgt, strength=eff_s, cfg=eff_cfg
         )
 
     c_full, mel_coral_applied, mel_gmm_applied = _apply_post_timbre_ot(
@@ -699,12 +772,13 @@ def _clone_single_run(
         adapted_tgt,
         run_lang=run_lang,
         strength=eff_s,
-        cfg=cfg,
+        cfg=eff_cfg,
         is_xling=True,
         events=events,
     )
     return c_full, eff_ph, {
         **clone_meta,
+        "base_id": bid,
         "src_profile_id": src_prof.profile_id,
         "is_cross_lingual": True,
         "xling_split_lsf": split_applied,
@@ -723,6 +797,7 @@ def apply_xling_clone_to_control(
     base_coherent_phasor: np.ndarray | None = None,
     seam_params: Any | None = None,
     cfg: XlingCloneConfig | None = None,
+    base_id: str = "sf",
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -731,6 +806,7 @@ def apply_xling_clone_to_control(
         _equalize_language_run_levels,
     )
 
+    bid = _canonical_base_id(base_id)
     eff_cfg = cfg or DEFAULT_XLING_CLONE_CONFIG
     n_fr = len(ctrl.voiced)
     non_pause = [e for e in events if not e.is_pause]
@@ -749,6 +825,7 @@ def apply_xling_clone_to_control(
             base_coherent_phasor=base_coherent_phasor,
             cfg=eff_cfg,
             events=events,
+            base_id=bid,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
@@ -775,6 +852,7 @@ def apply_xling_clone_to_control(
             base_coherent_phasor=base_coherent_phasor,
             cfg=eff_cfg,
             events=_slice_events(events, pa, pb),
+            base_id=bid,
         )
         out_parts.append((sub_out, 0.0))
         if eff_phasor is base_coherent_phasor and sub_ph is not None:
@@ -784,6 +862,7 @@ def apply_xling_clone_to_control(
             {
                 "lang": p_lang,
                 "frames": [pa, pb],
+                "base_id": bid,
                 "src_profile_id": sub_meta.get("src_profile_id"),
                 "is_cross_lingual": is_xling,
                 "trueharm_v9": bool(sub_meta.get("trueharm_v9")),
@@ -801,6 +880,7 @@ def apply_xling_clone_to_control(
 
     return stitched, eff_phasor, {
         "xling_mode": "multi_run_matched",
+        "base_id": bid,
         "runs": run_metas,
         "target_enroll_lang": enroll_norm,
         "mel_coral_ot": any(bool(r.get("mel_coral_ot")) for r in run_metas),

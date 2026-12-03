@@ -1,0 +1,217 @@
+{
+  "schema": "male_native_multilingual_stage16",
+  "anchor_speaker": "SSB1863",
+  "ml_weights_mb": 0.0,
+  "allow_pickle": false,
+  "zh_speakers": [
+    "SSB1863",
+    "SSB0784",
+    "SSB0273",
+    "SSB0966",
+    "SSB0394",
+    "SSB0590",
+    "SSB0073",
+    "SSB0139"
+  ],
+  "en_speakers": [
+    "aew",
+    "jmk",
+    "ksp"
+  ],
+  "ja_source": "jsut_train_tokens_warped_to_ssb1863",
+  "ko_source": "kss_train_tokens_warped_to_ssb1863",
+  "zero_leakage_verified": true,
+  "n_train_utts": 6364,
+  "n_train_tokens": 226657,
+  "tokens_by_lang": {
+    "zh": 100252,
+    "en": 44000,
+    "ja": 40405,
+    "ko": 42000
+  },
+  "n_strict_tokens": 199889,
+  "npz_size_mb": 53.849,
+  "speaker_f0_med_hz": 141.9,
+  "ref_log_amp": -4.6176,
+  "c0_shifts": {
+    "en_to_zh": 2.5938,
+    "ja_to_zh": 11.7254,
+    "ko_to_zh": 2.5296
+  },
+  "medoid_counts": {
+    "ctx_pns": 6830,
+    "ctx_pn": 1549,
+    "ctx_ps": 275,
+    "ctx_p": 154,
+    "ctx_base": 144,
+    "ipa_shared": 75
+  },
+  "ridge_counts": {
+    "w_shared": 75,
+    "w_base": 144,
+    "w_phone": 152,
+    "w_ps": 262,
+    "w_pns": 2735,
+    "d_pns": 4095,
+    "w_bap_ps": 345
+  },
+  "zh_alignment": {
+    "SSB0073": {
+      "f0_med_hz": 136.47,
+      "f14_hz": [
+        331.7,
+        1378.0,
+        2474.0,
+        3712.3
+      ],
+      "eq_rms_np": 0.2515
+    },
+    "SSB0139": {
+      "f0_med_hz": 134.25,
+      "f14_hz": [
+        349.0,
+        1292.7,
+        2856.1,
+        3764.5
+      ],
+      "eq_rms_np": 0.4168
+    },
+    "SSB0273": {
+      "f0_med_hz": 138.92,
+      "f14_hz": [
+        328.5,
+        1231.6,
+        2739.8,
+        3847.2
+      ],
+      "eq_rms_np": 0.408
+    },
+    "SSB0394": {
+      "f0_med_hz": 137.91,
+      "f14_hz": [
+        328.3,
+        1365.7,
+        2729.2,
+        3624.2
+      ],
+      "eq_rms_np": 0.2434
+    },
+    "SSB0590": {
+      "f0_med_hz": 163.37,
+      "f14_hz": [
+        417.1,
+        1664.8,
+        2590.2,
+        3777.6
+      ],
+      "eq_rms_np": 0.4614
+    },
+    "SSB0784": {
+      "f0_med_hz": 146.61,
+      "f14_hz": [
+        423.5,
+        1504.8,
+        2675.2,
+        3835.8
+      ],
+      "eq_rms_np": 0.4137
+    },
+    "SSB0966": {
+      "f0_med_hz": 136.62,
+      "f14_hz": [
+        330.9,
+        1493.1,
+        2783.0,
+        3591.7
+      ],
+      "eq_rms_np": 0.3194
+    }
+  },
+  "en_alignment": {
+    "aew": {
+      "f0_med_hz": 109.86,
+      "f14_hz": [
+        353.9,
+        1507.5,
+        2526.1,
+        3628.8
+      ],
+      "eq_rms_np": 0.4061
+    },
+    "jmk": {
+      "f0_med_hz": 113.01,
+      "f14_hz": [
+        392.9,
+        1208.2,
+        2651.7,
+        3707.9
+      ],
+      "eq_rms_np": 0.5265
+    },
+    "ksp": {
+      "f0_med_hz": 135.51,
+      "f14_hz": [
+        363.0,
+        1624.0,
+        2622.5,
+        3413.8
+      ],
+      "eq_rms_np": 0.44
+    }
+  },
+  "source_profiles": {
+    "zh": {
+      "profile_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_zh_profile.json",
+      "pool_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_zh_pool.npz",
+      "f0_median_hz": 142.86,
+      "true_f14_hz": [
+        332.4,
+        1588.5,
+        2632.9,
+        3769.0
+      ],
+      "glottal_phase_frames": 720,
+      "pool_frames": 4095
+    },
+    "en": {
+      "profile_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_en_profile.json",
+      "pool_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_en_pool.npz",
+      "f0_median_hz": 144.15,
+      "true_f14_hz": [
+        398.8,
+        1709.1,
+        2633.9,
+        3595.1
+      ],
+      "glottal_phase_frames": 720,
+      "pool_frames": 4093
+    },
+    "ja": {
+      "profile_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_ja_profile.json",
+      "pool_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_ja_pool.npz",
+      "f0_median_hz": 133.36,
+      "true_f14_hz": [
+        323.7,
+        1594.8,
+        2671.8,
+        3766.5
+      ],
+      "glottal_phase_frames": 720,
+      "pool_frames": 4090
+    },
+    "ko": {
+      "profile_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_ko_profile.json",
+      "pool_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\multilingual\\male_s16_ko_pool.npz",
+      "f0_median_hz": 141.4,
+      "true_f14_hz": [
+        330.9,
+        1671.3,
+        2757.3,
+        3782.9
+      ],
+      "glottal_phase_frames": 720,
+      "pool_frames": 4096
+    }
+  },
+  "build_time_s": 4433.15
+}

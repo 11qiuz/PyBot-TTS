@@ -32,6 +32,8 @@ SF_NATIVE_JA_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja.npz"
 SF_NATIVE_JA_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage14_ja_summary.json"
 SF_NATIVE_KO_KB_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage15_ko.npz"
 SF_NATIVE_KO_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_sf_native_stage15_ko_summary.json"
+MALE_NATIVE_KB_PATH = MULTILINGUAL_DIR / "knowledge_male_native_stage16.npz"
+MALE_NATIVE_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_male_native_stage16_summary.json"
 
 _IPA_ART_FALLBACK: dict[str, str] = {
     "ɯ": "u",
@@ -73,6 +75,7 @@ _ZH_BELL_W = 0.5 * (1.0 - np.cos(2.0 * math.pi * np.linspace(0.0, 1.0, 16, dtype
 _KB_LOCK = Lock()
 _CACHED_KB_PATH: str | None = None
 _CACHED_KB: "MultilingualIPAKnowledge | None" = None
+_CACHED_KBS: dict[str, "MultilingualIPAKnowledge"] = {}
 
 
 def extract_multilingual_acoustic_features(
@@ -327,29 +330,49 @@ def get_default_multilingual_kb() -> MultilingualIPAKnowledge | None:
     return get_sf_native_multilingual_kb(SF_NATIVE_KB_PATH)
 
 
+def get_multilingual_kb(base_id: str = "sf") -> MultilingualIPAKnowledge | None:
+    """Load cached multilingual KB for a base speaker ID (`sf`, `male`, or registered base)."""
+    bid = str(base_id or "sf").strip()
+    low = bid.lower()
+    if low in ("sf", "sf_female", "sf_female_s15", "female"):
+        return get_default_multilingual_kb()
+    if low in ("male", "male_s16"):
+        return get_sf_native_multilingual_kb(MALE_NATIVE_KB_PATH)
+    from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
+
+    return get_default_base_router().load_base_kb(bid)
+
+
 def get_sf_native_multilingual_kb(path: Path | str = SF_NATIVE_KB_PATH) -> MultilingualIPAKnowledge | None:
-    """Thread-safe cached loader for unified SF native multilingual knowledge."""
+    """Thread-safe multi-base cached loader for native multilingual `.npz` knowledge."""
     global _CACHED_KB_PATH, _CACHED_KB
     p = Path(path)
     p_str = str(p.resolve()) if p.exists() else str(p)
     with _KB_LOCK:
-        if _CACHED_KB is not None and _CACHED_KB_PATH == p_str:
-            return _CACHED_KB
+        cached = _CACHED_KBS.get(p_str)
+        if cached is not None:
+            _CACHED_KB = cached
+            _CACHED_KB_PATH = p_str
+            return cached
     if not p.is_file():
         return None
     kb = MultilingualIPAKnowledge.load(p)
     with _KB_LOCK:
+        if len(_CACHED_KBS) >= 4:
+            _CACHED_KBS.pop(next(iter(_CACHED_KBS)))
+        _CACHED_KBS[p_str] = kb
         _CACHED_KB = kb
         _CACHED_KB_PATH = p_str
     return kb
 
 
 def clear_sf_native_multilingual_cache() -> None:
-    """Reset cached multilingual KB."""
+    """Reset cached multilingual KBs."""
     global _CACHED_KB_PATH, _CACHED_KB
     with _KB_LOCK:
         _CACHED_KB_PATH = None
         _CACHED_KB = None
+        _CACHED_KBS.clear()
 
 
 def build_multilingual_native_control(
