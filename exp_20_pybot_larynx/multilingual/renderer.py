@@ -1160,6 +1160,7 @@ def build_multilingual_native_utterance(
     seam_params: SeamParams | None = None,
     base_policy: str = "sf",
     target_profile: VoiceCloneProfile | None = None,
+    habit_strength: float = 0.0,
     return_events: bool = False,
     seed: int = 2026,
 ) -> tuple[LarynxControl, dict[str, Any]]:
@@ -1172,6 +1173,19 @@ def build_multilingual_native_utterance(
         kb_path=kb_path,
         route_lang="zh",
     )
+
+    eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
+    use_habit = bool(target_profile is not None and eff_habit_str > 1e-4)
+    tgt_habit = None
+    habit_plan_metas: list[dict[str, Any]] = []
+    if use_habit:
+        from exp_20_pybot_larynx.clone.speaking_habit import (
+            apply_habit_to_plan,
+            habit_from_voice_profile,
+        )
+        from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
+
+        tgt_habit = habit_from_voice_profile(target_profile)
 
     if params is not None:
         speed = float(getattr(params, "speed", speed))
@@ -1296,17 +1310,58 @@ def build_multilingual_native_utterance(
                 extra_kw["embedded_in_zh"] = has_zh
                 extra_kw["expressive_seg"] = seg if seg.intensity > 1e-4 else None
 
+            run_speed = speed
+            run_pause = p_scale
+            src_habit = None
+            if use_habit and tgt_habit is not None:
+                src_prof_r = load_base_source_profile(resolved_base, lang)
+                src_habit = habit_from_voice_profile(src_prof_r)
+                plan_h_pre = apply_habit_to_plan(
+                    src_habit,
+                    tgt_habit,
+                    lang=lang,
+                    strength=eff_habit_str,
+                    apply_range_and_declin=False,
+                )
+                run_speed = speed * float(plan_h_pre["speed_scale"])
+                run_pause = p_scale * float(plan_h_pre["pause_scale"])
+
             r_evs, r_f0, r_voi = fe.plan_run(
                 payload,
                 base_f0_hz=base_f0,
-                speed=speed,
-                pause_scale=p_scale,
+                speed=run_speed,
+                pause_scale=run_pause,
                 seed=seed + s_idx * 31 + r_idx,
                 clause_pos=c_pos,
                 is_clause_final=is_last_r,
                 start_fr=cur_fr,
                 **extra_kw,
             )
+            if use_habit and src_habit is not None and tgt_habit is not None and len(r_f0) > 0:
+                plan_h_post = apply_habit_to_plan(
+                    src_habit,
+                    tgt_habit,
+                    lang=lang,
+                    strength=eff_habit_str,
+                    f0_hz=r_f0,
+                    voiced=r_voi,
+                    events=r_evs,
+                    apply_range_and_declin=False,
+                )
+                if plan_h_post.get("f0_hz") is not None:
+                    r_f0 = plan_h_post["f0_hz"]
+                habit_plan_metas.append(
+                    {
+                        "lang": lang,
+                        "speed_scale": plan_h_post["speed_scale"],
+                        "pause_scale": plan_h_post["pause_scale"],
+                        "f0_range_ratio": plan_h_post["f0_range_ratio"],
+                        "declin_delta_st_per_s": plan_h_post["declin_delta_st_per_s"],
+                        "onset_lift_delta_st": plan_h_post["onset_lift_delta_st"],
+                        "final_offset_delta_st": plan_h_post["final_offset_delta_st"],
+                        "guardrail_clamped": plan_h_post["guardrail_clamped"],
+                    }
+                )
             seg_events.extend(r_evs)
             seg_f0_parts.append(r_f0)
             seg_voi_parts.append(r_voi)
@@ -1364,6 +1419,8 @@ def build_multilingual_native_utterance(
         "n_events": len(all_events_log),
         "detected_emotions": list(dict.fromkeys(detected_emotions)) or ["neutral"],
         "subharm_strength": subharm_max,
+        "habit_strength": eff_habit_str if use_habit else 0.0,
+        "habit_plan": habit_plan_metas,
         "dp_stats": fallback_stats,
         "rule_stats": rule_stats,
     }
@@ -1402,6 +1459,7 @@ def synthesize_multilingual_native(
     target_enroll_lang: str | None = None,
     xling_cfg: Any | None = None,
     base_policy: str = "sf",
+    habit_strength: float = 0.0,
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
@@ -1418,7 +1476,8 @@ def synthesize_multilingual_native(
         route_lang=route_lang,
     )
 
-    need_events = bool(return_events or (xling_clone and target_profile is not None))
+    eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
+    need_events = bool(return_events or (target_profile is not None and (xling_clone or eff_habit_str > 1e-4)))
     ctrl, meta = build_multilingual_native_utterance(
         text,
         knowledge=kb,
@@ -1427,6 +1486,7 @@ def synthesize_multilingual_native(
         seam_params=seam_params,
         base_policy=resolved_base,
         target_profile=target_profile,
+        habit_strength=eff_habit_str,
         return_events=need_events,
         seed=seed,
     )
@@ -1456,6 +1516,7 @@ def synthesize_multilingual_native(
                 seam_params=seam_params,
                 cfg=xling_cfg,
                 base_id=resolved_base,
+                habit_strength=eff_habit_str,
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
@@ -1480,10 +1541,30 @@ def synthesize_multilingual_native(
                 clone_glottal=True,
                 base_coherent_phasor=eff_phasor,
             )
+            if eff_habit_str > 1e-4:
+                from exp_20_pybot_larynx.clone.speaking_habit import (
+                    apply_habit_to_control,
+                    habit_from_voice_profile,
+                )
+
+                ctrl, habit_meta = apply_habit_to_control(
+                    ctrl,
+                    meta.get("events"),
+                    habit_from_voice_profile(src_prof),
+                    habit_from_voice_profile(target_profile),
+                    strength=eff_habit_str,
+                    apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+                )
+                clone_meta = {**clone_meta, "speaking_habit": habit_meta}
+                rec_h = float(habit_meta.get("recommended_subharm_strength", 0.0) or 0.0)
+                if rec_h > float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0):
+                    clone_meta["recommended_subharm_strength"] = round(rec_h, 4)
+            if not return_events:
+                meta.pop("events", None)
         eff_phasor = eff_c_ph if eff_c_ph is not None else target_coherent_phasor
         meta["projections"] = 1
         meta["clone"] = clone_meta
-        if xling_clone:
+        if xling_clone or eff_habit_str > 1e-4:
             meta["subharm_strength"] = max(
                 float(meta.get("subharm_strength", 0.0)),
                 float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),

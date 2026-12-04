@@ -846,6 +846,7 @@ class VoiceCloneProfile:
     true_f14_hz: list[float] = field(default_factory=list)
     true_env_mel_q32: list[float] = field(default_factory=list)
     source_codebook_b64: str = ""
+    speaking_habit: dict[str, Any] = field(default_factory=dict)
     voiced_pool: dict[str, Any] | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -877,10 +878,25 @@ class VoiceCloneProfile:
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("voiced_pool", None)
+        raw_sh = d.get("speaking_habit")
+        if isinstance(raw_sh, dict) and raw_sh:
+            from exp_20_pybot_larynx.clone.speaking_habit import SpeakingHabitProfile
+
+            d["speaking_habit"] = SpeakingHabitProfile.from_dict(raw_sh).to_compact_dict()
         return d
 
     @classmethod
     def from_dict(cls, doc: dict[str, Any]) -> VoiceCloneProfile:
+        raw_sh = doc.get("speaking_habit")
+        if isinstance(raw_sh, dict) and raw_sh:
+            if "s" in raw_sh and "b" in raw_sh:
+                from exp_20_pybot_larynx.clone.speaking_habit import SpeakingHabitProfile
+
+                speaking_habit_doc = SpeakingHabitProfile.from_dict(raw_sh).to_dict()
+            else:
+                speaking_habit_doc = dict(raw_sh)
+        else:
+            speaking_habit_doc = {}
         return cls(
             profile_id=str(doc["profile_id"]),
             name=str(doc["name"]),
@@ -930,6 +946,7 @@ class VoiceCloneProfile:
             true_f14_hz=[float(x) for x in doc.get("true_f14_hz", [])],
             true_env_mel_q32=[float(x) for x in doc.get("true_env_mel_q32", [])],
             source_codebook_b64=str(doc.get("source_codebook_b64", "")),
+            speaking_habit=speaking_habit_doc,
         )
 
     def to_json(self) -> str:
@@ -1013,6 +1030,7 @@ def extract_clone_profile(
 
     m_act_band = (freqs >= 150.0) & (freqs <= 7500.0)
     max_ph_per_clip = max(24, 80 // max(1, len(wave_list)))
+    pre_habit_frames: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
     for wav in wave_list:
         feats, b_gt8 = analyze_v9(wav, sr=SR, hop_ms=5.0, n_fft=N_FFT)
         feats_uv = _patch_unsmoothed_uv_env(wav, feats, sr=SR, n_fft=N_FFT)
@@ -1021,12 +1039,14 @@ def extract_clone_profile(
 
         v_mask = feats.voiced & (feats.f0_hz > 40.0)
         u_mask = ~v_mask
+        habit_env = feats_uv.log_env.copy()
         if np.any(v_mask):
             f0_list.append(feats.f0_hz[v_mask])
             ve_norm = normalize_env_shared_band(feats.log_env[v_mask], freqs)
             env_list.append(ve_norm)
             bap6_list.append(bap6[v_mask])
             v_true_env = _compute_true_harmonic_voiced_env(wav, feats.f0_hz, v_mask, sr=SR, hop=HOP, n_fft=N_FFT)
+            habit_env[v_mask] = v_true_env[v_mask]
             v_true_norm = normalize_env_shared_band(v_true_env[v_mask], freqs)
             tv_true_list.append(v_true_norm)
             if include_codebook:
@@ -1133,6 +1153,7 @@ def extract_clone_profile(
             if fm.get("f3_median_hz") is not None:
                 f3s.append((float(fm["f3_median_hz"]), nf))
             n_fmt_total += nf
+        pre_habit_frames.append((habit_env, feats.f0_hz, feats.voiced, bap6))
 
     f0_all = np.concatenate(f0_list) if f0_list else np.zeros(0, dtype=np.float64)
     total_voiced_s = float(len(f0_all) * HOP / float(SR))
@@ -1318,6 +1339,12 @@ def extract_clone_profile(
             sr=SR,
         )
 
+    from exp_20_pybot_larynx.clone.speaking_habit import extract_speaking_habit
+
+    speaking_habit_dict = extract_speaking_habit(
+        wave_list, sr=SR, precomputed_frames=pre_habit_frames
+    ).to_dict()
+
     return VoiceCloneProfile(
         profile_id=str(pid),
         name=str(name).strip() or "自定义音色",
@@ -1366,6 +1393,7 @@ def extract_clone_profile(
         manifold_codebook_b64=manifold_cb_b64,
         true_f14_hz=true_f14_hz,
         true_env_mel_q32=true_env_mel_q32,
+        speaking_habit=speaking_habit_dict,
         voiced_pool=voiced_pool_obj,
     )
 

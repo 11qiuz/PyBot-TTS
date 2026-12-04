@@ -45,6 +45,10 @@ from exp_20_pybot_larynx.clone.profile import (
     normalize_env_shared_band,
     voiced_pool_path_for,
 )
+from exp_20_pybot_larynx.clone.speaking_habit import (
+    apply_habit_to_control,
+    habit_from_voice_profile,
+)
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
 
@@ -686,8 +690,10 @@ def _clone_single_run(
     cfg: XlingCloneConfig,
     events: Sequence[PhoneEvent] | None = None,
     base_id: str = "sf",
+    habit_strength: float = 0.0,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     bid = _canonical_base_id(base_id)
+    h_str = float(np.clip(habit_strength, 0.0, 1.0))
     if not is_xling:
         src_prof = load_base_source_profile(bid, run_lang)
         c_out, eff_ph, clone_meta = apply_clone_to_control(
@@ -710,6 +716,19 @@ def _clone_single_run(
             is_xling=False,
             events=events,
         )
+        habit_meta: dict[str, Any] | None = None
+        if h_str > 1e-4:
+            c_out, habit_meta = apply_habit_to_control(
+                c_out,
+                events,
+                habit_from_voice_profile(src_prof),
+                habit_from_voice_profile(tgt_prof),
+                strength=h_str,
+                apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+            )
+            rec_h = float(habit_meta.get("recommended_subharm_strength", 0.0) or 0.0)
+            if rec_h > float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0):
+                clone_meta = {**clone_meta, "recommended_subharm_strength": round(rec_h, 4)}
         return c_out, eff_ph, {
             **clone_meta,
             "base_id": bid,
@@ -718,6 +737,7 @@ def _clone_single_run(
             "xling_split_lsf": False,
             "mel_coral_ot": mel_coral_applied,
             "mel_gmm_ot": mel_gmm_applied,
+            "speaking_habit": habit_meta,
         }
 
     src_pool_prof = load_base_source_profile(bid, run_lang)
@@ -776,6 +796,19 @@ def _clone_single_run(
         is_xling=True,
         events=events,
     )
+    habit_meta_x: dict[str, Any] | None = None
+    if h_str > 1e-4:
+        c_full, habit_meta_x = apply_habit_to_control(
+            c_full,
+            events,
+            habit_from_voice_profile(src_pool_prof),
+            habit_from_voice_profile(tgt_prof),
+            strength=h_str,
+            apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+        )
+        rec_h = float(habit_meta_x.get("recommended_subharm_strength", 0.0) or 0.0)
+        if rec_h > float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0):
+            clone_meta = {**clone_meta, "recommended_subharm_strength": round(rec_h, 4)}
     return c_full, eff_ph, {
         **clone_meta,
         "base_id": bid,
@@ -784,6 +817,7 @@ def _clone_single_run(
         "xling_split_lsf": split_applied,
         "mel_coral_ot": mel_coral_applied,
         "mel_gmm_ot": mel_gmm_applied,
+        "speaking_habit": habit_meta_x,
     }
 
 
@@ -798,6 +832,7 @@ def apply_xling_clone_to_control(
     seam_params: Any | None = None,
     cfg: XlingCloneConfig | None = None,
     base_id: str = "sf",
+    habit_strength: float = 0.0,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -826,6 +861,7 @@ def apply_xling_clone_to_control(
             cfg=eff_cfg,
             events=events,
             base_id=bid,
+            habit_strength=habit_strength,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
@@ -853,6 +889,7 @@ def apply_xling_clone_to_control(
             cfg=eff_cfg,
             events=_slice_events(events, pa, pb),
             base_id=bid,
+            habit_strength=habit_strength,
         )
         out_parts.append((sub_out, 0.0))
         if eff_phasor is base_coherent_phasor and sub_ph is not None:
@@ -870,6 +907,7 @@ def apply_xling_clone_to_control(
                 "mel_coral_ot": bool(sub_meta.get("mel_coral_ot")),
                 "mel_gmm_ot": bool(sub_meta.get("mel_gmm_ot")),
                 "manifold_mode": sub_meta.get("manifold_mode"),
+                "speaking_habit": sub_meta.get("speaking_habit"),
             }
         )
 
