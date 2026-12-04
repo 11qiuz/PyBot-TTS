@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import math
 from pathlib import Path
 from threading import Lock
@@ -9,7 +10,7 @@ from typing import Any, Sequence
 
 import numpy as np
 
-from exp_20_pybot_larynx import EXP_DIR, HOP, N_BAP, N_BINS, N_CEP
+from exp_20_pybot_larynx import EXP_DIR, HOP, N_BAP, N_BINS, N_CEP, SR
 from exp_20_pybot_larynx.acoustics.knowledge import _interp_phase_bins
 from exp_20_pybot_larynx.acoustics.knowledge_stage2 import MedoidGroup, _load_medoid_table
 from exp_20_pybot_larynx.acoustics.knowledge_stage5 import _GV_BELL_W, _GV_Q_END, _GV_Q_START, _interp_phase_bins_cubic, _load_gv_table
@@ -320,6 +321,29 @@ class MultilingualIPAKnowledge:
                 return g, "ipa_art_fallback"
         return None, "fallback"
 
+    def lookup_expanded_candidates(
+        self,
+        prev_cls: int,
+        phone_key: str,
+        next_cls: int,
+        prosody_tag: int,
+    ) -> tuple[list[tuple[MedoidGroup, float]], str]:
+        """Collect primary and broader same-phone candidate groups with context-tier penalties."""
+        primary, tag = self.lookup_candidates(prev_cls, phone_key, next_cls, prosody_tag)
+        if primary is None:
+            return [], tag
+        groups: list[tuple[MedoidGroup, float]] = [(primary, 0.0)]
+        seen_ids = {id(primary)}
+        for grp, pen in (
+            (self.ctx_pn.get(f"{phone_key}|{next_cls}|{prosody_tag}"), 0.06),
+            (self.ctx_ps.get(f"{phone_key}|{prosody_tag}"), 0.10),
+            (self.ctx_p.get(phone_key), 0.14),
+        ):
+            if grp is not None and grp.total_tokens >= 1 and id(grp) not in seen_ids:
+                seen_ids.add(id(grp))
+                groups.append((grp, pen))
+        return groups, tag
+
 
 def get_default_multilingual_kb() -> MultilingualIPAKnowledge | None:
     """Load Stage 15 (KO+JA) -> Stage 14 (JA) -> Stage 13 (ZH+EN) multilingual KB."""
@@ -375,6 +399,239 @@ def clear_sf_native_multilingual_cache() -> None:
         _CACHED_KBS.clear()
 
 
+@lru_cache(maxsize=2)
+def _cep64_to_mel24_mat(n_bins: int = N_BINS, sr: int = SR) -> np.ndarray:
+    """Linear `(64, 24)` projection from 64-dim linear cepstrum to Mel-600 DCT[0..23]."""
+    from exp_20_pybot_larynx.clone.profile import _mel600_dct_mats
+
+    c2e = cep_to_log_env(np.eye(N_CEP, dtype=np.float64), n_bins=n_bins)
+    enc, _ = _mel600_dct_mats(n_dim=24, n_bins=n_bins, sr=sr)
+    return (c2e @ enc).copy()
+
+
+def _normalize_timbre_prior_array(prior: Any) -> np.ndarray | None:
+    """Normalize target timbre prior into `(K, 24)` float64 Mel-DCT[0..23] centroids."""
+    if prior is None:
+        return None
+    try:
+        arr = np.asarray(prior, dtype=np.float64)
+    except Exception:
+        return None
+    if arr.size == 0 or not np.all(np.isfinite(arr)):
+        return None
+    if arr.ndim == 1:
+        if len(arr) >= 24:
+            row = arr[:24].copy()
+        elif len(arr) == 23:
+            row = np.concatenate([[0.0], arr])
+        else:
+            return None
+        row[0] = 0.0
+        return row[None, :]
+    if arr.ndim == 2:
+        if arr.shape[1] >= 24:
+            mat = arr[:, :24].copy()
+        elif arr.shape[1] == 23:
+            mat = np.concatenate([np.zeros((len(arr), 1), dtype=np.float64), arr], axis=1)
+        else:
+            return None
+        mat[:, 0] = 0.0
+        return mat
+    return None
+
+
+def _centroids_12_from_mel48(
+    mel48: np.ndarray,
+    envs: np.ndarray,
+    f1_hz: float,
+    f2_hz: float,
+    f3_hz: float,
+    sr: int,
+    n_bins: int,
+) -> np.ndarray | None:
+    from numpy.fft import rfftfreq
+    from exp_20_pybot_larynx.clone.profile import (
+        compute_canonical_voiced_coords,
+        voiced_anchor_weights,
+    )
+
+    if len(mel48) == 0 or len(envs) != len(mel48):
+        return None
+    freqs = rfftfreq((n_bins - 1) * 2, 1.0 / sr)
+    z = compute_canonical_voiced_coords(envs, freqs, f1_hz, f2_hz, f3_hz)
+    w = voiced_anchor_weights(z, tau=1.15)
+    w_sum = np.sum(w, axis=0)
+    mu_glob = np.mean(mel48[:, :24], axis=0)
+    centroids = (w.T @ mel48[:, :24] + 2.0 * mu_glob[None, :]) / (w_sum[:, None] + 2.0)
+    centroids[:, 0] = 0.0
+    if not np.all(np.isfinite(centroids)):
+        return None
+    return centroids
+
+
+def extract_target_timbre_prior(
+    target_profile: Any,
+    *,
+    n_bins: int = N_BINS,
+    sr: int = SR,
+) -> np.ndarray | None:
+    """Extract target speaker `(12, 24)` canonical `Mel-DCT[0..23]` prior from a `VoiceCloneProfile`."""
+    if target_profile is None:
+        return None
+    if isinstance(target_profile, (np.ndarray, list, tuple)):
+        return _normalize_timbre_prior_array(target_profile)
+
+    from exp_20_pybot_larynx.clone.profile import (
+        _ceps_decode,
+        _dequantize_cep_int8,
+        decode_manifold_codebook_with_format_b64,
+        log_env_to_mel_dct,
+        mel_dct_to_log_env,
+    )
+
+    f1 = float(getattr(target_profile, "f1_median_hz", 480.0) or 480.0)
+    f2 = float(getattr(target_profile, "f2_median_hz", 1850.0) or 1850.0)
+    f3 = float(getattr(target_profile, "f3_median_hz", 3000.0) or 3000.0)
+
+    # 1. Highest-fidelity: target voiced_pool (pure int8 numpy arrays, allow_pickle=False)
+    pool = getattr(target_profile, "voiced_pool", None)
+    if isinstance(pool, dict) and all(k in pool for k in ("mel48_mid", "mel48_half", "mel48_q")):
+        try:
+            mid = np.asarray(pool["mel48_mid"], dtype=np.float64)
+            half = np.asarray(pool["mel48_half"], dtype=np.float64)
+            q = np.asarray(pool["mel48_q"], dtype=np.float64)
+            if mid.shape == (48,) and half.shape == (48,) and q.ndim == 2 and q.shape[1] == 48 and len(q) >= 4:
+                mel48 = _dequantize_cep_int8(mid, half, q)
+                envs = mel_dct_to_log_env(mel48, n_bins=n_bins, sr=sr)
+                out = _centroids_12_from_mel48(mel48, envs, f1, f2, f3, sr, n_bins)
+                if out is not None:
+                    return out
+        except Exception:
+            pass
+
+    # 2. Compact manifold codebook (PBM5 Mel-DCT48 or PBM4 linear cep48)
+    cb_b64 = str(getattr(target_profile, "manifold_codebook_b64", "") or "")
+    if cb_b64:
+        try:
+            cb_v, _, _, _, is_mel = decode_manifold_codebook_with_format_b64(cb_b64)
+            if len(cb_v) > 0:
+                if is_mel:
+                    mel48 = cb_v[:, :48]
+                    envs = mel_dct_to_log_env(mel48, n_bins=n_bins, sr=sr)
+                else:
+                    envs = cep_to_log_env(cb_v[:, :48], n_bins=n_bins)
+                    mel48 = log_env_to_mel_dct(envs, n_dim=48, sr=sr)
+                out = _centroids_12_from_mel48(mel48, envs, f1, f2, f3, sr, n_bins)
+                if out is not None:
+                    return out
+        except Exception:
+            pass
+
+    # 3. Legacy 12-anchor cepstra / TrueHarm / voiced mean fallback
+    n_fft = (int(n_bins) - 1) * 2
+    v_ceps = getattr(target_profile, "voiced_ceps_q32", None)
+    mean_env: np.ndarray | None = None
+    if isinstance(v_ceps, (list, tuple, np.ndarray)) and len(v_ceps) >= 4:
+        try:
+            mean_env = _ceps_decode(np.asarray(v_ceps, dtype=np.float64), n_fft=n_fft)
+        except Exception:
+            mean_env = None
+
+    anc_cep = getattr(target_profile, "voiced_anchor_ceps_q18", None)
+    if isinstance(anc_cep, (list, tuple, np.ndarray)) and len(anc_cep) >= 1:
+        try:
+            cep_arr = np.asarray(anc_cep, dtype=np.float64)
+            if cep_arr.ndim == 2 and cep_arr.shape[1] >= 4:
+                base_e = mean_env if mean_env is not None else np.zeros(n_bins, dtype=np.float64)
+                envs = np.stack([base_e + _ceps_decode(row, n_fft=n_fft) for row in cep_arr], axis=0)
+                mel24 = log_env_to_mel_dct(envs, n_dim=24, sr=sr)
+                mel24[:, 0] = 0.0
+                if np.all(np.isfinite(mel24)):
+                    return mel24
+        except Exception:
+            pass
+
+    true_mel = getattr(target_profile, "true_env_mel_q32", None)
+    if isinstance(true_mel, (list, tuple, np.ndarray)) and len(true_mel) >= 24:
+        normed = _normalize_timbre_prior_array(true_mel)
+        if normed is not None:
+            return np.repeat(normed, 12, axis=0)
+
+    if mean_env is not None:
+        try:
+            mel24 = log_env_to_mel_dct(mean_env[None, :], n_dim=24, sr=sr)
+            mel24[:, 0] = 0.0
+            if np.all(np.isfinite(mel24)):
+                return np.repeat(mel24, 12, axis=0)
+        except Exception:
+            pass
+
+    return None
+
+
+def _score_candidates_timbre_prior(
+    cand_cep: np.ndarray,
+    prior_mat: np.ndarray,
+    mat64_24: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute target-timbre proximity costs and `Mel-DCT[8..23]` RMS distances for `(K, 5, 64)` medoids."""
+    if cand_cep.shape[1] >= 4:
+        center_cep = np.mean(cand_cep[:, 1:4, :], axis=1)
+    else:
+        center_cep = np.mean(cand_cep, axis=1)
+    cand_mel24 = center_cep @ mat64_24  # (K, 24)
+    if len(prior_mat) == 1:
+        tgt_mid = prior_mat[0, 8:24][None, :]
+        tgt_lo = prior_mat[0, 1:8][None, :]
+        d_mid = np.sqrt(np.mean((cand_mel24[:, 8:24] - tgt_mid) ** 2, axis=1))
+        d_lo = np.sqrt(np.mean((cand_mel24[:, 1:8] - tgt_lo) ** 2, axis=1))
+        return d_mid + 0.12 * d_lo, d_mid
+
+    diff_lo = cand_mel24[:, None, 1:8] - prior_mat[None, :, 1:8]
+    d2_lo = np.mean(diff_lo * diff_lo, axis=2)
+    logits = -d2_lo / 1.5
+    logits -= np.max(logits, axis=1, keepdims=True)
+    w_anc = np.exp(logits)
+    w_anc /= np.maximum(np.sum(w_anc, axis=1, keepdims=True), 1e-12)
+    tgt_mid = w_anc @ prior_mat[:, 8:24]
+    tgt_lo = w_anc @ prior_mat[:, 1:8]
+    d_mid = np.sqrt(np.mean((cand_mel24[:, 8:24] - tgt_mid) ** 2, axis=1))
+    d_lo = np.sqrt(np.mean((cand_mel24[:, 1:8] - tgt_lo) ** 2, axis=1))
+    return d_mid + 0.10 * d_lo, d_mid
+
+
+def _dedup_and_prune_candidates(
+    u_base: np.ndarray,
+    timbre_cost: np.ndarray,
+    d_mid: np.ndarray,
+    cep: np.ndarray,
+    bap: np.ndarray,
+    vp: np.ndarray,
+    *,
+    prior_weight: float,
+    beam_width: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Deduplicate identical medoids (preferring stricter context) and retain top `beam_width`."""
+    total = u_base + float(prior_weight) * timbre_cost
+    order_base = np.argsort(u_base, kind="mergesort")
+    keep_unique: list[int] = []
+    sigs: list[np.ndarray] = []
+    for idx in order_base:
+        sig = cep[int(idx), :, :16]
+        if any(float(np.max(np.abs(sig - prev_s))) < 1e-3 for prev_s in sigs):
+            continue
+        keep_unique.append(int(idx))
+        sigs.append(sig)
+    u_idx = np.asarray(keep_unique, dtype=np.intp)
+    tot_u = total[u_idx]
+    k_cap = max(1, int(beam_width))
+    if len(u_idx) > k_cap:
+        sel = u_idx[np.argsort(tot_u, kind="mergesort")[:k_cap]]
+    else:
+        sel = u_idx
+    return total[sel], timbre_cost[sel], d_mid[sel], cep[sel], bap[sel], vp[sel]
+
+
 def build_multilingual_native_control(
     events: Sequence[PhoneEvent],
     f0_hz: np.ndarray,
@@ -385,6 +642,10 @@ def build_multilingual_native_control(
     bap_ridge_w: float = 0.25,
     gv_strength: float = 0.14,
     gain_scale: float = 0.16,
+    quality_tier: str = "realtime",
+    target_timbre_prior: np.ndarray | None = None,
+    prior_weight: float | None = None,
+    beam_width: int = 8,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build native single-speaker multilingual `LarynxControl` in one unified Viterbi DP pass."""
     n_fr = len(f0_hz)
@@ -509,25 +770,74 @@ def build_multilingual_native_control(
         ev_meta[idx] = (a, b, prev_cls, next_cls, ptag, pos_id, dur_ms, f0_st, base_ipa, pk, pause_prev)
 
     # Single unified Viterbi DP across the whole multilingual utterance (spans ZH, EN, and switches)
+    tier_norm = str(quality_tier or "realtime").strip().lower()
+    prior_mat = _normalize_timbre_prior_array(target_timbre_prior) if tier_norm == "hq" else None
+    eff_prior_w = (
+        (0.45 if prior_weight is None else float(max(0.0, prior_weight)))
+        if (tier_norm == "hq" and prior_mat is not None)
+        else 0.0
+    )
+    hq_active = bool(tier_norm == "hq" and prior_mat is not None and eff_prior_w > 0.0)
+    mat64_24 = _cep64_to_mel24_mat() if hq_active else None
+    hq_expanded_segments = 0
+
     unary_list: list[np.ndarray] = []
     cep_list: list[np.ndarray] = []
     bap_list: list[np.ndarray] = []
     vp_list: list[np.ndarray] = []
+    mid_dist_list: list[np.ndarray | None] = []
+    prior_cost_list: list[np.ndarray | None] = []
     for idx in nonpause_indices:
-        _a, _b, prev_c, next_c, _pt, pos_id, dur_ms, f0_st, _bi, _pk, _pp = ev_meta[idx]
+        _a, _b, prev_c, next_c, _pt, pos_id, dur_ms, f0_st, base_ipa, pk, _pp = ev_meta[idx]
         grp = cands[idx]
         if grp is None:
             unary_list.append(np.zeros(1, dtype=np.float64))
             cep_list.append(knowledge.global_proto[0][None, :, :])
             bap_list.append(knowledge.global_proto[1][None, :, :])
             vp_list.append(knowledge.global_proto[2][None, :])
-        else:
+            mid_dist_list.append(None)
+            prior_cost_list.append(None)
+        elif not hq_active or not lookup_ipa_info(base_ipa).voiced:
             unary_list.append(
                 _score_en_medoid_ridge_guided(grp, pred_ceps[idx], prev_c, next_c, pos_id, dur_ms, f0_st)
             )
             cep_list.append(grp.cep)
             bap_list.append(grp.bap)
             vp_list.append(grp.vp)
+            mid_dist_list.append(None)
+            prior_cost_list.append(None)
+        else:
+            assert prior_mat is not None and mat64_24 is not None
+            exp_groups, _ = knowledge.lookup_expanded_candidates(prev_c, pk, next_c, _pt)
+            if len(exp_groups) > 1:
+                hq_expanded_segments += 1
+            if not exp_groups:
+                exp_groups = [(grp, 0.0)]
+            u_parts = [
+                _score_en_medoid_ridge_guided(g_sub, pred_ceps[idx], prev_c, next_c, pos_id, dur_ms, f0_st) + pen
+                for g_sub, pen in exp_groups
+            ]
+            u_all = np.concatenate(u_parts, axis=0)
+            c_all = np.concatenate([g_sub.cep for g_sub, _ in exp_groups], axis=0)
+            b_all = np.concatenate([g_sub.bap for g_sub, _ in exp_groups], axis=0)
+            v_all = np.concatenate([g_sub.vp for g_sub, _ in exp_groups], axis=0)
+            t_cost, d_mid = _score_candidates_timbre_prior(c_all, prior_mat, mat64_24)
+            u_kept, tc_kept, dm_kept, c_kept, b_kept, v_kept = _dedup_and_prune_candidates(
+                u_all,
+                t_cost,
+                d_mid,
+                c_all,
+                b_all,
+                v_all,
+                prior_weight=eff_prior_w,
+                beam_width=beam_width,
+            )
+            unary_list.append(u_kept)
+            cep_list.append(c_kept)
+            bap_list.append(b_kept)
+            vp_list.append(v_kept)
+            mid_dist_list.append(dm_kept)
+            prior_cost_list.append(tc_kept)
 
     n_np = len(nonpause_indices)
     dp: list[np.ndarray] = [unary_list[0].copy()]
@@ -778,4 +1088,24 @@ def build_multilingual_native_control(
         out_info["ja_fallback_rate"] = round(float(ja_fb) / float(ja_total), 4)
     if ko_total > 0:
         out_info["ko_fallback_rate"] = round(float(ko_fb) / float(ko_total), 4)
+    if hq_active:
+        sel_mids = [
+            float(mid_dist_list[m_pos][best_k[m_pos]])
+            for m_pos in range(n_np)
+            if mid_dist_list[m_pos] is not None
+        ]
+        sel_priors = [
+            float(prior_cost_list[m_pos][best_k[m_pos]])
+            for m_pos in range(n_np)
+            if prior_cost_list[m_pos] is not None
+        ]
+        out_info["quality_tier"] = "hq"
+        out_info["hq_beam_dp"] = True
+        out_info["hq_prior_weight"] = round(eff_prior_w, 4)
+        out_info["hq_beam_width"] = int(max(1, beam_width))
+        out_info["hq_expanded_segments"] = int(hq_expanded_segments)
+        if sel_mids:
+            out_info["hq_mean_mel_mid_dist"] = round(float(np.mean(sel_mids)), 4)
+        if sel_priors:
+            out_info["hq_mean_prior_cost"] = round(float(np.mean(sel_priors)), 4)
     return ctrl, out_info

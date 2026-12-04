@@ -821,6 +821,113 @@ def _clone_single_run(
     }
 
 
+def _extract_enrollment_mel48(tgt_prof: VoiceCloneProfile) -> np.ndarray | None:
+    """Decode `[N, 48]` target enrollment Mel-DCT matrix from `voiced_pool` or codebook."""
+    pool = getattr(tgt_prof, "voiced_pool", None)
+    if isinstance(pool, dict) and "mel48_q" in pool:
+        mel = _dequantize_cep_int8(pool["mel48_mid"], pool["mel48_half"], pool["mel48_q"])
+        if len(mel) >= 4 and np.all(np.isfinite(mel)):
+            return np.asarray(mel, dtype=np.float64)
+    cb_b64 = getattr(tgt_prof, "manifold_codebook_b64", "")
+    if cb_b64:
+        try:
+            cb_raw, cb_fmt = decode_manifold_codebook_with_format_b64(cb_b64)
+            if cb_fmt == "mel48":
+                mel = np.asarray(cb_raw, dtype=np.float64)
+            else:
+                mel = log_env_to_mel_dct(cep_to_log_env(cb_raw, n_bins=_N_BINS), n_dim=48, sr=SR)
+            if len(mel) >= 4 and np.all(np.isfinite(mel)):
+                return mel
+        except Exception:
+            pass
+    return None
+
+
+def _apply_hq_stage(
+    ctrl: LarynxControl,
+    events: Sequence[PhoneEvent] | None,
+    tgt_prof: VoiceCloneProfile,
+    *,
+    src_prof_ref: VoiceCloneProfile | None,
+    strength: float,
+    seam_params: Any | None,
+    timbre_field: Any | None = None,
+    hq_refine_cfg: Any | None = None,
+) -> tuple[LarynxControl, dict[str, Any]]:
+    """Apply M8 `ScaledTimbreField` + closed-loop `refine_hq_control` guardrail in `hq` tier."""
+    from exp_20_pybot_larynx.clone.hq_refine import refine_hq_control
+    from exp_20_pybot_larynx.clone.scaled_timbre_field import load_default_scaled_timbre_field
+
+    out = ctrl
+    vm = np.asarray(out.voiced, dtype=bool) & (np.asarray(out.f0_hz, dtype=np.float64) > 40.0)
+    pre_target_mel_mid: np.ndarray | None = None
+    if timbre_field is False:
+        field = None
+    elif timbre_field is not None:
+        field = timbre_field
+    else:
+        field = load_default_scaled_timbre_field()
+    field_meta: dict[str, Any] = {
+        "applied": False,
+        "n_donors": int(len(field.donor_ids)) if field is not None else 0,
+    }
+
+    if field is not None and float(strength) > 0.15 and np.any(vm):
+        enr_mel = _extract_enrollment_mel48(tgt_prof)
+        if enr_mel is not None:
+            mix = float(np.clip(float(strength) / 0.90, 0.0, 1.0))
+            base_mel = log_env_to_mel_dct(normalize_env_shared_band(out.log_env, _FREQS), n_dim=48, sr=SR)
+            desc = field.describe(enr_mel)
+            use_default_bands = timbre_field is None
+            pred_mel = field.predict_contrastive(
+                base_mel,
+                desc,
+                vm,
+                f0_hz=out.f0_hz,
+                events=events,
+                gain_lo=0.0 if use_default_bands else None,
+                gain_mid=0.60 if use_default_bands else None,
+                gain_hi=0.0 if use_default_bands else None,
+            )
+            if mix < 1.0:
+                pred_mel = base_mel + mix * (pred_mel - base_mel)
+            v_env = out.log_env[vm]
+            pre_pwr = np.sum(np.exp(2.0 * v_env), axis=1)
+            new_env = out.log_env.copy()
+            new_env[vm] += mel_dct_to_log_env(pred_mel[vm] - base_mel[vm], n_bins=_N_BINS, sr=SR)
+            post_pwr = np.sum(np.exp(2.0 * new_env[vm]), axis=1)
+            new_env[vm] = np.clip(
+                new_env[vm] + (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None],
+                -16.0,
+                5.0,
+            )
+            out = LarynxControl(
+                f0_hz=out.f0_hz.copy(),
+                log_env=np.nan_to_num(new_env, nan=0.0, posinf=5.0, neginf=-16.0),
+                bap=out.bap.copy(),
+                voiced=out.voiced.copy(),
+            )
+            pre_target_mel_mid = pred_mel[vm, 8:24]
+            field_meta["applied"] = True
+            field_meta["mix"] = round(mix, 4)
+
+    out, hq_meta = refine_hq_control(
+        out,
+        events,
+        src_prof_ref,
+        tgt_prof,
+        timbre_field=field,
+        seam_params=seam_params,
+        cfg=hq_refine_cfg,
+        pre_target_mel_mid=pre_target_mel_mid,
+    )
+    return out, {
+        "quality_tier": "hq",
+        "scaled_timbre_field": field_meta,
+        "hq_refine": hq_meta,
+    }
+
+
 def apply_xling_clone_to_control(
     ctrl: LarynxControl,
     events: Sequence[PhoneEvent],
@@ -833,6 +940,9 @@ def apply_xling_clone_to_control(
     cfg: XlingCloneConfig | None = None,
     base_id: str = "sf",
     habit_strength: float = 0.0,
+    quality_tier: str = "realtime",
+    timbre_field: Any | None = None,
+    hq_refine_cfg: Any | None = None,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -840,6 +950,10 @@ def apply_xling_clone_to_control(
         _concat_controls,
         _equalize_language_run_levels,
     )
+
+    eff_tier = str(quality_tier or "realtime").strip().lower()
+    if eff_tier not in ("realtime", "hq"):
+        raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
 
     bid = _canonical_base_id(base_id)
     eff_cfg = cfg or DEFAULT_XLING_CLONE_CONFIG
@@ -865,6 +979,19 @@ def apply_xling_clone_to_control(
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
+        if eff_tier == "hq":
+            src_ref = load_base_source_profile(bid, run_lang)
+            out_ctrl, hq_stage_meta = _apply_hq_stage(
+                out_ctrl,
+                events,
+                tgt_prof,
+                src_prof_ref=src_ref,
+                strength=strength,
+                seam_params=seam_params,
+                timbre_field=timbre_field,
+                hq_refine_cfg=hq_refine_cfg,
+            )
+            clone_meta = {**clone_meta, **hq_stage_meta}
         return out_ctrl, eff_ph, clone_meta
 
     pieces = _group_language_spans(events, n_fr)
@@ -916,7 +1043,7 @@ def apply_xling_clone_to_control(
         _equalize_language_run_levels(stitched, events, seam_params)
         _bridge_language_seam(stitched, events, seam_params)
 
-    return stitched, eff_phasor, {
+    out_meta: dict[str, Any] = {
         "xling_mode": "multi_run_matched",
         "base_id": bid,
         "runs": run_metas,
@@ -925,3 +1052,19 @@ def apply_xling_clone_to_control(
         "mel_gmm_ot": any(bool(r.get("mel_gmm_ot")) for r in run_metas),
         "recommended_subharm_strength": round(rec_subh, 4),
     }
+    if eff_tier == "hq":
+        primary_lang = langs_present[0] if langs_present else "zh"
+        src_ref = load_base_source_profile(bid, primary_lang)
+        stitched, hq_stage_meta = _apply_hq_stage(
+            stitched,
+            events,
+            tgt_prof,
+            src_prof_ref=src_ref,
+            strength=strength,
+            seam_params=seam_params,
+            timbre_field=timbre_field,
+            hq_refine_cfg=hq_refine_cfg,
+        )
+        out_meta = {**out_meta, **hq_stage_meta}
+
+    return stitched, eff_phasor, out_meta

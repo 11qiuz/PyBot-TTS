@@ -76,6 +76,7 @@ from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
     SF_NATIVE_JA_KB_PATH,
     SF_NATIVE_KB_PATH,
     build_multilingual_native_control,
+    extract_target_timbre_prior,
     get_default_multilingual_kb,
     get_multilingual_kb,
     get_sf_native_multilingual_kb,
@@ -1161,10 +1162,16 @@ def build_multilingual_native_utterance(
     base_policy: str = "sf",
     target_profile: VoiceCloneProfile | None = None,
     habit_strength: float = 0.0,
+    quality_tier: str = "realtime",
+    prior_weight: float | None = None,
+    beam_width: int = 8,
     return_events: bool = False,
     seed: int = 2026,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
+    eff_tier = str(quality_tier or "realtime").strip().lower()
+    if eff_tier not in ("realtime", "hq"):
+        raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     register_default_frontends()
     resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
         base_policy=base_policy,
@@ -1172,6 +1179,12 @@ def build_multilingual_native_utterance(
         knowledge=knowledge,
         kb_path=kb_path,
         route_lang="zh",
+    )
+
+    tgt_timbre_prior = (
+        extract_target_timbre_prior(target_profile)
+        if (eff_tier == "hq" and target_profile is not None)
+        else None
     )
 
     eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
@@ -1377,7 +1390,22 @@ def build_multilingual_native_utterance(
         if not use_new_seam:
             _anchor_f0_seam(seg_f0, seg_voi, seg_events)
 
-        ctrl, dp_meta = build_multilingual_native_control(seg_events, seg_f0, seg_voi, kb)
+        if eff_tier == "hq" and tgt_timbre_prior is not None:
+            # Composed Dev check measured context-expanding Beam DP (pw>=0.05) +0.05 ASR;
+            # keep exact-context DP by default (pw=0.0) unless caller explicitly opts into pw > 0.
+            eff_pw = 0.0 if prior_weight is None else float(prior_weight)
+            ctrl, dp_meta = build_multilingual_native_control(
+                seg_events,
+                seg_f0,
+                seg_voi,
+                kb,
+                quality_tier="hq",
+                target_timbre_prior=tgt_timbre_prior,
+                prior_weight=eff_pw,
+                beam_width=beam_width,
+            )
+        else:
+            ctrl, dp_meta = build_multilingual_native_control(seg_events, seg_f0, seg_voi, kb)
         _apply_voiced_en_switch_softness(ctrl, seg_events, sf_cons)
         ctrl, r_meta = apply_multilingual_native_rules(
             seg_events,
@@ -1421,6 +1449,8 @@ def build_multilingual_native_utterance(
         "subharm_strength": subharm_max,
         "habit_strength": eff_habit_str if use_habit else 0.0,
         "habit_plan": habit_plan_metas,
+        "quality_tier": eff_tier,
+        "timbre_prior_used": bool(tgt_timbre_prior is not None),
         "dp_stats": fallback_stats,
         "rule_stats": rule_stats,
     }
@@ -1460,6 +1490,11 @@ def synthesize_multilingual_native(
     xling_cfg: Any | None = None,
     base_policy: str = "sf",
     habit_strength: float = 0.0,
+    quality_tier: str = "realtime",
+    prior_weight: float | None = None,
+    beam_width: int = 8,
+    timbre_field: Any | None = None,
+    hq_refine_cfg: Any | None = None,
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
@@ -1467,6 +1502,9 @@ def synthesize_multilingual_native(
     """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
     preserving word-internal English vowel transitions before primary stress.
     """
+    eff_tier = str(quality_tier or "realtime").strip().lower()
+    if eff_tier not in ("realtime", "hq"):
+        raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     route_lang = "zh"
     resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
         base_policy=base_policy,
@@ -1487,6 +1525,9 @@ def synthesize_multilingual_native(
         base_policy=resolved_base,
         target_profile=target_profile,
         habit_strength=eff_habit_str,
+        quality_tier=eff_tier,
+        prior_weight=prior_weight,
+        beam_width=beam_width,
         return_events=need_events,
         seed=seed,
     )
@@ -1517,6 +1558,9 @@ def synthesize_multilingual_native(
                 cfg=xling_cfg,
                 base_id=resolved_base,
                 habit_strength=eff_habit_str,
+                quality_tier=eff_tier,
+                timbre_field=timbre_field,
+                hq_refine_cfg=hq_refine_cfg,
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
