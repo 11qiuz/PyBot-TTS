@@ -906,6 +906,23 @@
               <option value="ko">韩语（ko，P4）</option>
             </select>
           </label>
+          <label title="选择 Stage 13+ 合成质量档位：realtime（快速实时）或 hq（M8 闭环精修高保真）">质量档位
+            <select id="qualityTierSelect">
+              <option value="realtime">实时模式（realtime）</option>
+              <option value="hq">高保真精修（hq）</option>
+            </select>
+          </label>
+          <label title="多语种多底库路由策略：auto 自动按 F0/共鸣选择，或固定女声/男声基础库">底库策略
+            <select id="baseVoicePolicySelect">
+              <option value="auto">自动路由（auto）</option>
+              <option value="female_sf">女声底库（female_sf）</option>
+              <option value="male_s16">男声底库（male_s16）</option>
+            </select>
+          </label>
+          <label title="M7 零样本说话习惯模仿强度（0.0=关闭，1.0=最大安全弹性范围内模仿）" style="display:inline-flex; align-items:center; gap:6px;">习惯模仿
+            <input id="habitStrengthSlider" type="range" min="0.0" max="1.0" step="0.05" value="0.35" style="width:92px;" />
+            <span id="habitStrengthVal" class="knob-val">0.35</span>
+          </label>
           <label>种子
             <input id="seedInput" type="number" min="0" max="9999999" value="123" style="width:76px;" />
           </label>
@@ -1008,6 +1025,9 @@
       crossling_mode: "auto",
       engine_mode: "studio",
       primary_lang: "auto",
+      quality_tier: "realtime",
+      base_voice_policy: "auto",
+      habit_imitation_strength: 0.35,
       emotion_mode: "auto",
       emotion_intensity: 0.75,
       stability: 0.55,
@@ -1633,6 +1653,11 @@
     $("crosslingModeSelect").value = state.params.crossling_mode;
     $("engineModeSelect").value = state.params.engine_mode || "studio";
     $("primaryLangSelect").value = state.params.primary_lang || "auto";
+    $("qualityTierSelect").value = state.params.quality_tier || "realtime";
+    $("baseVoicePolicySelect").value = state.params.base_voice_policy || "auto";
+    const hVal = Number(state.params.habit_imitation_strength ?? 0.35);
+    $("habitStrengthSlider").value = hVal.toFixed(2);
+    $("habitStrengthVal").textContent = hVal.toFixed(2);
     $("seedInput").value = state.params.seed;
     for (const r of state.rules) {
       const chk = $(`rule_${r.id}`);
@@ -1939,9 +1964,12 @@
       const fmtList = c.spectral_preview && Array.isArray(c.spectral_preview.formants_hz) ? c.spectral_preview.formants_hz : [];
       const fmtBadge = fmtList.length >= 2
         ? `<span class="meta-tag fmt">F1/F2 ${Math.round(fmtList[0])}/${Math.round(fmtList[1])}Hz</span>` : "";
+      const tierBadge = c.quality_tier
+        ? `<span class="meta-tag">${escapeHtml(c.base_id || "auto")} · ${escapeHtml(c.quality_tier)}</span>` : "";
       meta.innerHTML = `
         <span class="lang-pill ${cls}">${ltxt}</span>
         <span class="meta-tag">${escapeHtml(c.preset_name)}</span>
+        ${tierBadge}
         ${emoBadge}
         ${fmtBadge}
         <span class="meta-tag">${c.duration_s.toFixed(2)}s</span>
@@ -2355,6 +2383,13 @@
     $("crosslingModeSelect").onchange = (e) => { state.params.crossling_mode = e.target.value; };
     $("engineModeSelect").onchange = (e) => { state.params.engine_mode = e.target.value; };
     $("primaryLangSelect").onchange = (e) => { state.params.primary_lang = e.target.value; };
+    $("qualityTierSelect").onchange = (e) => { state.params.quality_tier = e.target.value; };
+    $("baseVoicePolicySelect").onchange = (e) => { state.params.base_voice_policy = e.target.value; };
+    $("habitStrengthSlider").oninput = (e) => {
+      const val = Math.max(0.0, Math.min(1.0, parseFloat(e.target.value || "0.35") || 0.0));
+      state.params.habit_imitation_strength = val;
+      $("habitStrengthVal").textContent = val.toFixed(2);
+    };
     $("seedInput").onchange = (e) => { state.params.seed = Math.max(0, parseInt(e.target.value || "123", 10) || 0); };
     $("randSeedBtn").onclick = () => {
       state.params.seed = Math.floor(Math.random() * 900000) + 100;

@@ -340,8 +340,128 @@ Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`�
   - 专项验证（[test_ko_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ko_plugin.py)、[test_ja_plugin.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_ja_plugin.py)、[test_p3_timbre_ceiling.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py)、[test_runtime_has_no_neural_imports.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py)）：**`15 passed in 19.63s`**。
   - 全量活跃测试（`pytest --ignore=legacy -k "not test_end_to_end_http_workflow"`）：**`173 passed, 1 skipped, 1 deselected in 181.35s`**（零失败，运行时 AST 确认 `0.0 MB` 神经权重）。
 
+---
 
+## M4.5 同钟少样本检验、包络分组分解与元音接缝保护（`7b3e42f`）
 
+- **同钟少样本音色与个人对比残差（[paired-timbre-arctic.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/paired-timbre-arctic.md)）**：在冻结 CMU-ARCTIC（`6` 位训练读者 144 段共 `46,964` 帧、2 位开发读者、测试目标 `bdl`/`rms` 各 20 句共用同一英语音素时钟）上，12 句建档的“个人对比修正”（减去训练读者平均修正后应用半强度）使 `target_sim` 由 `0.252 -> 0.271`（`+0.0187`, 95% CI `[+0.0162, +0.0209]`, `20/20` 提升）、`margin` 由 `0.179 -> 0.206`（`19/20` 提升），`Mel-LSD` 为 `7.329 dB`（P3c 基线 `7.269`；完整无对比修正虽把 `Mel-LSD` 压到 `7.003 dB` 但将 `target_sim` 拉降至 `0.180`，揭示“均方谱逼近与判别式声纹方向可分离”）。
+- **C0 包络分组消融（[c0-envelope-groups.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/c0-envelope-groups.md)）**：在 BDL/RMS 40 段 C0 真值时钟上按 Mel-DCT 分组替换测得：完整 `C0` `3.124 dB`（`0/40 > 4 dB`、`ECAPA 0.722`），单换粗谱形 `Mel[1..7]`（`4.990 dB`）或中阶谱形 `Mel[8..23]`（`4.423 dB`）均使 `40/40` 录音突破 `4 dB`（且两者贡献了 `88.7%` 的全换新增误差、`8–23` 对声纹相似度损耗最大 `0.605` vs `1–7` `0.629`），而保留真人 `1–23` 仅预测 `24+` 时 `40/40` 全部维持在 `4 dB` 以下（均值 `3.566 dB`、`ECAPA 0.660`）。
+- **英语元音间隙保护（[vowel_hiatus.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/vowel_hiatus.py)）**：针对 *hyena* 连读断裂定位出 `/aɪ/ -> /i/` 能量低谷与叠置谱变抖动，新增 opt-in `protect_english_hiatus=True`（默认 `False`），使 BDL/RMS 同音钟无提示转写均准确识别 *hyena*。
 
+---
 
+## M5 原生中/韩清晰度修复与 ArticulatoryGMMOT（`d193ae7`）
+
+### 1. 原生中/韩清晰度定向修复（`0.0 MB` ML、`allow_pickle=False`）
+
+- **中文声学精修（[knowledge_ipa_native.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_ipa_native.py)、[native_rules.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/native_rules.py)）**：新增 `_ZH_TAPER_24` 与 `_ZH_BELL_W`（在 `cep[6:22]` 恢复 `+0.14` 余弦钟形共振峰锐度）、对普通话塞音/塞擦音及稀疏父表回退加设 Ridge `c0` 钳位（防止过平滑压暗爆发音）、保留 `zh:{p,t,k}` 末 `1..3` 帧浊释放尾以传递 F2 locus 线索、跳过多余 `-11 dB` 机械闭塞削峰、并将静默边界 `sil_mask` 淡入淡出收窄为单帧 `-6.0/-5.0 dB`。
+- **韩语音系与强制对齐重建（[schema.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/schema.py)、[ko_frontend.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/ko_frontend.py)、[build_ko_tokens.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_ko_tokens.py)）**：新增元音/响音间 `ㅎ` 弱化浊音 `[ɦ]`（`20–36 ms`）、属格助词 `ㅢ -> e`、韵尾与清阻塞音时长钳位（`coda [35,68] ms`, `uv_stop/affr [35,92] ms`）；在 `build_ko_tokens.py` 对 `*_coda` / `uv_stop` 改用紧致 3 子状态对齐并隔离清音浊尾溢出（`5,000/5,000` KSS 训练句提取 `157,526` token），重打包 [knowledge_sf_native_stage15_ko.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage15_ko.npz)（`56.03 MiB`, `41,812` KO token）与 `sf_s13_ko_{profile.json,pool.npz}`（`F0=222.96 Hz`, `4,090` 帧）。
+- **独立 `zh/ko/en/ja` 原生验证与 opt-in GMM-OT**：`ArticulatoryGMMOT`（[gmm_ot.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/gmm_ot.py)）经 Dev 消融留作 opt-in（`DEFAULT_XLING_CLONE_CONFIG` 延续 `P3c`）。独立离线裁判测得 `zh_10` CER **`0.1056 -> 0.0286`**（`-72.9%`），`en_10` WER `0.0091`、`ja_15` CER `0.1577` 零回退。
+
+### 2. M5 全锁定评测对比（vs M4, 2,000 次配对 Bootstrap）与盲听页
+
+| 评测子集 (`n`) | 指标 | M4 | M5 | 配对差 Δ (M5-M4) / 95% CI |
+|---|---|---:|---:|---|
+| `xling_v1` (`120`) | ECAPA `spk_sim` / `asr_err` | `0.3657` / `0.2319` | **`0.3670`** / **`0.2127`** | `+0.0012` / **`-0.0192`** `[-0.0344, -0.0033]` |
+| `xling_v1 en->zh` (`20`) | CER (`bdl, rms`) | `0.2371` | **`0.1712`** | **`-0.0658`** `[-0.1146, -0.0152]` |
+| `ko_v1 sf_kss_50` (`50`) | CER (`fallback=0.0`) | `0.2130` | **`0.1486`** | **`-0.0645`** `[-0.1307, -0.0064]` |
+| `ko_v1 multi_ko` (`60`) | CER / `spk_sim` | `0.3745` / `0.4342` | **`0.3490`** / `0.4158` | `-0.0255` / `-0.0184` |
+| `ko_v1 sparkle zh->ko` (`15`) | CER / `spk_sim` | `0.4166` / `0.4936` | **`0.3243`** / **`0.4998`** | `-0.0923` / `+0.0062` |
+| `ja_v1` (`75`) | `spk_sim` / CER | `0.3509` / `0.2207` | `0.3498` / `0.2305` | `-0.0011` / `+0.0098` |
+
+- 盲听试听页：[voice-cue-14-m5-xling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-14-m5-xling.html)（由 [build_voice_cue_14_m5.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_14_m5.py) 生成，`6` 组 `-20 dBFS` 随机盲序 A/B）。
+
+---
+
+## M6 原生男声四语种底座与纯 DSP 多基底路由（`7f1ac01`）
+
+### 1. Stage 16 男声声库与路由架构
+
+- **Stage 16 男声四语种声库（[build_male_multilingual_kb.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_male_multilingual_kb.py)）**：以非锁定中文男声 `SSB1863`（`F0=141.90 Hz`）为锚点，合并 8 位非锁定 AISHELL-3 中文男声（`100,252` token）、3 位 CMU-ARCTIC 英文男声 `aew`/`jmk`/`ksp`（`44,000` token）、并经纯 DSP 音域声道映射接入非锁定 JSUT 日语（`40,405` token）与 KSS 韩语（`42,000` token），严禁与任何锁定评估集交集（`zero_leakage_verified=true`），产出 `knowledge_male_native_stage16.npz`（`53.85 MiB` / `56,465,057 B`, `allow_pickle=False`, 共 `226,657` token）及 `male_s16_{zh,en,ja,ko}_{profile.json,pool.npz}`。
+- **纯 DSP 多基底路由器（[base_selector.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/base_selector.py)）**：`MultilingualBaseRouter` 仅用轻量白盒特征 `(log_F0, F1-F3, chest_band_rel_8, Mel-DCT[1..12])` 在 `"sf"` / `"male"` / `"auto"` 及未来 N-base 间做实时选择；`base_policy="auto"` 将 `ascend_2`/`bdl`/`rms`/`ja:M2`/`ko:104`/`ko:118` 路由至 `male_s16`，女声与 `ja:M1` 仍保持 `sf_female_s15`（与 M5 达成 `wav_diffs=0` 位一致零回归）。
+
+### 2. M6 锁定评测结果（`base_policy="auto"` vs M5, `med_rtf=0.1113 <= 0.12`）
+
+| 评测子集 (`n`) | 指标 | M5 (`sf`) | M6 (`auto`) | 配对差 Δ (M6-M5) / 95% CI |
+|---|---|---:|---:|---|
+| `xling_v1` 全量 (`120`) | `asr_err` / `spk_sim` | `0.2127` / `0.3670` | **`0.1509`** / `0.3497` | **`-0.0617 [-0.0864, -0.0374]`** / `-0.0172` |
+| `xling_v1` 男声 (`70`) | `asr_err` | `0.2145` | **`0.1087`** | **`-0.1058 [-0.1457, -0.0657]`**（错率腰斩） |
+| `xling_v1` 锚定 (`90`) | `gap_closure` | `0.4484` | **`0.4672`** | `+0.0187 [-0.0080, +0.0468]` |
+| `ja_v1` 全量 (`75`) | `spk_sim` / `gc` / CER | `0.3498` / `0.3361` / `0.2305` | **`0.3563`** / **`0.3446`** / `0.2579` | **`+0.0065*`** / **`+0.0085*`** / `+0.0273` |
+| `ko_v1 multi_ko` (`60`) | CER / 男声 `104/118` CER | `0.3490` / `0.3755` | **`0.2876`** / **`0.2653`** | **`-0.0614 [-0.1112, -0.0108]`** / **`-0.1102*`** |
+| 女声 / `sf_kss_50` | `wav_diffs` | — | **`0`（完全不变）** | `0.0` |
+
+- 全量活跃测试 `202 passed, 1 skipped`；盲听页 [voice-cue-15-m6-multibase.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-15-m6-multibase.html)（[build_voice_cue_15_m6.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_15_m6.py)）。
+
+---
+
+## M7 零样本说话习惯抽取与迁移（`f7dff7f`）
+
+- **说话习惯建模（[speaking_habit.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/speaking_habit.py)）**：`SpeakingHabitProfile` 仅依赖 DSP 分帧特征（`0.0 MB` ML）从参考音频抽取语速/停顿比、跨句 `F0` 倾斜趋势、重音对比、以及强度-声门倾角耦合等韵律习惯，以紧凑短键序列写入 `VoiceCloneProfile`（单句 JSON 严守 `< 8192 B` 预算），并在合成阶段按默认 `habit_strength=0.35`（`[0.0, 1.0]`）调制 `LarynxControl`。
+- **M7 锁定门禁（`base_policy="auto", habit_strength=0.35`）**：
+  - **`paired_timbre` 锁定集（`bdl/rms`, `n=20`）**：`target_sim` 由 `0.2774 -> 0.2860`（**`+0.0087 [+0.0022, +0.0152]`**），`margin` 由 `0.1994 -> 0.2065`（**`+0.0071 [+0.0013, +0.0130]`**），`both_identified` 由 `0.90 -> 0.95`，仅增 `med_rtf 0.1348 -> 0.1363`（`+0.0015`）。
+  - **四语种全集（`320` 项，`sanity_fail=0`, `med_rtf=0.1373`）**：`xling_90 gap_closure` 升至 **`0.4720`**、`xling_120 asr_err` **`0.1515`**、`ko_multi_60` CER 降至 **`0.2741`**、`sf_kss_50` 保持 `0` WAV 差异。
+  - 盲听页 [voice-cue-16-m7-imitation.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-16-m7-imitation.html)（[build_voice_cue_16_m7.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_16_m7.py)）。
+
+---
+
+## M8 非神经容量缩放与 HQ 测试时闭环精修（`7955623`）
+
+### 1. 非神经缩放场与闭环 DSP 精修
+
+- **容量缩放音色场（[scaled_timbre_field.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/scaled_timbre_field.py)、[scaled_timbre_field_m8_n30.npz](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/scaled_timbre_field_m8_n30.npz)）**：用 `30` 位非锁定多语种说话人训练 `32` 软声学状态 + `48` 维固定种子 `RFF`（解析法闭式岭回归 `np.linalg.solve`，无神经网络权重，`436.2 KB` / `446,709 B`），并采用局部 `K=8` 近邻对比残差（`contrast_w=0.75`）与分频段清晰度钳位；`load_default_scaled_timbre_field()` 优先检查 `hq_packs/scaled_timbre_field_hq.npz`，未提供时回退内建 `n30` 模型。
+- **闭环精修与组合护栏（[hq_refine.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/hq_refine.py)、[renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py)）**：暴露 `quality_tier: "realtime" | "hq"`，默认 `"realtime"` 保持与 M7 **100% 位一致（`0` WAV 差异）**；`"hq"` 运行缩放场 + `hq_refine`（反蜂鸣 `2.5–5 kHz` BAP 下限、`en/ja/ko` `<=0.70 st` F0 斜率限幅、严格线性功率守恒与接缝校验）。
+
+### 2. 无泄漏 Dev 缩放曲线与组合调优（[probe_m8_scaling_curve.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/probe_m8_scaling_curve.py)）
+
+| 配置标签 | `N_spk` / `n_states` / `RFF` | 模型体积 | 拟合耗时 | Dev `Mel-LSD` (dB) | Dev `ECAPA` | Dev `asr_err` | `med_rtf` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `p3c_base` | `0 / 0 / 0` | `0.0 KB` | `0.0 s` | `7.5864` | `0.3199` | `0.2407` | `0.0222` |
+| `n6_k32_rff48` | `6 / 32 / 48` | `149.2 KB` | `0.335 s` | `7.5971` | **`0.3324`** | `0.2664` | `0.0275` |
+| `n15_k32_rff48` | `15 / 32 / 48` | `256.8 KB` | `0.781 s` | `7.6064` | `0.3319` | `0.2522` | `0.0274` |
+| `n30_k32_rff48` | `30 / 32 / 48` | `436.2 KB` | `1.515 s` | `7.6436` | `0.3303` | `0.2587` | `0.0274` |
+| `n30_k16_rff48` | `30 / 16 / 48` | `255.2 KB` | `0.997 s` | `7.6374` | `0.3291` | `0.2828` | `0.0267` |
+| `n30_k64_rff48` | `30 / 64 / 48` | `798.3 KB` | `2.842 s` | `7.6482` | `0.3309` | `0.2769` | `0.0285` |
+| `n30_k32_rff0` | `30 / 32 / 0` | `416.1 KB` | `1.368 s` | `7.6441` | `0.3303` | `0.2548` | `0.0269` |
+| `n30_k32_rff48_beta05` | `30 / 32 / 48` (`cw=0.50`) | `436.2 KB` | `1.489 s` | **`7.4345`** | `0.3193` | **`0.2124`** | `0.0276` |
+| **`n30_cw075_g015_075_k8`（入选）** | `30 / 32 / 48` (`k=8, cw=0.75`) | **`436.2 KB`** | `1.546 s` | **`7.4923`** | **`0.3276`** | **`0.2231`** | **`0.0309`** |
+
+- **M8 组合 Dev 调优结论（6 位非锁定 Dev 目标）**：`hq_beam_only` (`pw=0.45`) 会因上下文扩检拉高错率（`0.1828 -> 0.2396`）并降低相似度（`0.3312 -> 0.3236`），故默认 `eff_pw = 0.0`（保留显式 `prior_weight > 0` opt-in）并将缩放场叠加护栏设为 `g_lo=0.0, g_mid=0.60, g_hi=0.0` 配合 `hq_refine`（`iters=0` 防双推与防电音护栏），在 Dev 上同时将 `Mel-LSD` 由 `6.9424 -> 6.9149`、`ECAPA` 由 `0.3312 -> 0.3370`（`med_rtf = 0.1140`）。
+
+### 3. M8 锁定门禁对比（`quality_tier="hq"` vs M7 `realtime` / M6 / M5 / M4）
+
+`320` 项锁定 `hq` 评测 **`sanity_fail = 0`**、**`med_rtf = 0.1097`**（远低于 `<= 0.35` 预算，`p90_rtf = 0.1500`）；`paired_timbre` `m8_hq`（40 项）`med_rtf = 0.1161`；全量活跃测试 **`215 passed, 1 skipped`**（AST `1 passed`）。
+
+| 评测集 (`n`) | 指标 | M8 `hq` | vs M7 `realtime` (95% CI) | vs M6 / M5 / M4 |
+|---|---|---:|---|---|
+| `paired_timbre` (`20`) | `Mel-LSD` (dB) | **`6.3109`** | **`-0.0728 dB`** (`6.3837`) | — |
+| `paired_timbre` (`20`) | `target_sim` | **`0.2949`** | **`+0.0089 [+0.0024, +0.0146]`** (`0.2860`) | — |
+| `paired_timbre` (`20`) | `margin` | **`0.2219`** | **`+0.0154 [+0.0101, +0.0206]`** (`0.2065`) | — |
+| `xling_120` (`120`) | `asr_err` / `spk_sim` | **`0.1477`** / **`0.3532`** | `-0.0038` / `+0.0038` (`0.1515 / 0.3495`) | vs M4: `asr -0.0842*` (`0.2319`) |
+| `xling_male` (`70`) | `spk_sim` | **`0.2934`** | **`+0.0063 [+0.0004, +0.0125]`** (`0.2870`) | — |
+| `xling_90` (`90`) | `gap_closure` | **`0.4790`** | `+0.0070` (`0.4720`) | `0.4672 / 0.4484 (+0.0306*) / 0.4514` |
+| `ja_75` (`75`) | `spk_sim` / `gc` / CER | **`0.3617`** / **`0.3479`** / **`0.2644`** | **`+0.0103*`** / **`+0.0120*`** / `-0.0080` | `0.3563 / 0.3498 / 0.3509` |
+| `ko_sf_kss_50` (`50`) | CER | **`0.1486`** | `0.0000` (`0` WAV diffs) | vs M4: **`-0.0645*`** (`0.2130`) |
+| `ko_multi_60` (`60`) | `spk_sim` / CER | **`0.3576`** / **`0.2709`** | **`+0.0164*`** / `-0.0033` | vs M4: CER **`-0.1036*`** (`0.3745`) |
+
+- 盲听试听页：[voice-cue-17-m8-scaling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-17-m8-scaling.html)（[build_voice_cue_17_m8.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_17_m8.py)）。
+
+---
+
+## M9 工程集成、百人 Stage-2 工具链与终版盲听（`hq_packs` + WebUI + Final Showcase）
+
+1. **Stage-2 百人多语种缩放包构建器（M9a：[fetch_multispk_scaling_corpora.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/fetch_multispk_scaling_corpora.py)）**：
+   - 支持从外部获取并校验 `VCTK`（EN）、`AISHELL-3`（ZH）、`JVS`（JA）与 `Zeroth-Korean train`（KO），通过硬零泄漏过滤器（强制剔除 `42` 个锁定说话人别名、`100` JSUT + `100` KSS 留出条目与 `444` 句锁定文本）生成 `exp_20_pybot_larynx/multilingual/hq_packs/scaled_timbre_field_hq.npz`（`allow_pickle=False`、`0.0 MB` ML，已 `.gitignore`；默认仓内不预置，回退 `scaled_timbre_field_m8_n30.npz`）。
+   - 本地 `42` 位非锁定说话人干跑 `--check-local --dry-run` 已验证 `zero_leakage_verified=true`；需联网扩展至 100+ 说话人时在允许访问外部网络的本机环境执行：
+     ```powershell
+     D:\Anaconda\python.exe -B exp_20_pybot_larynx/multilingual/fetch_multispk_scaling_corpora.py --fetch --corpora vctk aishell3 jvs zeroth_korean --proxy http://127.0.0.1:7892 --build-hq-pack
+     ```
+2. **WebUI 多语种 M9 控制项（M9b：[presets.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/presets.py)、[engine.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/engine.py)、[index.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/pybot_webui/static/index.html)）**：
+   - `studio` 模式保持 100% 向后兼容；`multilingual_s13` 模式新增 `quality_tier`（`realtime | hq`）、`base_voice_policy`（`auto | female_sf | male_s16`）与 `habit_imitation_strength`（`0.0–1.0`，默认 `0.35`），并在合成列表标注实际应用的 `base_id` 与 `quality_tier`。
+3. **全系列盲听入口索引（M4.5–M9）**：
+   - **M5（Stage 15 中/韩清晰度修复）**：[voice-cue-14-m5-xling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-14-m5-xling.html)
+   - **M6（男声 Stage 16 + 自动多基底路由）**：[voice-cue-15-m6-multibase.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-15-m6-multibase.html)
+   - **M7（零样本说话习惯迁移）**：[voice-cue-16-m7-imitation.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-16-m7-imitation.html)
+   - **M8（非神经容量缩放 + HQ 闭环精修）**：[voice-cue-17-m8-scaling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-17-m8-scaling.html)
+   - **M9 终版跨代盲测（M4/P3c 基线 vs M8/M9 `hq` 7 组全语种对照）**：[voice-cue-18-m9-final.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-18-m9-final.html)（由 [build_voice_cue_18_m9.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_18_m9.py) 生成，`6,725,260 B`，盲测答案键保存于 gitignored `exp_20_pybot_larynx/samples/m9_final/blind_key.json`）。
 

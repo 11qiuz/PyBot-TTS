@@ -69,10 +69,44 @@ BOUNDS: dict[str, tuple[float, float]] = {
     "pause_scale": (0.40, 2.00),
     "target_dbfs": (-24.0, -12.0),
     "imitation_strength": (0.0, 1.0),
+    "habit_imitation_strength": (0.0, 1.0),
     "emotion_intensity": (0.0, 1.5),
     "stability": (0.0, 1.0),
     **TIMBRE_BOUNDS,
 }
+
+QUALITY_TIER_CHOICES: tuple[str, ...] = ("realtime", "hq")
+QUALITY_TIER_METADATA: list[dict[str, str]] = [
+    {
+        "id": "realtime",
+        "label": "实时模式（realtime）",
+        "desc": "低延迟 P3c/M7 推理，RTF 约 0.13x",
+    },
+    {
+        "id": "hq",
+        "label": "高保真模式（hq）",
+        "desc": "M8 目标感知束搜索 DP + 缩放音色场 + 闭环共振峰与反蜂鸣精修",
+    },
+]
+
+BASE_VOICE_POLICY_CHOICES: tuple[str, ...] = ("auto", "female_sf", "male_s16")
+BASE_VOICE_POLICY_METADATA: list[dict[str, str]] = [
+    {
+        "id": "auto",
+        "label": "自动路由（auto）",
+        "desc": "按目标 F0 与声道共鸣结构自动选择最匹配基础音库",
+    },
+    {
+        "id": "female_sf",
+        "label": "女声基础库（female_sf）",
+        "desc": "强制使用标贝女声 Stage 15 四语种统一基础库",
+    },
+    {
+        "id": "male_s16",
+        "label": "男声基础库（male_s16）",
+        "desc": "强制使用男声 Stage 16 原生四语种基础库",
+    },
+]
 
 
 def _clamp(val: Any, key: str, default: float) -> float:
@@ -108,6 +142,9 @@ class VoiceParams:
     crossling_mode: str = "auto"
     engine_mode: str = "studio"
     primary_lang: str = "auto"
+    quality_tier: str = "realtime"
+    base_voice_policy: str = "auto"
+    habit_imitation_strength: float = 0.35
     rules_enabled: dict[str, bool] = field(default_factory=_default_rules_enabled)
     seed: int = 123
     target_dbfs: float = -18.0
@@ -161,6 +198,14 @@ class VoiceParams:
         if primary_lang not in ("auto", "zh", "en", "ja", "ko"):
             primary_lang = "auto"
 
+        quality_tier = str(merged.get("quality_tier") or "realtime").strip().lower()
+        if quality_tier not in QUALITY_TIER_CHOICES:
+            quality_tier = "realtime"
+
+        base_voice_policy = str(merged.get("base_voice_policy") or "auto").strip().lower()
+        if base_voice_policy not in BASE_VOICE_POLICY_CHOICES:
+            base_voice_policy = "auto"
+
         emo_mode = str(merged.get("emotion_mode") or "auto").strip().lower()
         if emo_mode not in EMOTION_MODE_NAMES:
             emo_mode = "auto"
@@ -199,6 +244,13 @@ class VoiceParams:
             crossling_mode=crossling,
             engine_mode=engine_mode,
             primary_lang=primary_lang,
+            quality_tier=quality_tier,
+            base_voice_policy=base_voice_policy,
+            habit_imitation_strength=_clamp(
+                merged.get("habit_imitation_strength", 0.35),
+                "habit_imitation_strength",
+                0.35,
+            ),
             rules_enabled=rules,
             seed=seed,
             target_dbfs=_clamp(merged.get("target_dbfs", -18.0), "target_dbfs", -18.0),

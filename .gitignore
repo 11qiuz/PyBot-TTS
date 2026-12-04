@@ -26,6 +26,7 @@ exp_20_pybot_larynx/crossling_data/ljspeech_s11/
 exp_20_pybot_larynx/crossling_data/bilingual_ref/
 exp_20_pybot_larynx/crossling_data/ascend/
 exp_20_pybot_larynx/crossling_data/*.pkl
+exp_20_pybot_larynx/multilingual/hq_packs/
 legacy/exp_v15_bznsyp_tts/raw_cache/
 legacy/exp_v15_bznsyp_tts/bznsyp_data/
 legacy/exp_v15_bznsyp_tts/bznsyp_index_v15.pkl

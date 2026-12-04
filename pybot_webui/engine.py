@@ -65,10 +65,14 @@ from exp_v15_bznsyp_tts.index_bznsyp_v15 import load_speaker_assets_v15
 from pybot_webui import DEFAULT_SAVE_DIR, HOP, N_BINS, N_FFT, SR
 from pybot_webui.crossling import EnglishPhoneSpan, build_utterance_control, soften_mixed_onset_levels
 from pybot_webui.presets import (
+    BASE_VOICE_POLICY_CHOICES,
+    BASE_VOICE_POLICY_METADATA,
     EMOTION_METADATA,
     INLINE_TAG_CHIPS,
     KNOB_SCHEMA,
     PRESET_MAP,
+    QUALITY_TIER_CHOICES,
+    QUALITY_TIER_METADATA,
     RULE_METADATA,
     RULE_NAMES,
     SYNTH_KNOB_SCHEMA,
@@ -262,6 +266,8 @@ class ClipRecord:
     created_at: str = ""
     detected_emotions: list[str] = field(default_factory=list)
     spectral_preview: dict[str, Any] = field(default_factory=dict)
+    base_id: str | None = None
+    quality_tier: str | None = None
 
     def to_meta_dict(self) -> dict[str, Any]:
         """Return JSON-serializable metadata (excluding raw audio buffers)."""
@@ -283,6 +289,8 @@ class ClipRecord:
             "created_at": self.created_at,
             "detected_emotions": self.detected_emotions,
             "spectral_preview": self.spectral_preview,
+            "base_id": self.base_id,
+            "quality_tier": self.quality_tier,
         }
 
 
@@ -562,6 +570,10 @@ class LarynxStudioEngine:
             "multilingual_s13_ready": bool(SF_NATIVE_KB_PATH.is_file()),
             "engine_modes": ["studio", "multilingual_s13"],
             "primary_langs": ["auto", "zh", "en", "ja", "ko"],
+            "quality_tiers": list(QUALITY_TIER_CHOICES),
+            "quality_tier_metadata": QUALITY_TIER_METADATA,
+            "base_voice_policies": list(BASE_VOICE_POLICY_CHOICES),
+            "base_voice_policy_metadata": BASE_VOICE_POLICY_METADATA,
             "en_articulation_loaded": bool(get_en_articulation_table() is not None),
             "en_stage10_loaded": bool(is_stage10_en_ready()),
             "default_save_dir": str(self.default_save_dir),
@@ -621,6 +633,8 @@ class LarynxStudioEngine:
                 synth_text = f"[lang:{vp.primary_lang}]{clean_text}[/lang]"
 
             cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]
+            policy_map = {"female_sf": "sf", "male_s16": "male", "auto": "auto"}
+            mapped_base_policy = policy_map.get(vp.base_voice_policy, "auto")
             t0 = time.perf_counter()
             with self._synth_lock:
                 wav_s13, mod_ctrl, meta = synthesize_multilingual_native(
@@ -630,6 +644,9 @@ class LarynxStudioEngine:
                     clone_strength=vp.imitation_strength,
                     seam_params=DEFAULT_SEAM_PARAMS,
                     xling_clone=(tgt_prof is not None),
+                    base_policy=mapped_base_policy,
+                    habit_strength=float(vp.habit_imitation_strength),
+                    quality_tier=str(vp.quality_tier),
                     seed=vp.seed,
                     rms_target_db=vp.target_dbfs,
                 )
@@ -644,6 +661,8 @@ class LarynxStudioEngine:
             preset_info = PRESET_MAP.get(vp.preset_id)
             preset_name = f"模仿:{tgt_prof.name}" if tgt_prof is not None else (preset_info["name"] if preset_info else vp.preset_id)
             n_by_lang = meta.get("n_phones_by_lang", {}) or {}
+            applied_base_id = str(meta.get("base_id") or mapped_base_policy)
+            applied_quality_tier = str(meta.get("quality_tier") or vp.quality_tier)
             with self._clips_lock:
                 old = self._clips.get(cid)
                 version = (old.version + 1) if old is not None else 1
@@ -666,6 +685,8 @@ class LarynxStudioEngine:
                     created_at=datetime.now().strftime("%H:%M:%S"),
                     detected_emotions=list(meta.get("detected_emotions", ["neutral"])),
                     spectral_preview=spectral_preview,
+                    base_id=applied_base_id,
+                    quality_tier=applied_quality_tier,
                 )
                 if cid in self._clips:
                     self._clips.move_to_end(cid)

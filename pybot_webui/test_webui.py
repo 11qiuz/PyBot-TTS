@@ -494,10 +494,39 @@ class TestWebUIMultilingualS13(unittest.TestCase):
         vp_def = VoiceParams()
         self.assertEqual(vp_def.engine_mode, "studio")
         self.assertEqual(vp_def.primary_lang, "auto")
+        self.assertEqual(vp_def.quality_tier, "realtime")
+        self.assertEqual(vp_def.base_voice_policy, "auto")
+        self.assertAlmostEqual(vp_def.habit_imitation_strength, 0.35, places=6)
 
-        vp_bad = VoiceParams.from_dict({"engine_mode": "unknown", "primary_lang": "fr"})
+        vp_bad = VoiceParams.from_dict(
+            {
+                "engine_mode": "unknown",
+                "primary_lang": "fr",
+                "quality_tier": "ultra",
+                "base_voice_policy": "alien",
+                "habit_imitation_strength": float("nan"),
+            }
+        )
         self.assertEqual(vp_bad.engine_mode, "studio")
         self.assertEqual(vp_bad.primary_lang, "auto")
+        self.assertEqual(vp_bad.quality_tier, "realtime")
+        self.assertEqual(vp_bad.base_voice_policy, "auto")
+        self.assertAlmostEqual(vp_bad.habit_imitation_strength, 0.35, places=6)
+
+        vp_clamped = VoiceParams.from_dict(
+            {
+                "quality_tier": "HQ",
+                "base_voice_policy": "MALE_S16",
+                "habit_imitation_strength": 1.8,
+            }
+        )
+        self.assertEqual(vp_clamped.quality_tier, "hq")
+        self.assertEqual(vp_clamped.base_voice_policy, "male_s16")
+        self.assertAlmostEqual(vp_clamped.habit_imitation_strength, 1.0, places=6)
+
+        vp_neg = VoiceParams.from_dict({"habit_imitation_strength": -0.5, "base_voice_policy": "female_sf"})
+        self.assertEqual(vp_neg.base_voice_policy, "female_sf")
+        self.assertAlmostEqual(vp_neg.habit_imitation_strength, 0.0, places=6)
 
         vp_s13 = VoiceParams.from_dict({"engine_mode": "multilingual_s13", "primary_lang": "en"})
         self.assertEqual(vp_s13.engine_mode, "multilingual_s13")
@@ -514,11 +543,21 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             self.assertTrue(st["multilingual_s13_ready"])
             self.assertIn("multilingual_s13", st["engine_modes"])
             self.assertIn("ja", st["primary_langs"])
+            self.assertEqual(st["quality_tiers"], ["realtime", "hq"])
+            self.assertEqual(st["base_voice_policies"], ["auto", "female_sf", "male_s16"])
+
+            # Static HTML exposes M9b controls
+            index_html = (REPO_ROOT / "pybot_webui" / "static" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="qualityTierSelect"', index_html)
+            self.assertIn('id="baseVoicePolicySelect"', index_html)
+            self.assertIn('id="habitStrengthSlider"', index_html)
 
             # Default studio engine unchanged
             rec_st = eng.synthesize_segment("你好世界。", {"preset_id": "female_std", "seed": 77})
             _check_wav_bytes(rec_st.wav_bytes)
             self.assertEqual(rec_st.params["engine_mode"], "studio")
+            self.assertIsNone(rec_st.base_id)
+            self.assertIsNone(rec_st.quality_tier)
 
             # Native Stage 13 bilingual synthesis via WebUI engine
             rec_s13 = eng.synthesize_segment(
@@ -529,8 +568,10 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             self.assertEqual(rec_s13.params["engine_mode"], "multilingual_s13")
             self.assertGreater(rec_s13.n_zh, 0)
             self.assertGreater(rec_s13.n_en, 0)
+            self.assertEqual(rec_s13.quality_tier, "realtime")
+            self.assertIn(rec_s13.base_id, ("sf", "male"))
 
-            # Cloned Stage 13 synthesis via WebUI engine
+            # Cloned Stage 13 HQ + auto + habit_strength end-to-end synthesis
             sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
             prof = eng.extract_and_save_clone_profile("TestMale", [sample_path.read_bytes()], save_to_disk=False)
             rec_cl = eng.synthesize_segment(
@@ -540,15 +581,59 @@ class TestWebUIMultilingualS13(unittest.TestCase):
                     "primary_lang": "en",
                     "clone_profile_id": prof.profile_id,
                     "imitation_strength": 0.90,
+                    "quality_tier": "hq",
+                    "base_voice_policy": "auto",
+                    "habit_imitation_strength": 0.35,
                     "seed": 79,
                 },
             )
             _check_wav_bytes(rec_cl.wav_bytes)
             self.assertLess(rec_cl.f0_median_hz, 165.0)
+            self.assertEqual(rec_cl.quality_tier, "hq")
+            self.assertIn(rec_cl.base_id, ("sf", "male"))
+            meta_doc = rec_cl.to_meta_dict()
+            self.assertEqual(meta_doc["quality_tier"], "hq")
+            self.assertEqual(meta_doc["base_id"], rec_cl.base_id)
+
+            # Explicit base_voice_policy mapping pass-through verification
+            from unittest.mock import patch
+            from exp_20_pybot_larynx.multilingual import renderer as ml_renderer
+
+            with patch(
+                "exp_20_pybot_larynx.multilingual.renderer.synthesize_multilingual_native",
+                wraps=ml_renderer.synthesize_multilingual_native,
+            ) as spy_s13:
+                rec_fem = eng.synthesize_segment(
+                    "你好。",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "base_voice_policy": "female_sf",
+                        "quality_tier": "hq",
+                        "habit_imitation_strength": 0.45,
+                        "seed": 80,
+                    },
+                )
+                _check_wav_bytes(rec_fem.wav_bytes)
+                self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "sf")
+                self.assertEqual(spy_s13.call_args.kwargs["quality_tier"], "hq")
+                self.assertAlmostEqual(spy_s13.call_args.kwargs["habit_strength"], 0.45, places=6)
+
+                rec_mal = eng.synthesize_segment(
+                    "你好。",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "base_voice_policy": "male_s16",
+                        "quality_tier": "realtime",
+                        "habit_imitation_strength": 0.15,
+                        "seed": 81,
+                    },
+                )
+                _check_wav_bytes(rec_mal.wav_bytes)
+                self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "male")
+                self.assertEqual(spy_s13.call_args.kwargs["quality_tier"], "realtime")
+                self.assertAlmostEqual(spy_s13.call_args.kwargs["habit_strength"], 0.15, places=6)
 
             # Japanese frontend before P2 raises a clear ValueError
-            from unittest.mock import patch
-
             with patch("exp_20_pybot_larynx.multilingual.schema.get_language_frontend", return_value=None):
                 with self.assertRaises(ValueError):
                     eng.synthesize_segment(
