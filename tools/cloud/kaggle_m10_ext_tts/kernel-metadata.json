@@ -1,0 +1,17 @@
+{
+  "id": "qiuz11/pybot-m10-ext-tts-bench",
+  "title": "PyBot-TTS M10 External Open-Source TTS Benchmark",
+  "code_file": "run_m10_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "qiuz11/pybot-m10-eval-inputs"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
