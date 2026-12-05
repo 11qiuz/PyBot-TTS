@@ -176,6 +176,29 @@ SCALING_CORPUS_SPECS: dict[str, ScalingCorpusSpec] = {
     ),
 }
 
+EXTRA_ZHEN_CORPUS_SPECS: dict[str, ScalingCorpusSpec] = {
+    "libritts_r": ScalingCorpusSpec(
+        corpus_id="libritts_r",
+        lang="en",
+        description="LibriTTS / LibriTTS-R train-clean-100 (~247 clean American EN speakers)",
+        urls=(
+            "https://www.openslr.org/resources/141/train_clean_100.tar.gz",
+            "https://openslr.elda.org/resources/141/train_clean_100.tar.gz",
+        ),
+        archive_name="train_clean_100.tar.gz",
+        expected_min_speakers=220,
+        approx_size_gb=7.5,
+        proxy_recommended=True,
+        train_subdirs=("LibriTTS_R", "LibriTTS", "train-clean-100", "train_clean_100"),
+        forbidden_subdirs=("test-clean", "test-other", "dev-clean", "dev-other"),
+    ),
+}
+
+ALL_SCALING_CORPUS_SPECS: dict[str, ScalingCorpusSpec] = {
+    **SCALING_CORPUS_SPECS,
+    **EXTRA_ZHEN_CORPUS_SPECS,
+}
+
 
 @dataclass(frozen=True)
 class LockedExclusions:
@@ -216,6 +239,10 @@ def _canonical_speaker_key(speaker_id: str, corpus: str = "") -> str:
         return f"ascend_{raw}"
     if corpus == "zeroth_korean" and raw.isdigit():
         return f"zeroth_{raw}"
+    if corpus == "libritts_r":
+        if raw.startswith("libritts_"):
+            return raw
+        return f"libritts_{raw}"
     if corpus == "jvs" and re.fullmatch(r"[fm][12]", raw):
         return f"jvnv_{raw}"
     return raw
@@ -342,7 +369,13 @@ def is_locked_speaker(speaker_id: str, excl: LockedExclusions, *, corpus: str = 
     if not raw:
         return True
     canon = _canonical_speaker_key(raw, corpus=corpus)
-    if raw in excl.speakers or canon in excl.speakers:
+    if canon in excl.speakers:
+        return True
+    if corpus == "libritts_r":
+        # LibriTTS-R uses numeric speaker IDs (e.g. 104) unrelated to Zeroth-Korean test IDs.
+        if not raw.isdigit() and raw in excl.speakers:
+            return True
+    elif raw in excl.speakers:
         return True
     if corpus == "ascend" and raw in ("2", "17", "spk_2", "spk_17"):
         return True
@@ -425,9 +458,9 @@ def download_and_extract_corpus(
     timeout_s: float = 12.0,
 ) -> dict[str, Any]:
     """Download and extract a Stage-2 corpus into `cache_root/<corpus_id>`, failing cleanly if offline."""
-    if corpus_id not in SCALING_CORPUS_SPECS:
-        raise KeyError(f"Unknown scaling corpus {corpus_id!r}; expected {sorted(SCALING_CORPUS_SPECS)}")
-    spec = SCALING_CORPUS_SPECS[corpus_id]
+    if corpus_id not in ALL_SCALING_CORPUS_SPECS:
+        raise KeyError(f"Unknown scaling corpus {corpus_id!r}; expected {sorted(ALL_SCALING_CORPUS_SPECS)}")
+    spec = ALL_SCALING_CORPUS_SPECS[corpus_id]
     dest_dir = Path(cache_root) / corpus_id
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / spec.archive_name
@@ -501,21 +534,88 @@ def download_and_extract_corpus(
     }
 
 
-def _find_speaker_subdirs_with_audio(root: Path) -> dict[str, list[Path]]:
-    """Group audio files by immediate parent directory name (or JVS/VCTK speaker folder)."""
+def _load_corpus_transcript_map(corpus_id: str, corpus_dir: Path) -> dict[str, str]:
+    """Load optional utterance-id -> transcript mappings for supported corpora."""
+    tmap: dict[str, str] = {}
+    if corpus_id == "aishell3":
+        for cpath in Path(corpus_dir).rglob("content.txt"):
+            for line in cpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line_s = line.strip()
+                if not line_s:
+                    continue
+                parts = line_s.split(None, 1)
+                if len(parts) != 2:
+                    continue
+                uid = Path(parts[0].strip()).stem
+                toks = parts[1].strip().split()
+                # AISHELL-3 `content.txt` alternates Hanzi and pinyin (`广 guang3 州 zhou1 ...`)
+                if len(toks) >= 2 and all(re.search(r"[a-zA-Z]+\d$", t) for t in toks[1::2][:4]):
+                    txt = "".join(toks[0::2])
+                else:
+                    txt = parts[1].strip()
+                if uid and txt:
+                    tmap[uid] = txt
+    return tmap
+
+
+def _resolve_scaling_utt_text(
+    corpus_id: str,
+    spk_raw: str,
+    wav_path: Path,
+    corpus_dir: Path,
+    tmap: dict[str, str],
+) -> str:
+    """Resolve utterance transcript when present next to audio or in corpus index."""
+    stem = wav_path.stem
+    if stem in tmap:
+        return tmap[stem]
+    if corpus_id == "libritts_r":
+        for suffix in (".normalized.txt", ".original.txt", ".txt"):
+            tp = wav_path.with_name(f"{stem}{suffix}")
+            if tp.is_file():
+                return tp.read_text(encoding="utf-8", errors="ignore").strip()
+    elif corpus_id == "vctk":
+        base_stem = re.sub(r"_mic\d+$", "", stem)
+        cands = [wav_path.with_suffix(".txt")]
+        if len(wav_path.parents) > 2:
+            cands.append(wav_path.parents[2] / "txt" / spk_raw / f"{base_stem}.txt")
+        cands.extend(
+            [
+                Path(corpus_dir) / "txt" / spk_raw / f"{base_stem}.txt",
+                Path(corpus_dir) / "VCTK-Corpus" / "txt" / spk_raw / f"{base_stem}.txt",
+                Path(corpus_dir) / "VCTK-Corpus" / "VCTK-Corpus" / "txt" / spk_raw / f"{base_stem}.txt",
+                Path(corpus_dir) / "VCTK-Corpus-0.92" / "txt" / spk_raw / f"{base_stem}.txt",
+            ]
+        )
+        for cand in cands:
+            if cand.is_file():
+                return cand.read_text(encoding="utf-8", errors="ignore").strip()
+    return ""
+
+
+def _find_speaker_subdirs_with_audio(root: Path, *, corpus_id: str = "") -> dict[str, list[Path]]:
+    """Group audio files by speaker folder (handles JVS/VCTK/AISHELL-3/LibriTTS-R layouts)."""
     by_spk: dict[str, list[Path]] = {}
     if not root.is_dir():
         return by_spk
     for p in root.rglob("*"):
         if not p.is_file() or p.suffix.lower() not in AUDIO_EXTS:
             continue
-        # Detect speaker directory (handle nested JVS `<spk>/<subset>/wav24kHz16bit/*.wav` or flat `<spk>/*.wav`)
         parts = p.relative_to(root).parts
         spk = parts[-2] if len(parts) >= 2 else root.name
-        for part in reversed(parts[:-1]):
-            if re.fullmatch(r"([FfMm][12]|jvnv_[FfMm][12]|p\d{3}|SSB\d{4}|jvs\d{3}|\d{3})", part):
-                spk = part
-                break
+        if corpus_id == "libritts_r":
+            # Layout: <spk_id>/<chapter_id>/<spk_id>_<chapter>_<utt>.wav
+            if len(parts) >= 3 and parts[-3].isdigit():
+                spk = parts[-3]
+            elif len(parts) >= 2 and parts[0].isdigit():
+                spk = parts[0]
+            elif "_" in p.stem and p.stem.split("_", 1)[0].isdigit():
+                spk = p.stem.split("_", 1)[0]
+        else:
+            for part in reversed(parts[:-1]):
+                if re.fullmatch(r"([FfMm][12]|jvnv_[FfMm][12]|p\d{3}|SSB\d{4}|jvs\d{3}|\d{3})", part):
+                    spk = part
+                    break
         by_spk.setdefault(spk, []).append(p)
     for lst in by_spk.values():
         lst.sort()
@@ -528,39 +628,61 @@ def discover_corpus_dir_speakers(
     excl: LockedExclusions,
 ) -> list[AdmittedSpeaker]:
     """Scan an extracted Stage-2 corpus directory and filter out all locked speakers/splits."""
-    if not Path(corpus_dir).is_dir():
+    raw_dir = Path(corpus_dir)
+    if not raw_dir.exists():
         return []
-    spec = SCALING_CORPUS_SPECS[corpus_id]
+    c_root = raw_dir.resolve()
+    if not c_root.is_dir():
+        return []
+    spec = ALL_SCALING_CORPUS_SPECS[corpus_id]
 
     search_roots: list[Path] = []
     if spec.train_subdirs:
         for sub in spec.train_subdirs:
-            cand = Path(corpus_dir) / sub
+            cand = c_root / sub
             if cand.is_dir():
                 search_roots.append(cand)
-        # Also handle nested wrapper dir (e.g. `aishell3/data_aishell3/train`)
+        # Also handle nested wrapper dir (e.g. `aishell3/data_aishell3/train` or `LibriTTS/train-clean-100`)
         if not search_roots:
             for sub in spec.train_subdirs:
-                search_roots.extend(p for p in Path(corpus_dir).rglob(sub) if p.is_dir())
+                search_roots.extend(p for p in c_root.rglob(sub) if p.is_dir())
+        if corpus_id == "libritts_r":
+            tc_names = ("train-clean-100", "train_clean_100")
+            narrowed = [p for p in search_roots if p.name in tc_names]
+            if not narrowed:
+                for sr in search_roots:
+                    for tc_nm in tc_names:
+                        sub_tc = sr / tc_nm
+                        if sub_tc.is_dir():
+                            narrowed.append(sub_tc)
+                        else:
+                            narrowed.extend(p for p in sr.rglob(tc_nm) if p.is_dir())
+            if narrowed:
+                search_roots = list(dict.fromkeys(narrowed))
     else:
-        search_roots = [Path(corpus_dir)]
+        search_roots = [c_root]
 
+    tmap = _load_corpus_transcript_map(corpus_id, c_root)
     admitted: list[AdmittedSpeaker] = []
     seen_spk: set[str] = set()
     for sr_dir in search_roots:
-        grouped = _find_speaker_subdirs_with_audio(sr_dir)
+        grouped = _find_speaker_subdirs_with_audio(sr_dir, corpus_id=corpus_id)
         for spk_raw, wavs in sorted(grouped.items()):
-            # Enforce forbidden subdirs and reject any audio under a locked speaker path component
-            safe_wavs = [
-                w
-                for w in wavs
-                if not any(fbd.lower() in str(w).lower() for fbd in spec.forbidden_subdirs)
-                and not any(is_locked_speaker(part, excl, corpus=corpus_id) for part in w.relative_to(sr_dir).parts[:-1])
-                and not is_locked_utterance(w.stem, "", excl, lang=spec.lang)
-            ]
-            if not safe_wavs:
-                continue
             if is_locked_speaker(spk_raw, excl, corpus=corpus_id):
+                continue
+            safe_wavs: list[Path] = []
+            safe_texts: list[str] = []
+            for w in wavs:
+                if any(fbd.lower() in str(w).lower() for fbd in spec.forbidden_subdirs):
+                    continue
+                if any(is_locked_speaker(part, excl, corpus=corpus_id) for part in w.relative_to(sr_dir).parts[:-1]):
+                    continue
+                txt = _resolve_scaling_utt_text(corpus_id, spk_raw, w, c_root, tmap)
+                if is_locked_utterance(w.stem, txt, excl, lang=spec.lang):
+                    continue
+                safe_wavs.append(w)
+                safe_texts.append(txt)
+            if not safe_wavs:
                 continue
             canon = _canonical_speaker_key(spk_raw, corpus=corpus_id)
             if canon in seen_spk:
@@ -575,7 +697,7 @@ def discover_corpus_dir_speakers(
                     corpus=corpus_id,
                     gender_hint=gender,
                     wav_paths=safe_wavs,
-                    texts=[""] * len(safe_wavs),
+                    texts=safe_texts,
                 )
             )
     assert_zero_leakage_admitted(admitted, excl)
@@ -744,7 +866,7 @@ def check_local_status(
     excl = load_locked_exclusions()
     scaling_report: dict[str, Any] = {}
     all_scaling: list[AdmittedSpeaker] = []
-    for cid, spec in SCALING_CORPUS_SPECS.items():
+    for cid, spec in ALL_SCALING_CORPUS_SPECS.items():
         cdir = Path(cache_root) / cid
         spks = discover_corpus_dir_speakers(cid, cdir, excl)
         all_scaling.extend(spks)
@@ -939,7 +1061,7 @@ def build_hq_pack(
     excl = load_locked_exclusions()
 
     admitted: list[AdmittedSpeaker] = []
-    for cid in SCALING_CORPUS_SPECS:
+    for cid in ALL_SCALING_CORPUS_SPECS:
         admitted.extend(discover_corpus_dir_speakers(cid, Path(cache_root) / cid, excl))
     if include_local:
         existing_ids = {s.canonical_id for s in admitted}
@@ -1025,7 +1147,7 @@ def main() -> None:
         type=str,
         nargs="+",
         default=["vctk", "aishell3", "jvs", "zeroth_korean"],
-        choices=list(SCALING_CORPUS_SPECS.keys()),
+        choices=list(ALL_SCALING_CORPUS_SPECS.keys()),
     )
     ap.add_argument("--build-hq-pack", action="store_true", help="Build hq_packs/scaled_timbre_field_hq.npz")
     ap.add_argument("--build-male-shards", action="store_true")

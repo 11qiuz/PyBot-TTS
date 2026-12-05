@@ -1,0 +1,20 @@
+{
+  "id": "qiuz11/pybot-m11-m12-zhen-scaling",
+  "title": "PyBot M11 M12 ZHEN Scaling",
+  "code_file": "run_m11_m12_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "qiuz11/pybot-tts-repo",
+    "yousirui1/aishell3",
+    "kynthesis/vctk-corpus",
+    "pratt3000/libritts"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

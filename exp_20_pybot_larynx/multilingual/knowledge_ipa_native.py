@@ -354,17 +354,40 @@ def get_default_multilingual_kb() -> MultilingualIPAKnowledge | None:
     return get_sf_native_multilingual_kb(SF_NATIVE_KB_PATH)
 
 
-def get_multilingual_kb(base_id: str = "sf") -> MultilingualIPAKnowledge | None:
-    """Load cached multilingual KB for a base speaker ID (`sf`, `male`, or registered base)."""
+def get_multilingual_kb(
+    base_id: str = "sf",
+    *,
+    hq_packs_dir: Path | str | None = None,
+) -> MultilingualIPAKnowledge | None:
+    """Load cached multilingual KB for a base speaker ID (`sf`, `male`, `zhen_*`, or registered base)."""
     bid = str(base_id or "sf").strip()
     low = bid.lower()
     if low in ("sf", "sf_female", "sf_female_s15", "female"):
         return get_default_multilingual_kb()
     if low in ("male", "male_s16"):
         return get_sf_native_multilingual_kb(MALE_NATIVE_KB_PATH)
-    from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
+    from exp_20_pybot_larynx.multilingual.base_selector import (
+        HQ_PACKS_DIR,
+        ZHEN_REGISTER_BASE_IDS,
+        canonical_base_id,
+        get_default_base_router,
+    )
 
-    return get_default_base_router().load_base_kb(bid)
+    router = get_default_base_router(hq_packs_dir=hq_packs_dir)
+    try:
+        kb = router.load_base_kb(bid)
+        if kb is not None:
+            return kb
+    except KeyError:
+        pass
+
+    canon = canonical_base_id(low)
+    if canon in ZHEN_REGISTER_BASE_IDS:
+        hq_dir = Path(hq_packs_dir) if hq_packs_dir is not None else HQ_PACKS_DIR
+        for cand in (hq_dir / f"knowledge_{canon}_stage17.npz", hq_dir / f"{canon}.npz"):
+            if cand.is_file():
+                return get_sf_native_multilingual_kb(cand)
+    return None
 
 
 def get_sf_native_multilingual_kb(path: Path | str = SF_NATIVE_KB_PATH) -> MultilingualIPAKnowledge | None:
@@ -382,7 +405,7 @@ def get_sf_native_multilingual_kb(path: Path | str = SF_NATIVE_KB_PATH) -> Multi
         return None
     kb = MultilingualIPAKnowledge.load(p)
     with _KB_LOCK:
-        if len(_CACHED_KBS) >= 4:
+        if len(_CACHED_KBS) >= 8:
             _CACHED_KBS.pop(next(iter(_CACHED_KBS)))
         _CACHED_KBS[p_str] = kb
         _CACHED_KB = kb

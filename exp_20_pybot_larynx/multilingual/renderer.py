@@ -174,14 +174,19 @@ def get_sf_coherent_phasor() -> np.ndarray | None:
     return _SF_PHASOR_CACHE
 
 
-def get_coherent_phasor_for_base(base_id: str = "sf") -> np.ndarray | None:
-    """Load cached harmonic glottal phase spectrum for a base speaker ID (`sf`, `male`, ...)."""
+def get_coherent_phasor_for_base(
+    base_id: str = "sf",
+    *,
+    hq_packs_dir: Path | str | None = None,
+) -> np.ndarray | None:
+    """Load cached harmonic glottal phase spectrum for a base speaker ID (`sf`, `male`, `zhen_*`)."""
     low = str(base_id or "sf").strip().lower()
     if low in ("", "sf", "sf_female", "sf_female_s15", "female"):
         return get_sf_coherent_phasor()
     canon = "male" if low in ("male", "male_s16") else str(base_id).strip()
-    if canon in _BASE_PHASOR_CACHE:
-        return _BASE_PHASOR_CACHE[canon]
+    cache_key = canon if hq_packs_dir is None else f"{canon}::{hq_packs_dir}"
+    if cache_key in _BASE_PHASOR_CACHE:
+        return _BASE_PHASOR_CACHE[cache_key]
 
     phasor: np.ndarray | None = None
     if canon == "male":
@@ -193,15 +198,54 @@ def get_coherent_phasor_for_base(base_id: str = "sf") -> np.ndarray | None:
         from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
 
         try:
-            prof = get_default_base_router().load_base_source_profile(canon, lang="zh")
+            want_hq = canon.startswith("zhen_") or (hq_packs_dir is not None)
+            prof = get_default_base_router(
+                hq_packs_dir=hq_packs_dir, include_hq_packs=want_hq
+            ).load_base_source_profile(canon, lang="zh")
             if prof is not None:
                 phasor = prof.reconstruct_coherent_phasor()
         except KeyError:
             phasor = None
     if phasor is None:
         phasor = get_sf_coherent_phasor()
-    _BASE_PHASOR_CACHE[canon] = phasor
+    _BASE_PHASOR_CACHE[cache_key] = phasor
     return phasor
+
+
+def _infer_route_lang(text: str, runs_override: Sequence[Any] | None = None) -> str:
+    """Determine router language (`ja`/`ko` isolate 4-lang bases; `en`/`zh` allow 4-register ZH+EN)."""
+    if runs_override is not None:
+        langs: list[str] = []
+        for r in runs_override:
+            lg = str(getattr(r, "lang", "") or (r.get("lang", "") if isinstance(r, dict) else "")).strip().lower()
+            if lg:
+                langs.append(lg)
+        if "ja" in langs:
+            return "ja"
+        if "ko" in langs:
+            return "ko"
+        if langs and all(lg == "en" for lg in langs):
+            return "en"
+        return "zh"
+
+    txt = str(text or "")
+    low = txt.lower()
+    if "[ja]" in low or "[lang:ja]" in low or _KANA_RE.search(txt):
+        return "ja"
+    if "[ko]" in low or "[lang:ko]" in low or _HANGUL_RE.search(txt):
+        return "ko"
+    if not re.search(r"[\u4e00-\u9fff]", txt) and re.search(r"[a-zA-Z]", txt):
+        return "en"
+    return "zh"
+
+
+def _is_multiregister_policy(pol_low: str) -> bool:
+    """Return True only when caller explicitly opts into M11 4-register ZH+EN packs."""
+    return (
+        pol_low == "auto_multiregister"
+        or pol_low in ("bass", "baritone", "alto", "bright")
+        or pol_low.startswith("zhen_")
+    )
 
 
 def _resolve_base_choice(
@@ -211,6 +255,7 @@ def _resolve_base_choice(
     knowledge: MultilingualIPAKnowledge | None = None,
     kb_path: Path | str | None = None,
     route_lang: str = "zh",
+    hq_packs_dir: Path | str | None = None,
 ) -> tuple[str, str, str, dict[str, float], dict[str, dict[str, float]], MultilingualIPAKnowledge]:
     """Resolve active base ID, router diagnostics, and `MultilingualIPAKnowledge`."""
     pol_raw = str(base_policy or "sf").strip()
@@ -236,7 +281,8 @@ def _resolve_base_choice(
 
     from exp_20_pybot_larynx.multilingual.base_selector import canonical_base_id, get_default_base_router
 
-    router = get_default_base_router()
+    want_hq = _is_multiregister_policy(pol_low) or (hq_packs_dir is not None)
+    router = get_default_base_router(hq_packs_dir=hq_packs_dir, include_hq_packs=want_hq)
     decision = router.select(
         target_profile,
         base_policy=pol_raw,
@@ -244,7 +290,7 @@ def _resolve_base_choice(
         require_available=True,
     )
     resolved_id = canonical_base_id(decision.base_id)
-    kb = get_multilingual_kb(resolved_id) or get_sf_native_multilingual_kb(decision.kb_path)
+    kb = get_multilingual_kb(resolved_id, hq_packs_dir=hq_packs_dir) or get_sf_native_multilingual_kb(decision.kb_path)
     if kb is None:
         raise FileNotFoundError(f"Native multilingual KB not found for base {decision.base_id!r} at {decision.kb_path}")
     return (
@@ -1144,6 +1190,47 @@ def _bridge_language_seam(
         ctrl.log_env = np.clip(base_env + d_env, -16.0, 2.5)
 
 
+def _resample_run_f0_to_events(
+    r_f0: np.ndarray,
+    r_voi: np.ndarray,
+    old_local_evs: Sequence[PhoneEvent],
+    new_local_evs: Sequence[PhoneEvent],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Resample `(r_f0, r_voi)` piece-wise per phone from old local frames to new adjusted frames."""
+    if not old_local_evs or len(old_local_evs) != len(new_local_evs):
+        return r_f0, r_voi
+    n_old = len(r_f0)
+    n_new = max(1, int(new_local_evs[-1].end_fr))
+    out_f0 = np.zeros(n_new, dtype=np.float64)
+    out_voi = np.zeros(n_new, dtype=bool)
+    for eo, en in zip(old_local_evs, new_local_evs):
+        oa = max(0, min(n_old, int(eo.start_fr)))
+        ob = max(oa, min(n_old, int(eo.end_fr)))
+        na = max(0, min(n_new, int(en.start_fr)))
+        nb = max(na, min(n_new, int(en.end_fr)))
+        if nb <= na or ob <= oa:
+            continue
+        f_sub = r_f0[oa:ob]
+        v_sub = r_voi[oa:ob]
+        len_o = ob - oa
+        len_n = nb - na
+        if len_o == len_n:
+            out_f0[na:nb] = f_sub
+            out_voi[na:nb] = v_sub
+            continue
+        u_grid = np.linspace(0.0, float(max(0, len_o - 1)), len_n)
+        nn_idx = np.clip(np.round(u_grid).astype(np.intp), 0, len_o - 1)
+        out_voi[na:nb] = v_sub[nn_idx]
+        vm_sub = v_sub & (f_sub > 40.0)
+        if np.any(vm_sub):
+            vi = np.flatnonzero(vm_sub).astype(np.float64)
+            log_vals = np.log2(f_sub[vm_sub])
+            interp_vals = np.interp(u_grid, vi, log_vals)
+            out_f0[na:nb] = np.where(out_voi[na:nb], np.clip(np.exp2(interp_vals), 55.0, 480.0), 0.0)
+    out_f0[~out_voi] = 0.0
+    return out_f0, out_voi
+
+
 def build_multilingual_native_utterance(
     text: str,
     *,
@@ -1162,9 +1249,11 @@ def build_multilingual_native_utterance(
     base_policy: str = "sf",
     target_profile: VoiceCloneProfile | None = None,
     habit_strength: float = 0.0,
+    deep_habit: bool = False,
     quality_tier: str = "realtime",
     prior_weight: float | None = None,
     beam_width: int = 8,
+    hq_packs_dir: Path | str | None = None,
     return_events: bool = False,
     seed: int = 2026,
 ) -> tuple[LarynxControl, dict[str, Any]]:
@@ -1173,12 +1262,14 @@ def build_multilingual_native_utterance(
     if eff_tier not in ("realtime", "hq"):
         raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     register_default_frontends()
+    route_lang = _infer_route_lang(text, runs_override=runs_override)
     resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
         base_policy=base_policy,
         target_profile=target_profile,
         knowledge=knowledge,
         kb_path=kb_path,
-        route_lang="zh",
+        route_lang=route_lang,
+        hq_packs_dir=hq_packs_dir,
     )
 
     tgt_timbre_prior = (
@@ -1193,7 +1284,9 @@ def build_multilingual_native_utterance(
     habit_plan_metas: list[dict[str, Any]] = []
     if use_habit:
         from exp_20_pybot_larynx.clone.speaking_habit import (
+            apply_deep_habit_to_durations,
             apply_habit_to_plan,
+            apply_quantile_f0_cdf,
             habit_from_voice_profile,
         )
         from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
@@ -1327,7 +1420,7 @@ def build_multilingual_native_utterance(
             run_pause = p_scale
             src_habit = None
             if use_habit and tgt_habit is not None:
-                src_prof_r = load_base_source_profile(resolved_base, lang)
+                src_prof_r = load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir)
                 src_habit = habit_from_voice_profile(src_prof_r)
                 plan_h_pre = apply_habit_to_plan(
                     src_habit,
@@ -1351,6 +1444,41 @@ def build_multilingual_native_utterance(
                 **extra_kw,
             )
             if use_habit and src_habit is not None and tgt_habit is not None and len(r_f0) > 0:
+                deep_dur_meta: dict[str, Any] | None = None
+                deep_cdf_meta: dict[str, Any] | None = None
+                plan_events_ref = r_evs
+                if deep_habit and lang in ("zh", "en") and r_evs:
+                    from dataclasses import replace as dc_replace
+
+                    ev_local = [
+                        dc_replace(e, start_fr=int(e.start_fr) - cur_fr, end_fr=int(e.end_fr) - cur_fr)
+                        for e in r_evs
+                    ]
+                    r_evs_adj_local, deep_dur_meta = apply_deep_habit_to_durations(
+                        ev_local,
+                        src_habit,
+                        tgt_habit,
+                        lang=lang,
+                        strength=eff_habit_str,
+                        apply_global_rate=False,
+                    )
+                    r_f0, r_voi = _resample_run_f0_to_events(r_f0, r_voi, ev_local, r_evs_adj_local)
+                    r_f0, deep_cdf_meta = apply_quantile_f0_cdf(
+                        r_f0,
+                        r_voi,
+                        src_habit,
+                        tgt_habit,
+                        lang=lang,
+                        strength=eff_habit_str,
+                        events=r_evs_adj_local,
+                        preserve_median=True,
+                    )
+                    r_evs = [
+                        dc_replace(e, start_fr=int(e.start_fr) + cur_fr, end_fr=int(e.end_fr) + cur_fr)
+                        for e in r_evs_adj_local
+                    ]
+                    plan_events_ref = r_evs_adj_local
+
                 plan_h_post = apply_habit_to_plan(
                     src_habit,
                     tgt_habit,
@@ -1358,23 +1486,26 @@ def build_multilingual_native_utterance(
                     strength=eff_habit_str,
                     f0_hz=r_f0,
                     voiced=r_voi,
-                    events=r_evs,
+                    events=plan_events_ref,
                     apply_range_and_declin=False,
                 )
                 if plan_h_post.get("f0_hz") is not None:
                     r_f0 = plan_h_post["f0_hz"]
-                habit_plan_metas.append(
-                    {
-                        "lang": lang,
-                        "speed_scale": plan_h_post["speed_scale"],
-                        "pause_scale": plan_h_post["pause_scale"],
-                        "f0_range_ratio": plan_h_post["f0_range_ratio"],
-                        "declin_delta_st_per_s": plan_h_post["declin_delta_st_per_s"],
-                        "onset_lift_delta_st": plan_h_post["onset_lift_delta_st"],
-                        "final_offset_delta_st": plan_h_post["final_offset_delta_st"],
-                        "guardrail_clamped": plan_h_post["guardrail_clamped"],
-                    }
-                )
+                h_entry: dict[str, Any] = {
+                    "lang": lang,
+                    "speed_scale": plan_h_post["speed_scale"],
+                    "pause_scale": plan_h_post["pause_scale"],
+                    "f0_range_ratio": plan_h_post["f0_range_ratio"],
+                    "declin_delta_st_per_s": plan_h_post["declin_delta_st_per_s"],
+                    "onset_lift_delta_st": plan_h_post["onset_lift_delta_st"],
+                    "final_offset_delta_st": plan_h_post["final_offset_delta_st"],
+                    "guardrail_clamped": plan_h_post["guardrail_clamped"],
+                }
+                if deep_dur_meta is not None:
+                    h_entry["deep_durations"] = deep_dur_meta
+                if deep_cdf_meta is not None:
+                    h_entry["deep_f0_cdf"] = deep_cdf_meta
+                habit_plan_metas.append(h_entry)
             seg_events.extend(r_evs)
             seg_f0_parts.append(r_f0)
             seg_voi_parts.append(r_voi)
@@ -1448,6 +1579,7 @@ def build_multilingual_native_utterance(
         "detected_emotions": list(dict.fromkeys(detected_emotions)) or ["neutral"],
         "subharm_strength": subharm_max,
         "habit_strength": eff_habit_str if use_habit else 0.0,
+        "deep_habit": bool(deep_habit and use_habit),
         "habit_plan": habit_plan_metas,
         "quality_tier": eff_tier,
         "timbre_prior_used": bool(tgt_timbre_prior is not None),
@@ -1490,11 +1622,13 @@ def synthesize_multilingual_native(
     xling_cfg: Any | None = None,
     base_policy: str = "sf",
     habit_strength: float = 0.0,
+    deep_habit: bool = False,
     quality_tier: str = "realtime",
     prior_weight: float | None = None,
     beam_width: int = 8,
     timbre_field: Any | None = None,
     hq_refine_cfg: Any | None = None,
+    hq_packs_dir: Path | str | None = None,
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
@@ -1505,13 +1639,14 @@ def synthesize_multilingual_native(
     eff_tier = str(quality_tier or "realtime").strip().lower()
     if eff_tier not in ("realtime", "hq"):
         raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
-    route_lang = "zh"
+    route_lang = _infer_route_lang(text, runs_override=runs_override)
     resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
         base_policy=base_policy,
         target_profile=target_profile,
         knowledge=knowledge,
         kb_path=kb_path,
         route_lang=route_lang,
+        hq_packs_dir=hq_packs_dir,
     )
 
     eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
@@ -1525,9 +1660,11 @@ def synthesize_multilingual_native(
         base_policy=resolved_base,
         target_profile=target_profile,
         habit_strength=eff_habit_str,
+        deep_habit=deep_habit,
         quality_tier=eff_tier,
         prior_weight=prior_weight,
         beam_width=beam_width,
+        hq_packs_dir=hq_packs_dir,
         return_events=need_events,
         seed=seed,
     )
@@ -1538,7 +1675,7 @@ def synthesize_multilingual_native(
     meta["base_distances"] = route_dists
     meta["base_group_distances"] = route_gdists
 
-    eff_phasor = get_coherent_phasor_for_base(resolved_base)
+    eff_phasor = get_coherent_phasor_for_base(resolved_base, hq_packs_dir=hq_packs_dir)
     if target_profile is not None:
         if xling_clone:
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
@@ -1561,6 +1698,8 @@ def synthesize_multilingual_native(
                 quality_tier=eff_tier,
                 timbre_field=timbre_field,
                 hq_refine_cfg=hq_refine_cfg,
+                hq_packs_dir=hq_packs_dir,
+                deep_habit=deep_habit,
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
@@ -1571,7 +1710,8 @@ def synthesize_multilingual_native(
             if resolved_base != "sf":
                 from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
 
-                src_prof = load_base_source_profile(resolved_base, "zh")
+                src_lang_leg = "zh" if (route_lang not in ("zh", "en") or resolved_base == "male") else route_lang
+                src_prof = load_base_source_profile(resolved_base, src_lang_leg, hq_packs_dir=hq_packs_dir)
             elif SF_ZH_PROFILE_PATH.is_file():
                 src_prof = VoiceCloneProfile.from_json(SF_ZH_PROFILE_PATH.read_text(encoding="utf-8"))
             else:
@@ -1598,6 +1738,8 @@ def synthesize_multilingual_native(
                     habit_from_voice_profile(target_profile),
                     strength=eff_habit_str,
                     apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+                    deep_mode=bool(deep_habit and route_lang in ("zh", "en")),
+                    lang=route_lang,
                 )
                 clone_meta = {**clone_meta, "speaking_habit": habit_meta}
                 rec_h = float(habit_meta.get("recommended_subharm_strength", 0.0) or 0.0)

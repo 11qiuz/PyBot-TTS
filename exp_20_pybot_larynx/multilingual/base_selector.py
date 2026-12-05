@@ -28,8 +28,21 @@ from exp_20_pybot_larynx.multilingual.knowledge_ipa_native import (
 )
 
 MULTILINGUAL_DIR = Path(__file__).resolve().parent
+HQ_PACKS_DIR = MULTILINGUAL_DIR / "hq_packs"
 SF_FEMALE_BASE_ID = "sf_female_s15"
 MALE_BASE_ID = "male_s16"
+ZHEN_REGISTER_BASE_IDS: tuple[str, ...] = (
+    "zhen_male_bass",
+    "zhen_male_baritone",
+    "zhen_female_alto",
+    "zhen_female_bright",
+)
+_ZHEN_REGISTER_LABELS: dict[str, str] = {
+    "zhen_male_bass": "ZH+EN Native Male Bass (~108 Hz, Stage 17)",
+    "zhen_male_baritone": "ZH+EN Native Male Baritone (~142 Hz, Stage 17)",
+    "zhen_female_alto": "ZH+EN Native Female Alto (~185 Hz, Stage 17)",
+    "zhen_female_bright": "ZH+EN Native Female Bright (~238 Hz, Stage 17)",
+}
 
 MALE_NATIVE_KB_PATH = MULTILINGUAL_DIR / "knowledge_male_native_stage16.npz"
 MALE_NATIVE_SUMMARY_PATH = MULTILINGUAL_DIR / "knowledge_male_native_stage16_summary.json"
@@ -46,6 +59,14 @@ _GROUP_SPECS: tuple[tuple[str, float, float], ...] = (
     ("mel_dct_1_12", 2.40, 0.50),
 )
 
+# 4-register ZH+EN routing weights: emphasize register F0 + formants over mic-tilt Mel-DCT[1..12].
+_MULTIREG_GROUP_SPECS: tuple[tuple[str, float, float], ...] = (
+    ("log_f0", 0.16, 3.60),
+    ("formants_log_f13", 0.18, 1.10),
+    ("chest_band_rel_8", 0.45, 0.40),
+    ("mel_dct_1_12", 3.40, 0.25),
+)
+
 _CANONICAL_SHORT_IDS: dict[str, str] = {
     "sf": "sf",
     "sf_female": "sf",
@@ -53,6 +74,10 @@ _CANONICAL_SHORT_IDS: dict[str, str] = {
     "female": "sf",
     "male": "male",
     "male_s16": "male",
+    "zhen_male_bass": "zhen_male_bass",
+    "zhen_male_baritone": "zhen_male_baritone",
+    "zhen_female_alto": "zhen_female_alto",
+    "zhen_female_bright": "zhen_female_bright",
 }
 
 
@@ -68,6 +93,14 @@ _POLICY_ALIASES: dict[str, str] = {
     "female": SF_FEMALE_BASE_ID,
     "male": MALE_BASE_ID,
     "male_s16": MALE_BASE_ID,
+    "bass": "zhen_male_bass",
+    "zhen_male_bass": "zhen_male_bass",
+    "baritone": "zhen_male_baritone",
+    "zhen_male_baritone": "zhen_male_baritone",
+    "alto": "zhen_female_alto",
+    "zhen_female_alto": "zhen_female_alto",
+    "bright": "zhen_female_bright",
+    "zhen_female_bright": "zhen_female_bright",
 }
 
 
@@ -96,11 +129,17 @@ class BaseSpeakerSpec:
     anchor_profile: VoiceCloneProfile | None = None
     fallback_profile_loader: Any = None
     label: str = ""
+    supported_langs: tuple[str, ...] = _SUPPORTED_LANGS
     _meta_prof_cache: dict[str, VoiceCloneProfile] = field(default_factory=dict, repr=False, compare=False)
 
     def is_available(self) -> bool:
         """Return True when the acoustic KB `.npz` exists on disk."""
         return Path(self.kb_path).is_file()
+
+    def supports_lang(self, lang: str) -> bool:
+        """Return True if this base supports target language `lang`."""
+        norm_lang = str(lang or "zh").strip().lower()
+        return norm_lang in self.supported_langs
 
     def load_profile(self, lang: str = "zh", *, include_pool: bool = True) -> VoiceCloneProfile | None:
         """Load language-matched base source profile (optionally skipping `.npz` pool for fast routing)."""
@@ -192,6 +231,8 @@ def extract_base_routing_features(profile: VoiceCloneProfile) -> dict[str, np.nd
 def compute_base_acoustic_distance(
     target_profile: VoiceCloneProfile,
     base_profile: VoiceCloneProfile,
+    *,
+    group_specs: tuple[tuple[str, float, float], ...] | None = None,
 ) -> tuple[float, dict[str, float]]:
     """Compute weighted standardized DSP distance between target and base speaker profiles."""
     t_feats = extract_base_routing_features(target_profile)
@@ -201,7 +242,7 @@ def compute_base_acoustic_distance(
     total_w = 0.0
     group_dists: dict[str, float] = {}
 
-    for grp_name, scale, weight in _GROUP_SPECS:
+    for grp_name, scale, weight in (group_specs or _GROUP_SPECS):
         if grp_name not in t_feats or grp_name not in b_feats:
             continue
         diff = (t_feats[grp_name] - b_feats[grp_name]) / float(scale)
@@ -231,6 +272,38 @@ class MultilingualBaseRouter:
     def unregister_base(self, base_id: str) -> None:
         """Remove a registered base speaker if present."""
         self._bases.pop(str(base_id), None)
+
+    def register_hq_pack_bases(self, hq_packs_dir: Path | str | None = None) -> list[str]:
+        """Auto-discover and register any built M11 4-register ZH+EN packs under `hq_packs/`."""
+        hq_dir = Path(hq_packs_dir) if hq_packs_dir is not None else HQ_PACKS_DIR
+        if not hq_dir.is_dir():
+            return []
+
+        registered: list[str] = []
+        for reg_id in ZHEN_REGISTER_BASE_IDS:
+            kb_cand = hq_dir / f"knowledge_{reg_id}_stage17.npz"
+            if not kb_cand.is_file():
+                alt = hq_dir / f"{reg_id}.npz"
+                if alt.is_file():
+                    kb_cand = alt
+            if not kb_cand.is_file():
+                continue
+
+            profs = {lg: hq_dir / f"{reg_id}_{lg}_profile.json" for lg in ("zh", "en")}
+            pools = {lg: hq_dir / f"{reg_id}_{lg}_pool.npz" for lg in ("zh", "en")}
+            self.register_base(
+                BaseSpeakerSpec(
+                    base_id=reg_id,
+                    kb_path=kb_cand,
+                    profile_paths=profs,
+                    pool_paths=pools,
+                    anchor_profile_path=profs["zh"],
+                    supported_langs=("zh", "en"),
+                    label=_ZHEN_REGISTER_LABELS.get(reg_id, reg_id),
+                )
+            )
+            registered.append(reg_id)
+        return registered
 
     def list_bases(self, *, available_only: bool = False) -> list[str]:
         """Return registered base IDs in registration order."""
@@ -265,18 +338,21 @@ class MultilingualBaseRouter:
         lang: str = "zh",
         require_available: bool = False,
     ) -> BaseRouteDecision:
-        """Select the optimal base speaker under `base_policy` (`sf` | `male` | `auto` | `<base_id>`)."""
+        """Select the optimal base under `base_policy` (`sf` | `male` | `auto` | `auto_multiregister` | `<base_id>`)."""
         if not self._bases:
             raise RuntimeError("No base speakers registered in MultilingualBaseRouter")
 
         pol_raw = str(base_policy or "auto").strip()
         pol_norm = pol_raw.lower()
+        is_auto = pol_norm == "auto"
+        is_auto_multireg = pol_norm == "auto_multiregister"
 
-        if pol_norm != "auto":
+        if not (is_auto or is_auto_multireg):
             target_id = _POLICY_ALIASES.get(pol_norm, pol_raw)
             if target_id not in self._bases:
                 raise ValueError(
-                    f"Unsupported base_policy={base_policy!r}; expected 'sf', 'male', 'auto', or {list(self._bases.keys())}"
+                    f"Unsupported base_policy={base_policy!r}; expected 'sf', 'male', 'auto', "
+                    f"'auto_multiregister', or {list(self._bases.keys())}"
                 )
             spec = self._bases[target_id]
             if require_available and not spec.is_available():
@@ -292,16 +368,19 @@ class MultilingualBaseRouter:
                 profile_paths=dict(spec.profile_paths),
             )
 
+        policy_out = "auto_multiregister" if is_auto_multireg else "auto"
+        norm_lang = str(lang or "zh").strip().lower()
         candidates = [
-            spec for spec in self._bases.values()
-            if (not require_available) or spec.is_available()
+            spec
+            for spec in self._bases.values()
+            if spec.supports_lang(norm_lang) and ((not require_available) or spec.is_available())
         ]
         if not candidates:
             fallback_id = self._default_base_id if self._default_base_id in self._bases else next(iter(self._bases))
             spec = self._bases[fallback_id]
             return BaseRouteDecision(
                 base_id=spec.base_id,
-                policy="auto",
+                policy=policy_out,
                 reason="fallback_no_available_kb",
                 distance=0.0,
                 distances={},
@@ -316,7 +395,7 @@ class MultilingualBaseRouter:
             spec = self._bases[def_id]
             return BaseRouteDecision(
                 base_id=spec.base_id,
-                policy="auto",
+                policy=policy_out,
                 reason="fallback_default_no_target",
                 distance=0.0,
                 distances={},
@@ -325,16 +404,32 @@ class MultilingualBaseRouter:
                 profile_paths=dict(spec.profile_paths),
             )
 
+        use_multireg = False
+        if is_auto_multireg and norm_lang in ("zh", "en"):
+            zhen_cands = [s for s in candidates if s.base_id in ZHEN_REGISTER_BASE_IDS]
+            if len(zhen_cands) >= 2:
+                candidates = zhen_cands
+                use_multireg = True
+        if not use_multireg:
+            primary_cands = [s for s in candidates if s.base_id not in ZHEN_REGISTER_BASE_IDS]
+            if primary_cands:
+                candidates = primary_cands
+
         distances: dict[str, float] = {}
         group_distances: dict[str, dict[str, float]] = {}
         best_spec: BaseSpeakerSpec | None = None
         best_dist = float("inf")
+        active_specs = _MULTIREG_GROUP_SPECS if use_multireg else _GROUP_SPECS
 
         for spec in candidates:
             base_prof = spec.load_profile(lang=lang, include_pool=False)
             if base_prof is None:
                 continue
-            dist, g_dists = compute_base_acoustic_distance(target_profile, base_prof)
+            dist, g_dists = compute_base_acoustic_distance(
+                target_profile,
+                base_prof,
+                group_specs=active_specs,
+            )
             distances[spec.base_id] = round(dist, 6)
             group_distances[spec.base_id] = g_dists
             if dist < best_dist:
@@ -347,7 +442,7 @@ class MultilingualBaseRouter:
             spec = self._bases[def_id]
             return BaseRouteDecision(
                 base_id=spec.base_id,
-                policy="auto",
+                policy=policy_out,
                 reason="fallback_no_base_profiles",
                 distance=0.0,
                 distances=distances,
@@ -358,7 +453,7 @@ class MultilingualBaseRouter:
 
         return BaseRouteDecision(
             base_id=best_spec.base_id,
-            policy="auto",
+            policy=policy_out,
             reason="auto_nearest",
             distance=round(best_dist, 6),
             distances=distances,
@@ -368,8 +463,12 @@ class MultilingualBaseRouter:
         )
 
 
-def build_default_base_router() -> MultilingualBaseRouter:
-    """Construct default router pre-registered with `sf_female_s15` and `male_s16`."""
+def build_default_base_router(
+    hq_packs_dir: Path | str | None = None,
+    *,
+    include_hq_packs: bool = False,
+) -> MultilingualBaseRouter:
+    """Construct default router pre-registered with `sf_female_s15`, `male_s16`, and opt-in `hq_packs/`."""
     router = MultilingualBaseRouter(default_base_id=SF_FEMALE_BASE_ID)
 
     sf_profs, sf_pools = _default_profile_maps("sf_s13")
@@ -397,21 +496,30 @@ def build_default_base_router() -> MultilingualBaseRouter:
             label="Broadcast North Baritone Male (SSB1863, Stage 16)",
         )
     )
+    if include_hq_packs or (hq_packs_dir is not None):
+        router.register_hq_pack_bases(hq_packs_dir=hq_packs_dir)
     return router
 
 
-_DEFAULT_ROUTER: MultilingualBaseRouter | None = None
+_DEFAULT_ROUTERS: dict[bool, MultilingualBaseRouter] = {}
 
 
-def get_default_base_router() -> MultilingualBaseRouter:
-    """Return cached default `MultilingualBaseRouter`."""
-    global _DEFAULT_ROUTER
-    if _DEFAULT_ROUTER is None:
-        _DEFAULT_ROUTER = build_default_base_router()
-    return _DEFAULT_ROUTER
+def get_default_base_router(
+    hq_packs_dir: Path | str | None = None,
+    *,
+    include_hq_packs: bool = False,
+) -> MultilingualBaseRouter:
+    """Return cached default `MultilingualBaseRouter` (or fresh router scoped to `hq_packs_dir`)."""
+    if hq_packs_dir is not None:
+        return build_default_base_router(hq_packs_dir=hq_packs_dir, include_hq_packs=True)
+    key = bool(include_hq_packs)
+    cached = _DEFAULT_ROUTERS.get(key)
+    if cached is None:
+        cached = build_default_base_router(include_hq_packs=key)
+        _DEFAULT_ROUTERS[key] = cached
+    return cached
 
 
 def clear_base_router_cache() -> None:
-    """Clear cached default router (useful after building new base artifacts)."""
-    global _DEFAULT_ROUTER
-    _DEFAULT_ROUTER = None
+    """Clear cached default routers (useful after building new base artifacts)."""
+    _DEFAULT_ROUTERS.clear()
