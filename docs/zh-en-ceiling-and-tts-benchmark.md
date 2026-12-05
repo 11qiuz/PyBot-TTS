@@ -2,8 +2,12 @@
 
 > **Scope**: 100% ZH+EN evaluation (`JA`/`KO` frozen after M9). Compares PyBot-TTS (`0.0 MB` ML weights, pure NumPy/SciPy DSP) against Kaggle T4 cloud runs of open-source neural TTS systems (`F5-TTS`, `Piper`, plus failed installs `Kokoro-82M` / `OpenVoice V2`) and oracle baselines (`PyBot C0`, `Real Human`) under an identical offline judge harness.
 
-- **Blind Audition Page**: [voice-cue-19-ext-benchmark.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-19-ext-benchmark.html) (`12,821,037 B`, `8` blind groups × `38` `-20 dBFS` embedded WAVs, zero spoilers; key stored separately in [blind_key.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/blind_key.json))
-- **Scored Artifacts**: [m10_benchmark_summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/m10_benchmark_summary.json), [ext_judge_results.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/ext_judge_results.json), [ext_paired_timbre_results.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/ext_paired_timbre_results.json)
+- **Blind Audition Pages**:
+  - M10 External Benchmark: [voice-cue-19-ext-benchmark.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-19-ext-benchmark.html) (`12,821,037 B`, `8` blind groups × `38` `-20 dBFS` embedded WAVs, zero spoilers; key in [blind_key.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/blind_key.json))
+  - M11 v4 4-Register Gate: [voice-cue-20-m11-multiregister.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-20-m11-multiregister.html) (`7,142,722 B`, `7` blind groups; key in `exp_20_pybot_larynx/samples/m11_multiregister/blind_key.json`)
+  - M12 280-Speaker Experts Gate: [voice-cue-21-m12-experts.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-21-m12-experts.html) (`7,266,190 B`, `28` WAVs; key in `exp_20_pybot_larynx/samples/m12_locked/blind_key.json`)
+  - **M10–M13 6-System Final Showdown**: [voice-cue-22-m13-showdown.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-22-m13-showdown.html) (`15,578,940 B`, `8` blind groups × `52` `-20 dBFS` embedded WAVs comparing `Real Human`, `F5-TTS`, `Piper`, `PyBot M9`, `PyBot M12`, and `PyBot M13`, zero spoilers; key in [blind_key_showdown.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m13_locked/blind_key_showdown.json))
+- **Scored Artifacts**: [m10_benchmark_summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/ext_benchmark/m10_benchmark_summary.json), [m11_vs_baselines_summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m11_multiregister/m11_vs_baselines_summary.json), [m12_vs_baselines_summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m12_locked/m12_vs_baselines_summary.json), [m13_vs_baselines_summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m13_locked/m13_vs_baselines_summary.json), [m13_locked/paired_timbre/summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m13_locked/paired_timbre/summary.json), [m13_locked/fixed_seam/summary.json](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/samples/m13_locked/fixed_seam/summary.json)
 - **Benchmark Scripts**: [pack_m10_inputs.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/cloud/pack_m10_inputs.py), [run_m10_kaggle.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/cloud/kaggle_m10_ext_tts/run_m10_kaggle.py), [score_m10_outputs.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/bench_external/score_m10_outputs.py), [build_voice_cue_19_ext.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/bench_external/build_voice_cue_19_ext.py)
 
 ---
@@ -97,16 +101,41 @@ Kaggle runner `qiuz11/pybot-tts-m10-external-open-source-tts-benchmark` executed
 
 ---
 
-## 5. Step 5 Rematch: `PyBot M11–M13 (200+ Spk Cloud HQ Pack)` vs `PyBot M9` vs `F5-TTS` *(Placeholder)*
+## 5. Step 5 Rematch: `PyBot M9 → M11 (Opt-In) → M12 (Default HQ) → M13 (Opt-In)` vs External TTS & Oracles
 
-> [!IMPORTANT]
-> **Pending Kaggle `M11+M12` Cloud Scaling Output (`hq_packs.zip`) & Step 5 Locked Evaluation**: Once the `200+` speaker 4-register ZH+EN pack (`zhen_male_{bass,baritone}`, `zhen_female_{alto,bright}`, `local_experts_zhen_200spk.npz`) is pulled from Kaggle and evaluated on the frozen `xling_120` + `paired_timbre` + `fixed_zh/en` + `sf_seam` suites with `deep_habit=True`, this section will record the locked M11–M13 rematch numbers alongside `PyBot M9`, `F5-TTS`, and `PyBot C0`.
+All locked evaluations below were executed on the exact same frozen sets (`xling_120`, `paired_timbre`, `fixed_zh`, `fixed_en`, `sf_seam`) using the identical offline Whisper (`large-v3-turbo int8`) + ECAPA (`spkrec-ecapa-voxceleb`) judge harness (`2,000`-resample paired bootstrap, `seed=2026`). **Strict `0.0 MB` neural weights and `JA` (`75`) + `KO` (`125`) `0/200` WAV/PCM16 freeze verified across M11, M12, and M13.**
 
-| Metric (`xling_120` & `paired_timbre`) | `PyBot M9` | `PyBot M11–M13` (Pending) | `F5-TTS` (T4 FP16) | `PyBot C0` (Oracle) | Target Gap Closed |
-|---|---:|---:|---:|---:|---:|
-| `paired_timbre` `target_sim` | `0.2949` | *TBD* | `0.6816` | `0.7224` | *TBD* |
-| `paired_timbre` `rms` `target_sim` | `0.2227` | *TBD* | `0.6744` | `0.7497` | *TBD* |
-| `paired_timbre` `switch_margin` | `0.4438` | *TBD* | `1.2191` | `1.2880` | *TBD* |
-| `xling_120` `spk_sim` (`zh` / `en`) | `0.3532` (`0.3496`/`0.3558`) | *TBD* | `0.6116` (`0.6449`/`0.5878`) | `0.6868`/`0.6410` (P0) | *TBD* |
-| `xling_120` `zh_cer` / `en_wer` | `0.1013` / `0.1808` | *TBD* | `0.0373` / `0.0870` | `0.1111` / `0.0803` (P0) | *TBD* |
-| CPU `med_rtf` / ML Weights (MB) | `0.1097` / `0.0` | *TBD* / `0.0` | `0.6603` (T4) / `4,286.27` | `0.2059` / `0.0` | `0.0 MB` ML invariant |
+### 5.1 Unified Rematch Matrix
+
+| System | Status / Default Policy | ML Weights / Disk (MB) | VRAM (MB) | Device & Med / P90 RTF | `xling_120` Spk Sim (`zh` / `en`) | `xling_120` `asr_err` (`zh_cer` / `en_wer`) | `xling_90` `gap_closure` | `paired_timbre` `target_sim` / `margin` / `switch_margin` | `paired_timbre` `both_id` / `Mel-LSD` |
+|---|---|---:|---:|---|---:|---:|---:|---:|---:|
+| **`Real Human`** | Reference Oracle | — | — | — | `0.7404` / `0.7154` (P0 `real`) | `0.1003` / `0.0725` (P0 `real`) | — | **`0.8025`** / **`0.7070`** / **`1.4140`** | `1.00` / — |
+| **`PyBot C0`** | `0.0 MB` Vocoder Oracle | `0.0` (ML) | `0.0` | CPU `0.2059` (P0) | `0.6868` / `0.6410` (P0 `c0`) | `0.1111` / `0.0803` (P0 `c0`) | `1.000` (denom) | **`0.7224`** / **`0.6440`** / **`1.2880`** | `1.00` / — |
+| **`F5-TTS`** (`v1_Base`) | Neural Zero-Shot Ruler | `4,286.27` | `2,478.72` | T4 `cuda_fp16` `0.6603` / `0.9532` | **`0.6116`** (`0.6449` / `0.5878`) | **`0.0663`** (`0.0373` / `0.0870`) | — | `0.6816` / `0.6096` / `1.2191` | `1.00` / — |
+| **`Piper`** (`huayan`+`lessac`) | Neural CPU Non-Cloning | `244.46` | `0.0` | CPU **`0.0613`** / `0.0916` | `0.1344` (`0.2067` / `0.0827`) | `0.0853` (`0.0977` / `0.0765`) | — | `0.0643` / `0.0000` / `0.0000` | `0.00` / — |
+| `Kokoro-82M` / `OpenVoice V2` | Kaggle Install Failed | — / `18.69` | — | Kaggle error (`misaki[zh,en]` / `python3-venv`) | — (`0/210`) | — (`0/210`) | — | — | — |
+| **`PyBot M9`** (`m8_hq`) | Locked Baseline (`N=30` field) | `0.0` ML (`0.43` NPZ) | `0.0` | CPU `0.1097` / `0.1500` (PT `0.1161`) | `0.3532` (`0.3496` / `0.3558`) | **`0.1477`** (`0.1013` / `0.1808`) | `0.4790` | `0.2949` / `0.2219` / `0.4438` | `0.95` / `6.3101` |
+| **`PyBot M11 v4`** (`4-Reg`) | **Opt-In** (`auto_multiregister`) | `0.0` ML (`76.81` MB Total, 4 Bases) | `0.0` | CPU `0.1719` / `0.2516` (PT `0.2231`) | `0.3365` (`0.3368` / `0.3362`) | `0.2413` (`0.2273` / `0.2513`) | `0.4131` | `0.2228` / `0.1692` / `0.3385` | `0.95` / `6.6584` |
+| **`PyBot M12`** (`280-Spk`) | **Default HQ** (`deep_habit=False`) | `0.0` ML (`1.72` Ridge NPZ) | `0.0` | CPU **`0.1240`** / `0.1712` (PT `0.1047`) | `0.3613` (`0.3552` / `0.3656`) | `0.1532` (`0.1041` / `0.1882`) | `0.4996` | `0.2931` / **`0.2290`** / **`0.4580`** | **`1.00`** / **`6.3001`** |
+| **`PyBot M13`** (`deep_habit`) | **Opt-In** (`deep_habit=True, hs=0.35`) | `0.0` ML (`1.72` Ridge NPZ) | `0.0` | CPU `0.2364` / `0.2909` (PT `0.2216`) | **`0.3625`** (`0.3513` / **`0.3706`**) | `0.1596` (**`0.0973`** / `0.2041`) | **`0.5046`** | **`0.2985`** / `0.2289` / `0.4578` | **`1.00`** / `6.3200` |
+
+*Native `fixed_zh` (`10`) / `fixed_en` (`10`) / `sf_seam` (`30`) parity (`target_profile=None`, `m12_locked == m13_locked`, `0` WAV diffs)*: `fixed_zh CER = 0.0286` (`F5-TTS 0.0210`, `Piper 0.1165`), `fixed_en WER = 0.0091` (`F5-TTS 0.0000`, `Piper 0.0000`), `sf_seam CER = 0.3026` (`F5-TTS 0.0324`, `Piper 0.1326`).
+
+### 5.2 Honest Milestone Outcomes & Promotion Decisions
+
+1. **M12 Promoted as New Default ZH+EN `hq` Backend (`both_identified = 1.00`, `xling_120 spk_sim = 0.3613`, `xling_90_gc = 0.4996`)**:
+   - Scaling closed-form piecewise ridge experts (`K=24`, `N=280` non-locked AISHELL-3 + VCTK + LibriTTS donors, `1,726,063` frames, `1.72 MB` `allow_pickle=False` NPZ) inside `hq_packs/local_experts_zhen_200spk.npz` yielded statistically significant gains over M9 (`m8_scaling_locked`) while preserving CPU speed (`med_rtf = 0.1240` `xling_120`, `0.1047` `paired_timbre`):
+     - `xling_120 spk_sim`: `0.3532 -> 0.3613` (`+0.0080`, 95% CI `[+0.0063, +0.0096]`), lifting all 5 speakers (`ascend_2 0.4075 -> 0.4215`, `rms 0.1933 -> 0.2028`, `ascend_17 0.3260 -> 0.3332`, `sparkle 0.4815 -> 0.4878`, `bdl 0.3444 -> 0.3448`).
+     - `xling_90_gc`: `0.4790 -> 0.4996` (`+0.0206`, 95% CI `[+0.0162, +0.0254]`, nearly 50% gap closure toward `C0` without neural weights).
+     - `paired_timbre`: `both_identified` reached **`1.00`** (`0.95 -> 1.00`), `margin` improved **`0.2219 -> 0.2290`** (`+0.0071`, 95% CI `[+0.0043, +0.0098]`; `rms` margin `0.1359 -> 0.1509`, `+0.0150` CI `[+0.0096, +0.0203]`), `switch_margin` rose `0.4438 -> 0.4580`, and `Mel-LSD` dropped `-0.0100 dB` (`6.3101 -> 6.3001 dB`).
+     - `asr_error` (`0.1477 -> 0.1532`, `+0.0055`, CI `[-0.0031, +0.0150]`) stayed within statistical parity of M9, with `0/200` WAV diffs across `JA`/`KO` and `0` diffs in `realtime`.
+2. **Why M11 4-Register Packs Stay Opt-In (`base_policy="auto_multiregister"` or `"bass"|"baritone"|"alto"|"bright"`)**:
+   - Even after v4 fixes (canonical anchors, pooled register GMM-HMM, wideband/narrowband separation), multi-speaker pooling across `46–80` unaligned speakers (`45–49k` tokens per register) blurred acoustic unit boundaries vs single-anchor studio cohorts (`sf_female_s15`, `male_s16`), raising `xling_120 asr_error` (`0.1477 -> 0.2413`) and degrading `paired_timbre` (`target_sim 0.2949 -> 0.2228`, `Mel-LSD 6.3101 -> 6.6584 dB`).
+   - Keeping default `base_policy="auto"` on `sf_female_s15`/`male_s16` protects baseline clarity while letting users opt into register-matched voices where target similarity surged (`sparkle EN 0.4239 -> 0.5053`, `ascend_17 ZH 0.3177 -> 0.3590`).
+3. **Why M13 `deep_habit=True` Stays Opt-In (`promote_deep_habit_default_for_zhen_hq = False`)**:
+   - Enabling `deep_habit=True` (`habit_strength=0.35`) further raised `paired_timbre target_sim` (`0.2931 -> 0.2985`, `+0.0054`; `bdl 0.3597 -> 0.3648`, `rms 0.2264 -> 0.2321`), `xling_120 spk_sim` (`0.3613 -> 0.3625`), `xling_90_gc` (`0.4996 -> 0.5046`), and **lowered ZH CER (`0.1041 -> 0.0973`)**, achieving PyBot's highest zero-shot speaker numbers.
+   - However, `xling_120 asr_error` rose `+0.0065` vs `m12_locked` (`0.1532 -> 0.1596`, driven by `en_wer 0.1882 -> 0.2041`, especially `ascend_17` `0.2408 -> 0.2966`) and `paired_timbre Mel-LSD` rose `+0.0208 dB` (`6.2991 -> 6.3200 dB`), missing the strict `<= +0.003` default-promotion gate. Consequently `deep_habit` remains opt-in (`False` by default in `renderer.py`), with `JA`/`KO` untouched (`0/200` WAV diffs).
+4. **Pure-DSP vs Neural Tradeoff (`PyBot M12` vs `F5-TTS` vs `PyBot C0`)**:
+   - **Where Neural Still Leads**: `F5-TTS` holds a clear acoustic ceiling lead in text-only cloning (`xling_120 spk_sim` `0.6116` vs `0.3613`/`0.3625`, `en_wer` `0.0870` vs `0.1882`, `paired_timbre` `0.6816` vs `0.2985`, `sf_seam CER` `0.0324` vs `0.3026`).
+   - **Where `0-ML` PyBot Leads**: Zero neural weights (`0.0 MB` vs `4,286.27 MB`), zero VRAM (`0.0 MB` vs `2,478.72 MB`), **`5.3×` faster inference RTF on CPU (`0.1240`) than F5-TTS on a T4 GPU (`0.6603`)**, and `PyBot C0` (`0.7224` > `F5-TTS 0.6816`) continues to confirm that closing the remaining `0.36 -> 0.61` gap is an acoustic/prosodic prediction challenge rather than a vocoder ceiling.
+

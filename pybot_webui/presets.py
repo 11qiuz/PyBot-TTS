@@ -89,12 +89,21 @@ QUALITY_TIER_METADATA: list[dict[str, str]] = [
     },
 ]
 
-BASE_VOICE_POLICY_CHOICES: tuple[str, ...] = ("auto", "female_sf", "male_s16")
+BASE_VOICE_POLICY_CHOICES: tuple[str, ...] = (
+    "auto",
+    "female_sf",
+    "male_s16",
+    "auto_multiregister",
+    "bass",
+    "baritone",
+    "alto",
+    "bright",
+)
 BASE_VOICE_POLICY_METADATA: list[dict[str, str]] = [
     {
         "id": "auto",
         "label": "自动路由（auto）",
-        "desc": "按目标 F0 与声道共鸣结构自动选择最匹配基础音库",
+        "desc": "按目标 F0 与声道共鸣结构自动选择女声 Stage 15 / 男声 Stage 16 主体基础音库",
     },
     {
         "id": "female_sf",
@@ -105,6 +114,31 @@ BASE_VOICE_POLICY_METADATA: list[dict[str, str]] = [
         "id": "male_s16",
         "label": "男声基础库（male_s16）",
         "desc": "强制使用男声 Stage 16 原生四语种基础库",
+    },
+    {
+        "id": "auto_multiregister",
+        "label": "四声区自动路由（auto_multiregister，ZH/EN）",
+        "desc": "显式启用 M11 四声区 Stage-17 扩展底库，按基频与音区自动路由（JA/KO 保持隔离）",
+    },
+    {
+        "id": "bass",
+        "label": "低沉男声底库（bass，ZH/EN）",
+        "desc": "强制选择 M11 男低音（zhen_male_bass）Stage-17 扩展底库",
+    },
+    {
+        "id": "baritone",
+        "label": "男中音底库（baritone，ZH/EN）",
+        "desc": "强制选择 M11 男中音（zhen_male_baritone）Stage-17 扩展底库",
+    },
+    {
+        "id": "alto",
+        "label": "女中音底库（alto，ZH/EN）",
+        "desc": "强制选择 M11 女中音（zhen_female_alto）Stage-17 扩展底库",
+    },
+    {
+        "id": "bright",
+        "label": "明亮女声底库（bright，ZH/EN）",
+        "desc": "强制选择 M11 明亮女声（zhen_female_bright）Stage-17 扩展底库",
     },
 ]
 
@@ -145,6 +179,7 @@ class VoiceParams:
     quality_tier: str = "realtime"
     base_voice_policy: str = "auto"
     habit_imitation_strength: float = 0.35
+    deep_habit: bool = False
     rules_enabled: dict[str, bool] = field(default_factory=_default_rules_enabled)
     seed: int = 123
     target_dbfs: float = -18.0
@@ -251,6 +286,7 @@ class VoiceParams:
                 "habit_imitation_strength",
                 0.35,
             ),
+            deep_habit=bool(merged.get("deep_habit", False)),
             rules_enabled=rules,
             seed=seed,
             target_dbfs=_clamp(merged.get("target_dbfs", -18.0), "target_dbfs", -18.0),

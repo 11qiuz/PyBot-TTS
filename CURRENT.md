@@ -10,11 +10,11 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - **中文声学底座**：优先加载 `exp_20_pybot_larynx/acoustics/knowledge_stage7.npz`（回退顺序 Stage 5 → Stage 2）与 `exp_20_pybot_larynx/frontend/prosody_s7_tables.npz`；若存在男声库则同时加载可选男声底座 `knowledge_stage7_male.npz`、`frontend/prosody_s7_male_tables.npz` 与 `clone/base_speaker_profile_male.json`（缺失时自动跳过）。
   - **英文声学底座**：`exp_20_pybot_larynx/crossling/knowledge_en_stage10.npz`、`prosody_en_stage10.npz`、`en_articulation_table.npz`、`en_donor_basis.npz`。
   - **声带渲染与克隆**：`larynx/synth_v2.py`（`dynamic_coherent`）与 `clone/adapter.py` / `clone/profile.py`；加载 `clone/base_speaker_profile.json`、`crossling_data/en_source_profile.json` 及 `legacy/exp_v15_bznsyp_tts/bznsyp_speaker_assets.pkl`（经 `load_speaker_assets_v15`）。
-- **多语种 `engine_mode="multilingual_s13"`（已接入 M5–M9 全栈）**：调用 `synthesize_multilingual_native`，暴露三个 WebUI 参数（`pybot_webui/presets.py` → `pybot_webui/engine.py` → `pybot_webui/static/index.html`）：
-  - `quality_tier`（默认 `"realtime"`，可选 `"hq"`）：`"realtime"` 执行低延迟 P3c/M7 推理（与 M7 位一致）；`"hq"` 启用 M8 目标感知束搜索 DP（`knowledge_ipa_native.py`）、`ScaledTimbreField.predict_contrastive` 与闭环 `hq_refine.refine_hq_control`，并将实际应用的 `base_id` / `quality_tier` 写入 `ClipRecord`。
-  - `base_voice_policy`（默认 `"auto"`，可选 `"female_sf"` / `"male_s16"`）：映射为 `base_policy`（`"auto"` / `"sf"` / `"male"`），由 `multilingual/base_selector.py`（`MultilingualBaseRouter`）按纯 DSP 声学特征路由至 Stage 15 女声或 Stage 16 男声四语种声库。
-  - `habit_imitation_strength`（默认 `0.35`，范围 `[0.0, 1.0]`）：透传至 `habit_strength`，调节 `clone/speaking_habit.py`（`SpeakingHabitProfile`）从目标参考抽取的说话习惯迁移强度。
-- **本地克隆档案**：`pybot_webui/clone_profiles/*.json` 与 `<stem>_pool.npz`（仅本地，已 `.gitignore`）。`engine.py` 中自动磁盘中文输出校准（`ZhOutputCalibrator`）当前默认关闭，仅显式传入时启用。
+- **多语种 `engine_mode="multilingual_s13"`（已接入 M5–M13 零权重全栈）**：调用 `synthesize_multilingual_native`，默认策略严格保持 `0.0 MB` ML、且 `JA`/`KO` 较 M8/M9 完全冻结（`0/200` WAV 差异）：
+  - `quality_tier`（默认 `"realtime"`，可选 `"hq"`）：`"realtime"` 执行低延迟 P3c/M7 推理（与 M7 位一致）；`"hq"` 启用 M8 目标感知束搜索 DP（`knowledge_ipa_native.py`）、`hq_refine.refine_hq_control` 以及纯 DSP 容量缩放场——当 `hq_packs/local_experts_zhen_200spk.npz`（`1.72 MB`、`280` 非锁定 ZH+EN 说话人 × `24` 局部分段闭式岭专家，`allow_pickle=False`）存在时，`zh`/`en` 自动启用 M12 `PiecewiseTimbreExperts.predict_contrastive`，缺失或 `ja`/`ko` 回退 `ScaledTimbreField`（`scaled_timbre_field_m8_n30.npz`）。
+  - `base_voice_policy`（默认 `"auto"`）：`"auto"` 在 `sf_female_s15` 与 `male_s16` 两套清晰主声库间做纯 DSP 路由（确保 M6/M9/M12 默认零回归）；另提供 opt-in `base_policy="auto_multiregister"`（及显式 `"bass" | "baritone" | "alto" | "bright"`）按需启用 `hq_packs/` 中的 Stage 17 四音区 ZH+EN 声库（`zhen_male_{bass,baritone}`, `zhen_female_{alto,bright}`），`ja`/`ko` 始终隔离在 `sf`/`male`。
+  - `habit_imitation_strength`（默认 `0.35`，范围 `[0.0, 1.0]`）：透传至 `habit_strength`，调节 `clone/speaking_habit.py`（`SpeakingHabitProfile`）从目标参考抽取的说话习惯迁移强度；`renderer.py` 另提供 opt-in `deep_habit: bool = False`（默认关闭，开启后在 `zh`/`en` 启用 M13 10 分位 F0 CDF、响音/阻塞音时长弹性与动态声门/送气模仿）。
+- **本地克隆档案与外部对标工具链**：`pybot_webui/clone_profiles/*.json` 与 `<stem>_pool.npz`（仅本地，已 `.gitignore`）。`engine.py` 中自动磁盘中文输出校准（`ZhOutputCalibrator`）当前默认关闭，仅显式传入时启用。独立离线外部标尺对标脚本位于 `tools/cloud/`（Kaggle 数据打包与 T4/CPU 云端脚本）与 `tools/bench_external/`（离线裁判评分与无剧透盲听构建，`tools/` 严禁被运行时导入）。
 
 ## 2. 英文个人档案 CLI（`english_voice.py`）
 
@@ -22,17 +22,18 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 
 ## 3. 多语种统一 IPA 管线（`exp_20_pybot_larynx/multilingual/` + `clone/`）
 
-- **主入口**：`synthesize_multilingual_native`（`exp_20_pybot_larynx/multilingual/renderer.py`），统一路由 `zh` / `en` / `ja` / `ko` 四语种前端与 `zh/en/ja/ko` 无缝切换（`SeamParams` 语段电平均衡与边界过渡）。
-- **双基底四语种原生声库（`allow_pickle=False`、`0.0 MB` ML）**：
+- **主入口**：`synthesize_multilingual_native`（`exp_20_pybot_larynx/multilingual/renderer.py`），统一路由 `zh` / `en` / `ja` / `ko` 四语种前端、`zh/en/ja/ko` 无缝切换（`SeamParams`）、`hq_packs/` 可选包，以及 opt-in `deep_habit` / `auto_multiregister`。
+- **双基底四语种原生声库 + 可选 Stage 17 四音区包（`allow_pickle=False`、`0.0 MB` ML）**：
   - **女声 Stage 15 底座**：`knowledge_sf_native_stage15_ko.npz`（`56.03 MiB`，基于 SF 女声扩充日/韩原生对齐 token，配套 `sf_s13_{zh,en,ja,ko}_{profile.json,pool.npz}` 与 `prosody_{ja,ko}_tables.npz`）。
   - **男声 Stage 16 底座**：`knowledge_male_native_stage16.npz`（`53.85 MiB`，锚点 `SSB1863` 基频 `141.90 Hz`，含 `226,657` 条对齐 token：`zh=100,252`, `en=44,000`, `ja=40,405`, `ko=42,000`；配套 `male_s16_{zh,en,ja,ko}_{profile.json,pool.npz}`）。
-  - **多基底路由器**：`exp_20_pybot_larynx/multilingual/base_selector.py`（`MultilingualBaseRouter`，纯 DSP 特征 `(log_F0, F1-F3, chest_band_rel_8, Mel-DCT[1..12])` 支持 `sf` / `male` / `auto` 及 N-base 扩展）。
-- **零样本克隆与 M5–M9 音色增强模块（`exp_20_pybot_larynx/clone/`）**：
+  - **多基底路由器**：`exp_20_pybot_larynx/multilingual/base_selector.py`（`MultilingualBaseRouter`，`include_hq_packs=False` 默认严格守住 `sf`/`male`；显式 `auto_multiregister` 或单音区别名按需路由至 `hq_packs/knowledge_zhen_*_stage17.npz`）。
+  - **Stage 17 四音区构建与 300+ 说话人抓取**：`exp_20_pybot_larynx/multilingual/build_zhen_multiregister_bases.py`、`fetch_multispk_scaling_corpora.py`（支持 `AISHELL-3` / `VCTK` / `LibriTTS-R` / `JVS` / `Zeroth-Korean train`，严格零泄漏过滤）。
+- **零样本克隆与 M5–M13 音色增强模块（`exp_20_pybot_larynx/clone/`）**：
   - `xling_profile.py`：默认 `DEFAULT_XLING_CLONE_CONFIG`（`P3c` Split-Band Mel-CORAL OT）；并保留 opt-in `gmm_ot.py`（`ArticulatoryGMMOT`）与 `multilingual/vowel_hiatus.py`（元音接缝保护，默认关闭）。
-  - `speaking_habit.py`：`SpeakingHabitProfile`（从参考音频抽取停顿比例、语速、`F0` 倾斜/微韵律动态与强度耦合，紧凑序列化进 `VoiceCloneProfile`）。
-  - `scaled_timbre_field.py` + `scaled_timbre_field_m8_n30.npz`（`436.2 KB`，`30` 非锁定说话人、`32` 声学状态、`48` 维固定种子 `RFF` + 局部 `K=8` 近邻对比残差）：经 `load_default_scaled_timbre_field()` 自动优先加载可选 Stage-2 外部百人包 `exp_20_pybot_larynx/multilingual/hq_packs/scaled_timbre_field_hq.npz`（已 `.gitignore`），缺失时回退内建 `scaled_timbre_field_m8_n30.npz`。
+  - `speaking_habit.py`：`SpeakingHabitProfile`（`v=2` `< 250 B` 紧凑序列化，兼容 `v=1` 档案；默认保留 M7 行为，opt-in `deep_mode=True` 启用 10 分位 F0 CDF、响音/阻塞音时长弹性、`syllable_npvi` 对比与动态声门/送气目标）。
+  - `local_expert_field.py` + `hq_packs/local_experts_zhen_200spk.npz`（**M12 默认 `hq` ZH+EN 音色场**）：`280` 位非锁定 ZH+EN 说话人（`aishell3=141`, `vctk=108`, `libritts_r=31`）× `24` 音素/调音状态闭式岭回归专家（`1.72 MB`, `allow_pickle=False`）+ 同音区 `K=12` 对比残差（联合放开清浊清晰度护栏 `Mel[1..7]` + `[8..23]`）。缺失或 `ja`/`ko` 时回退 `scaled_timbre_field.py`（`scaled_timbre_field_m8_n30.npz`，`436.2 KB`）。
   - `hq_refine.py`：`refine_hq_control` 在 `quality_tier="hq"` 下提供闭环 `Mel[1..7]` 清晰度飘移钳位、`2.5–5 kHz` 反蜂鸣 BAP 下限、`en/ja/ko` `F0` 斜率限幅与逐帧线性功率守恒护栏。
-  - **可选 Stage-2 百人扩展构建器**：`exp_20_pybot_larynx/multilingual/fetch_multispk_scaling_corpora.py` 支持拉取 `VCTK` / `AISHELL-3` / `JVS` / `Zeroth-Korean train`（严格过滤锁定评估说话人与句段）并产出 `hq_packs/scaled_timbre_field_hq.npz`。
+  - **基准对标报告与盲听记录**：[docs/zh-en-ceiling-and-tts-benchmark.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/zh-en-ceiling-and-tts-benchmark.md) 与 [docs/xling-ja-progress.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/xling-ja-progress.md)（含 `voice-cue-19` 至 `voice-cue-22` 盲听入口索引）。
 
 ## 4. 生产代码依赖的研究脚本（已知技术债）
 

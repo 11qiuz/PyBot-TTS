@@ -13,9 +13,11 @@ and Korean (`ko`) K-ToBI onset H/L distinctions are never inverted.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dc_replace
+import base64
 import json
 import math
+import struct
 from typing import Any, Sequence
 
 import numpy as np
@@ -26,7 +28,11 @@ from exp_20_pybot_larynx import HOP, N_BAP, N_BINS, N_FFT, SR
 from exp_20_pybot_larynx.arbiter import NEPER_TO_DB
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.larynx.synth_v2 import analyze_true_harmonic_env
-from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
+from exp_20_pybot_larynx.multilingual.schema import (
+    PhoneEvent,
+    lookup_ipa_info,
+    strip_allophone_suffix,
+)
 
 _DB_TO_NEPER = 1.0 / NEPER_TO_DB
 _FRAME_SEC = HOP / float(SR)
@@ -147,12 +153,85 @@ _COMPACT_SCALAR_KEYS: tuple[str, ...] = (
     "unvoiced_fricative_centroid_hz",
 )
 
+_DEFAULT_F0_CDF_Q10: tuple[float, ...] = (-3.2, -2.2, -1.4, -0.7, -0.1, 0.4, 1.0, 1.7, 2.5, 3.6)
+_CDF_PROBS: tuple[float, ...] = (5.0, 15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0, 95.0)
+
+_QUANT_SCALAR_BOUNDS_V2: tuple[tuple[str, float, float], ...] = (
+    ("syllables_per_sec", 1.5, 9.0),
+    ("voiced_run_ms_p25", 10.0, 2000.0),
+    ("voiced_run_ms_p50", 15.0, 4000.0),
+    ("voiced_run_ms_p75", 20.0, 6000.0),
+    ("unvoiced_run_ms_p25", 10.0, 500.0),
+    ("unvoiced_run_ms_p50", 10.0, 800.0),
+    ("unvoiced_run_ms_p75", 15.0, 1200.0),
+    ("pause_ms_p50", 40.0, 2500.0),
+    ("pause_ms_p90", 40.0, 4000.0),
+    ("pause_ratio", 0.0, 0.65),
+    ("breath_group_spacing_s", 0.3, 12.0),
+    ("f0_median_hz", 55.0, 480.0),
+    ("f0_iqr_st", 0.5, 14.0),
+    ("df0_dt_p50_st_per_s", 0.5, 120.0),
+    ("df0_dt_p90_st_per_s", 1.0, 250.0),
+    ("phrase_declin_st_per_s", -8.0, 4.0),
+    ("onset_lift_st", -6.0, 6.0),
+    ("final_offset_st", -6.0, 6.0),
+    ("f0_skewness", -4.0, 4.0),
+    ("f0_kurtosis", -2.5, 10.0),
+    ("syllable_loudness_range_db", 1.5, 22.0),
+    ("voiced_unvoiced_contrast_db", 0.0, 28.0),
+    ("onset_attack_slope_db_per_s", 10.0, 800.0),
+    ("glottal_tilt_f0_slope_db_per_oct", -12.0, 12.0),
+    ("phrase_final_creak_incidence", 0.0, 1.0),
+    ("phrase_final_subharm_strength", 0.0, 0.16),
+    ("unvoiced_fricative_centroid_hz", 800.0, 9500.0),
+    ("sonorant_obstruent_dur_ratio", 0.8, 7.0),
+    ("phrase_final_lengthening_ratio", 0.85, 2.20),
+    ("syllable_npvi", 10.0, 95.0),
+    ("onset_f0_slope_st_per_s", -25.0, 25.0),
+    ("final_f0_slope_st_per_s", -30.0, 20.0),
+    ("glottal_openness_rd_proxy", 0.55, 1.85),
+    ("unvoiced_aspiration_rel_db", -28.0, 0.0),
+)
+
+
+def _pack_u16(val: float, lo: float, hi: float) -> int:
+    u = float(np.clip((float(val) - lo) / max(1e-9, hi - lo), 0.0, 1.0))
+    return int(round(u * 65535.0))
+
+
+def _unpack_u16(code: int, lo: float, hi: float) -> float:
+    return float(lo + (max(0, min(65535, int(code))) / 65535.0) * (hi - lo))
+
+
+def _safe_bap_energy_slopes(raw: Any) -> list[float]:
+    out = [0.0] * N_BAP
+    if isinstance(raw, (list, tuple, np.ndarray)):
+        for i in range(min(N_BAP, len(raw))):
+            out[i] = _safe_float(raw[i], 0.0, -0.4, 0.4)
+    return out
+
+
+def _safe_f0_cdf_q10(raw: Any, f0_iqr_st: float = 4.2, f0_skew: float = 0.0) -> list[float]:
+    if isinstance(raw, (list, tuple, np.ndarray)) and len(raw) == 10:
+        vals = [_safe_float(raw[i], _DEFAULT_F0_CDF_Q10[i], -14.0, 14.0) for i in range(10)]
+    else:
+        scale = float(np.clip(float(f0_iqr_st) / 3.1, 0.35, 3.0))
+        sk = float(np.clip(float(f0_skew), -2.0, 2.0))
+        vals = [
+            float(np.clip(scale * base + 0.25 * sk * ((i - 4.5) / 4.5) ** 2, -14.0, 14.0))
+            for i, base in enumerate(_DEFAULT_F0_CDF_Q10)
+        ]
+    for i in range(1, 10):
+        if vals[i] < vals[i - 1] + 0.02:
+            vals[i] = min(14.0, vals[i - 1] + 0.02)
+    return vals
+
 
 @dataclass
 class SpeakingHabitProfile:
     """Zero-ML transcript-free speaking habit profile (`0.0 MB` ML weights)."""
 
-    version: int = 1
+    version: int = 2
     n_clips: int = 0
     total_voiced_s: float = 0.0
     total_active_s: float = 0.0
@@ -191,10 +270,23 @@ class SpeakingHabitProfile:
     phrase_final_subharm_strength: float = 0.0
     unvoiced_fricative_centroid_hz: float = 4200.0
 
+    # M13 deep ZH+EN prosody, rhythm elasticity, 10-quantile F0 CDF & dynamic glottal fields
+    sonorant_obstruent_dur_ratio: float = 2.6
+    phrase_final_lengthening_ratio: float = 1.25
+    syllable_npvi: float = 45.0
+    f0_cdf_q10_st: list[float] = field(default_factory=lambda: list(_DEFAULT_F0_CDF_Q10))
+    onset_f0_slope_st_per_s: float = 0.0
+    final_f0_slope_st_per_s: float = -3.0
+    bap6_energy_slope: list[float] = field(default_factory=lambda: [0.0] * N_BAP)
+    glottal_openness_rd_proxy: float = 1.0
+    unvoiced_aspiration_rel_db: float = -10.0
+
     ml_weights_mb: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize speaking habit statistics to a JSON-compatible dictionary."""
+        f0_iqr = _safe_float(self.f0_iqr_st, 4.2, 0.5, 14.0)
+        f0_sk = _safe_float(self.f0_skewness, 0.0, -4.0, 4.0)
         return {
             "version": int(self.version),
             "n_clips": int(self.n_clips),
@@ -212,13 +304,13 @@ class SpeakingHabitProfile:
             "pause_ratio": round(_safe_float(self.pause_ratio, 0.08, 0.0, 0.65), 4),
             "breath_group_spacing_s": round(_safe_float(self.breath_group_spacing_s, 2.0, 0.3, 12.0), 4),
             "f0_median_hz": round(_safe_float(self.f0_median_hz, 200.0, 55.0, 480.0), 3),
-            "f0_iqr_st": round(_safe_float(self.f0_iqr_st, 4.2, 0.5, 14.0), 4),
+            "f0_iqr_st": round(f0_iqr, 4),
             "df0_dt_p50_st_per_s": round(_safe_float(self.df0_dt_p50_st_per_s, 8.0, 0.5, 120.0), 3),
             "df0_dt_p90_st_per_s": round(_safe_float(self.df0_dt_p90_st_per_s, 26.0, 1.0, 250.0), 3),
             "phrase_declin_st_per_s": round(_safe_float(self.phrase_declin_st_per_s, -1.2, -8.0, 4.0), 4),
             "onset_lift_st": round(_safe_float(self.onset_lift_st, 0.6, -6.0, 6.0), 4),
             "final_offset_st": round(_safe_float(self.final_offset_st, -1.2, -6.0, 6.0), 4),
-            "f0_skewness": round(_safe_float(self.f0_skewness, 0.0, -4.0, 4.0), 4),
+            "f0_skewness": round(f0_sk, 4),
             "f0_kurtosis": round(_safe_float(self.f0_kurtosis, 0.0, -2.5, 10.0), 4),
             "syllable_loudness_range_db": round(_safe_float(self.syllable_loudness_range_db, 7.5, 1.5, 22.0), 4),
             "voiced_unvoiced_contrast_db": round(_safe_float(self.voiced_unvoiced_contrast_db, 10.0, 0.0, 28.0), 4),
@@ -228,51 +320,64 @@ class SpeakingHabitProfile:
             "phrase_final_creak_incidence": round(_safe_float(self.phrase_final_creak_incidence, 0.0, 0.0, 1.0), 4),
             "phrase_final_subharm_strength": round(_safe_float(self.phrase_final_subharm_strength, 0.0, 0.0, 0.16), 4),
             "unvoiced_fricative_centroid_hz": round(_safe_float(self.unvoiced_fricative_centroid_hz, 4200.0, 800.0, 9500.0), 1),
+            "sonorant_obstruent_dur_ratio": round(_safe_float(self.sonorant_obstruent_dur_ratio, 2.6, 0.8, 7.0), 4),
+            "phrase_final_lengthening_ratio": round(_safe_float(self.phrase_final_lengthening_ratio, 1.25, 0.85, 2.20), 4),
+            "syllable_npvi": round(_safe_float(self.syllable_npvi, 45.0, 10.0, 95.0), 3),
+            "f0_cdf_q10_st": [round(float(x), 4) for x in _safe_f0_cdf_q10(self.f0_cdf_q10_st, f0_iqr, f0_sk)],
+            "onset_f0_slope_st_per_s": round(_safe_float(self.onset_f0_slope_st_per_s, 0.0, -25.0, 25.0), 3),
+            "final_f0_slope_st_per_s": round(_safe_float(self.final_f0_slope_st_per_s, -3.0, -30.0, 20.0), 3),
+            "bap6_energy_slope": [round(float(x), 5) for x in _safe_bap_energy_slopes(self.bap6_energy_slope)],
+            "glottal_openness_rd_proxy": round(_safe_float(self.glottal_openness_rd_proxy, 1.0, 0.55, 1.85), 4),
+            "unvoiced_aspiration_rel_db": round(_safe_float(self.unvoiced_aspiration_rel_db, -10.0, -28.0, 0.0), 4),
             "ml_weights_mb": 0.0,
         }
 
     def to_compact_dict(self) -> dict[str, Any]:
-        """Serialize speaking habit statistics in a compact JSON dict (< 250 bytes)."""
+        """Serialize speaking habit statistics in a compact v2 JSON dict (< 250 bytes)."""
         full = self.to_dict()
-        compact_s: list[int | float] = []
-        for k in _COMPACT_SCALAR_KEYS:
-            v = full[k]
-            if k == "n_clips":
-                compact_s.append(int(v))
-            elif k in {
-                "voiced_run_ms_p25",
-                "voiced_run_ms_p50",
-                "voiced_run_ms_p75",
-                "unvoiced_run_ms_p25",
-                "unvoiced_run_ms_p50",
-                "unvoiced_run_ms_p75",
-                "pause_ms_p50",
-                "pause_ms_p90",
-                "f0_median_hz",
-                "df0_dt_p50_st_per_s",
-                "df0_dt_p90_st_per_s",
-                "onset_attack_slope_db_per_s",
-                "unvoiced_fricative_centroid_hz",
-            }:
-                compact_s.append(round(float(v), 1))
-            else:
-                compact_s.append(round(float(v), 3))
+        q_vals: list[int] = [_pack_u16(full[k], lo, hi) for k, lo, hi in _QUANT_SCALAR_BOUNDS_V2]
+        q_vals.extend(_pack_u16(x, -14.0, 14.0) for x in full["f0_cdf_q10_st"])
+        q_vals.extend(_pack_u16(x, -0.4, 0.4) for x in full["bap6_energy_slope"])
+        raw = struct.pack(
+            "<3f50H",
+            float(full["n_clips"]),
+            float(full["total_voiced_s"]),
+            float(full["total_active_s"]),
+            *q_vals,
+        )
         return {
-            "v": int(full["version"]),
-            "s": compact_s,
+            "v": int(max(2, full["version"])),
+            "s": base64.b64encode(raw).decode("ascii"),
             "b": [round(float(x), 4) for x in full["bap6_f0_slope"]],
         }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any] | None) -> SpeakingHabitProfile:
-        """Reconstruct `SpeakingHabitProfile` with safe defaults for verbose, compact, or empty/partial legacy dicts."""
+        """Reconstruct `SpeakingHabitProfile` with safe defaults for verbose, compact v1/v2, or empty/partial legacy dicts."""
         if isinstance(d, dict):
             doc: dict[str, Any] = {}
-            s_vec = d.get("s")
-            if isinstance(s_vec, (list, tuple)):
+            s_val = d.get("s")
+            if isinstance(s_val, str) and s_val:
+                try:
+                    raw = base64.b64decode(s_val.encode("ascii"))
+                    if len(raw) == struct.calcsize("<3f50H"):
+                        unpacked = struct.unpack("<3f50H", raw)
+                        doc["n_clips"] = int(round(unpacked[0]))
+                        doc["total_voiced_s"] = float(unpacked[1])
+                        doc["total_active_s"] = float(unpacked[2])
+                        q_idx = 3
+                        for k, lo, hi in _QUANT_SCALAR_BOUNDS_V2:
+                            doc[k] = _unpack_u16(unpacked[q_idx], lo, hi)
+                            q_idx += 1
+                        doc["f0_cdf_q10_st"] = [_unpack_u16(unpacked[q_idx + i], -14.0, 14.0) for i in range(10)]
+                        q_idx += 10
+                        doc["bap6_energy_slope"] = [_unpack_u16(unpacked[q_idx + i], -0.4, 0.4) for i in range(N_BAP)]
+                except Exception:
+                    pass
+            elif isinstance(s_val, (list, tuple)):
                 for idx, key in enumerate(_COMPACT_SCALAR_KEYS):
-                    if idx < len(s_vec):
-                        doc[key] = s_vec[idx]
+                    if idx < len(s_val):
+                        doc[key] = s_val[idx]
             if "v" in d and "version" not in d:
                 doc["version"] = d["v"]
             if isinstance(d.get("b"), (list, tuple)) and "bap6_f0_slope" not in d:
@@ -281,39 +386,56 @@ class SpeakingHabitProfile:
             doc.update({k: v for k, v in d.items() if k not in ("v", "s", "b")})
         else:
             doc = {}
+
+        f0_iqr_v = _safe_float(doc.get("f0_iqr_st"), 4.2, 0.5, 14.0)
+        f0_sk_v = _safe_float(doc.get("f0_skewness"), 0.0, -4.0, 4.0)
+        vr50 = _safe_float(doc.get("voiced_run_ms_p50"), 210.0, 15.0, 4000.0)
+        ur50 = _safe_float(doc.get("unvoiced_run_ms_p50"), 75.0, 10.0, 800.0)
+        vu_db = _safe_float(doc.get("voiced_unvoiced_contrast_db"), 10.0, 0.0, 28.0)
+        default_so_ratio = float(np.clip(vr50 / max(20.0, ur50), 0.8, 7.0))
+
         return cls(
-            version=_safe_int(doc.get("version"), 1, 1, 100),
+            version=_safe_int(doc.get("version"), 2, 1, 100),
             n_clips=_safe_int(doc.get("n_clips"), 0, 0, 1_000_000),
             total_voiced_s=_safe_float(doc.get("total_voiced_s"), 0.0, 0.0, 1e6),
             total_active_s=_safe_float(doc.get("total_active_s"), 0.0, 0.0, 1e6),
             syllables_per_sec=_safe_float(doc.get("syllables_per_sec"), 4.3, 1.5, 9.0),
             voiced_run_ms_p25=_safe_float(doc.get("voiced_run_ms_p25"), 110.0, 10.0, 2000.0),
-            voiced_run_ms_p50=_safe_float(doc.get("voiced_run_ms_p50"), 210.0, 15.0, 4000.0),
+            voiced_run_ms_p50=vr50,
             voiced_run_ms_p75=_safe_float(doc.get("voiced_run_ms_p75"), 360.0, 20.0, 6000.0),
             unvoiced_run_ms_p25=_safe_float(doc.get("unvoiced_run_ms_p25"), 45.0, 10.0, 500.0),
-            unvoiced_run_ms_p50=_safe_float(doc.get("unvoiced_run_ms_p50"), 75.0, 10.0, 800.0),
+            unvoiced_run_ms_p50=ur50,
             unvoiced_run_ms_p75=_safe_float(doc.get("unvoiced_run_ms_p75"), 120.0, 15.0, 1200.0),
             pause_ms_p50=_safe_float(doc.get("pause_ms_p50"), 180.0, 40.0, 2500.0),
             pause_ms_p90=_safe_float(doc.get("pause_ms_p90"), 360.0, 40.0, 4000.0),
             pause_ratio=_safe_float(doc.get("pause_ratio"), 0.08, 0.0, 0.65),
             breath_group_spacing_s=_safe_float(doc.get("breath_group_spacing_s"), 2.0, 0.3, 12.0),
             f0_median_hz=_safe_float(doc.get("f0_median_hz"), 200.0, 55.0, 480.0),
-            f0_iqr_st=_safe_float(doc.get("f0_iqr_st"), 4.2, 0.5, 14.0),
+            f0_iqr_st=f0_iqr_v,
             df0_dt_p50_st_per_s=_safe_float(doc.get("df0_dt_p50_st_per_s"), 8.0, 0.5, 120.0),
             df0_dt_p90_st_per_s=_safe_float(doc.get("df0_dt_p90_st_per_s"), 26.0, 1.0, 250.0),
             phrase_declin_st_per_s=_safe_float(doc.get("phrase_declin_st_per_s"), -1.2, -8.0, 4.0),
             onset_lift_st=_safe_float(doc.get("onset_lift_st"), 0.6, -6.0, 6.0),
             final_offset_st=_safe_float(doc.get("final_offset_st"), -1.2, -6.0, 6.0),
-            f0_skewness=_safe_float(doc.get("f0_skewness"), 0.0, -4.0, 4.0),
+            f0_skewness=f0_sk_v,
             f0_kurtosis=_safe_float(doc.get("f0_kurtosis"), 0.0, -2.5, 10.0),
             syllable_loudness_range_db=_safe_float(doc.get("syllable_loudness_range_db"), 7.5, 1.5, 22.0),
-            voiced_unvoiced_contrast_db=_safe_float(doc.get("voiced_unvoiced_contrast_db"), 10.0, 0.0, 28.0),
+            voiced_unvoiced_contrast_db=vu_db,
             onset_attack_slope_db_per_s=_safe_float(doc.get("onset_attack_slope_db_per_s"), 180.0, 10.0, 800.0),
             bap6_f0_slope=_safe_bap_slopes(doc.get("bap6_f0_slope")),
             glottal_tilt_f0_slope_db_per_oct=_safe_float(doc.get("glottal_tilt_f0_slope_db_per_oct"), 0.0, -12.0, 12.0),
             phrase_final_creak_incidence=_safe_float(doc.get("phrase_final_creak_incidence"), 0.0, 0.0, 1.0),
             phrase_final_subharm_strength=_safe_float(doc.get("phrase_final_subharm_strength"), 0.0, 0.0, 0.16),
             unvoiced_fricative_centroid_hz=_safe_float(doc.get("unvoiced_fricative_centroid_hz"), 4200.0, 800.0, 9500.0),
+            sonorant_obstruent_dur_ratio=_safe_float(doc.get("sonorant_obstruent_dur_ratio"), default_so_ratio, 0.8, 7.0),
+            phrase_final_lengthening_ratio=_safe_float(doc.get("phrase_final_lengthening_ratio"), 1.25, 0.85, 2.20),
+            syllable_npvi=_safe_float(doc.get("syllable_npvi"), 45.0, 10.0, 95.0),
+            f0_cdf_q10_st=_safe_f0_cdf_q10(doc.get("f0_cdf_q10_st"), f0_iqr_v, f0_sk_v),
+            onset_f0_slope_st_per_s=_safe_float(doc.get("onset_f0_slope_st_per_s"), 0.0, -25.0, 25.0),
+            final_f0_slope_st_per_s=_safe_float(doc.get("final_f0_slope_st_per_s"), -3.0, -30.0, 20.0),
+            bap6_energy_slope=_safe_bap_energy_slopes(doc.get("bap6_energy_slope")),
+            glottal_openness_rd_proxy=_safe_float(doc.get("glottal_openness_rd_proxy"), 1.0, 0.55, 1.85),
+            unvoiced_aspiration_rel_db=_safe_float(doc.get("unvoiced_aspiration_rel_db"), -vu_db, -28.0, 0.0),
             ml_weights_mb=0.0,
         )
 
@@ -446,6 +568,11 @@ def extract_speaking_habit(
     phrase_tail_creak_flags: list[np.ndarray] = []
     phrase_tail_bap0: list[np.ndarray] = []
 
+    npvi_values: list[float] = []
+    final_lengthening_ratios: list[float] = []
+    onset_f0_slopes: list[float] = []
+    final_f0_slopes: list[float] = []
+
     for wav_idx, wav in enumerate(waves_norm):
         # 1. Syllable envelope peaks & peak loudness dynamic range
         if len(wav) >= max(win_25ms * 6, 48):
@@ -462,6 +589,7 @@ def extract_speaking_habit(
                     min_prom = 0.08 * p95
                     last_pk = -100
                     clip_pks: list[float] = []
+                    clip_pk_idx: list[int] = []
                     for j in range(1, len(sm) - 1):
                         if sm[j] >= min_val and sm[j] > sm[j - 1] and sm[j] >= sm[j + 1]:
                             loc_min = float(np.min(sm[max(0, j - 6) : min(len(sm), j + 7)]))
@@ -469,9 +597,17 @@ def extract_speaking_habit(
                                 tot_syl_peaks += 1
                                 last_pk = j
                                 clip_pks.append(20.0 * math.log10(float(sm[j]) + 1e-12))
+                                clip_pk_idx.append(j)
                     if len(clip_pks) >= 2:
                         clip_pk_med = float(np.median(clip_pks))
                         syl_peak_dbs.extend([p - clip_pk_med for p in clip_pks])
+                    if len(clip_pk_idx) >= 3:
+                        iois = np.diff(np.asarray(clip_pk_idx, dtype=np.float64)) * 10.0
+                        iois = iois[(iois >= 80.0) & (iois <= 750.0)]
+                        if len(iois) >= 2:
+                            diffs = np.abs(np.diff(iois))
+                            means = 0.5 * (iois[:-1] + iois[1:])
+                            npvi_values.extend((100.0 * diffs / np.maximum(means, 1.0)).tolist())
 
         # 2. Frame-level HNM acoustic analysis (requires >= 45 ms so short-time STFT has >= 9 frames)
         if len(wav) < int(0.045 * SR):
@@ -612,6 +748,32 @@ def extract_speaking_habit(
             onset_lifts.append(float(np.median(y_st[:k_edge]) - bg_med_st))
             final_offsets.append(float(np.median(y_st[-k_edge:]) - bg_med_st))
 
+            # M13: local onset (<= 180 ms) & phrase-final (<= 220 ms) F0 slopes + phrase-final lengthening
+            on_fr = min(len(sub_idx), max(4, min(36, sub_idx.size // 3)))
+            t_on = (sub_idx[:on_fr] - sub_idx[0]).astype(np.float64) * _FRAME_SEC
+            t_on_c = t_on - float(np.mean(t_on))
+            denom_on = float(np.sum(t_on_c * t_on_c))
+            if denom_on > 1e-5:
+                sl_on = float(np.sum(t_on_c * (y_st[:on_fr] - float(np.mean(y_st[:on_fr])))) / denom_on)
+                if math.isfinite(sl_on):
+                    onset_f0_slopes.append(sl_on)
+
+            fn_fr = min(len(sub_idx), max(4, min(44, sub_idx.size // 3)))
+            t_fn = (sub_idx[-fn_fr:] - sub_idx[-fn_fr]).astype(np.float64) * _FRAME_SEC
+            t_fn_c = t_fn - float(np.mean(t_fn))
+            denom_fn = float(np.sum(t_fn_c * t_fn_c))
+            if denom_fn > 1e-5:
+                sl_fn = float(np.sum(t_fn_c * (y_st[-fn_fr:] - float(np.mean(y_st[-fn_fr:])))) / denom_fn)
+                if math.isfinite(sl_fn):
+                    final_f0_slopes.append(sl_fn)
+
+            bg_vs, bg_ve = _run_bounds(v_mask[bs:be])
+            bg_durs = [float(e_r - s_r) * _FRAME_MS for s_r, e_r in zip(bg_vs, bg_ve) if (e_r - s_r) >= 4]
+            if len(bg_durs) >= 3:
+                med_medial = float(np.median(bg_durs[:-1]))
+                if med_medial >= 25.0:
+                    final_lengthening_ratios.append(bg_durs[-1] / med_medial)
+
             tail_idx = sub_idx[-max(4, min(30, sub_idx.size // 4)) :]
             tail_f0 = f0_hz[tail_idx]
             tail_b0 = bap6[tail_idx, 0]
@@ -694,21 +856,41 @@ def extract_speaking_habit(
     attack_med = float(np.median(attack_slopes)) if attack_slopes else 180.0
 
     bap6_slope = [0.0] * N_BAP
+    bap6_e_slope = [0.0] * N_BAP
     tilt_slope = 0.0
+    tilt_med = -3.6
+    if tilt_voiced_chunks:
+        tilt_all = np.concatenate(tilt_voiced_chunks)
+        if tilt_all.size > 0:
+            tilt_med = float(np.median(tilt_all))
     if f0_all.size >= 16:
         f0_oct = np.log2(f0_all / max(50.0, f0_med))
+        f0_oct_c = f0_oct - float(np.mean(f0_oct))
         var_oct = float(np.var(f0_oct))
+        bap_all = np.concatenate(bap6_voiced_chunks, axis=0)
+        bap_c = bap_all - np.mean(bap_all, axis=0, keepdims=True)
         if var_oct >= 0.0016:  # >= ~0.5 st std
-            f0_oct_c = f0_oct - float(np.mean(f0_oct))
             denom_oct = float(np.sum(f0_oct_c * f0_oct_c)) + 0.01 * float(len(f0_oct_c))
-            bap_all = np.concatenate(bap6_voiced_chunks, axis=0)
-            bap_c = bap_all - np.mean(bap_all, axis=0, keepdims=True)
             slopes_b = (f0_oct_c @ bap_c) / denom_oct
             bap6_slope = [_safe_float(x, 0.0, -0.8, 0.8) for x in slopes_b]
 
-            tilt_all = np.concatenate(tilt_voiced_chunks)
-            tilt_c = tilt_all - float(np.mean(tilt_all))
-            tilt_slope = _safe_float(float(np.dot(f0_oct_c, tilt_c)) / denom_oct, 0.0, -12.0, 12.0)
+            if tilt_voiced_chunks:
+                tilt_c = tilt_all - float(np.mean(tilt_all))
+                tilt_slope = _safe_float(float(np.dot(f0_oct_c, tilt_c)) / denom_oct, 0.0, -12.0, 12.0)
+
+        if v_lvl_dbs:
+            ev_all = np.concatenate(v_lvl_dbs)
+            if len(ev_all) == len(f0_all):
+                ev_c = ev_all - float(np.median(ev_all))
+                if var_oct >= 0.0016:
+                    sl_e = float(np.dot(f0_oct_c, ev_c)) / (float(np.sum(f0_oct_c * f0_oct_c)) + 1e-6)
+                    ev_c = ev_c - sl_e * f0_oct_c
+                ev_norm = np.clip(ev_c / 6.0, -1.5, 1.5)
+                ev_norm_c = ev_norm - float(np.mean(ev_norm))
+                denom_e = float(np.sum(ev_norm_c * ev_norm_c)) + 0.02 * float(len(ev_norm_c))
+                if float(np.var(ev_norm_c)) >= 0.005:
+                    slopes_be = (ev_norm_c @ bap_c) / denom_e
+                    bap6_e_slope = [_safe_float(x, 0.0, -0.4, 0.4) for x in slopes_be]
 
     if phrase_tail_creak_flags:
         creak_flags = np.concatenate(phrase_tail_creak_flags)
@@ -728,9 +910,22 @@ def extract_speaking_habit(
     else:
         uv_cent_hz = 4200.0
 
+    so_dur_ratio = float(np.clip(vr_50 / max(20.0, ur_50), 0.8, 7.0))
+    fl_ratio = float(np.clip(float(np.median(final_lengthening_ratios)), 0.85, 2.20)) if final_lengthening_ratios else 1.25
+    npvi_val = float(np.clip(float(np.mean(npvi_values)), 10.0, 95.0)) if len(npvi_values) >= 2 else 45.0
+    if f0_all.size >= 10:
+        q10_raw = np.percentile(f0_st, list(_CDF_PROBS))
+        f0_cdf_q10 = _safe_f0_cdf_q10(q10_raw.tolist(), f0_iqr_st, f0_skew)
+    else:
+        f0_cdf_q10 = _safe_f0_cdf_q10(None, f0_iqr_st, f0_skew)
+    onset_slope_med = float(np.clip(float(np.median(onset_f0_slopes)), -25.0, 25.0)) if onset_f0_slopes else 0.0
+    final_slope_med = float(np.clip(float(np.median(final_f0_slopes)), -30.0, 20.0)) if final_f0_slopes else -3.0
+    rd_proxy = float(np.clip(1.0 - 0.14 * (tilt_med - (-3.6)), 0.55, 1.85))
+    uv_asp_db = float(np.clip(-vu_contrast, -28.0, 0.0))
+
     return SpeakingHabitProfile.from_dict(
         {
-            "version": 1,
+            "version": 2,
             "n_clips": n_input_clips,
             "total_voiced_s": float(f0_all.size) * _FRAME_SEC,
             "total_active_s": float(active_span_tot) * _FRAME_SEC,
@@ -762,6 +957,15 @@ def extract_speaking_habit(
             "phrase_final_creak_incidence": creak_inc,
             "phrase_final_subharm_strength": subharm_str,
             "unvoiced_fricative_centroid_hz": uv_cent_hz,
+            "sonorant_obstruent_dur_ratio": so_dur_ratio,
+            "phrase_final_lengthening_ratio": fl_ratio,
+            "syllable_npvi": npvi_val,
+            "f0_cdf_q10_st": f0_cdf_q10,
+            "onset_f0_slope_st_per_s": onset_slope_med,
+            "final_f0_slope_st_per_s": final_slope_med,
+            "bap6_energy_slope": bap6_e_slope,
+            "glottal_openness_rd_proxy": rd_proxy,
+            "unvoiced_aspiration_rel_db": uv_asp_db,
             "ml_weights_mb": 0.0,
         }
     )
@@ -792,8 +996,8 @@ def _check_topology_invariants(
     voiced: np.ndarray,
     events: Sequence[PhoneEvent] | None,
 ) -> bool:
-    """Verify zh tone slopes, ja pitch-accent drops, and ko K-ToBI onset H/L are never inverted."""
-    if not events or lang not in ("zh", "ja", "ko"):
+    """Verify zh tones, en lexical stress prominence, ja pitch-accent drops, and ko K-ToBI H/L."""
+    if not events or lang not in ("zh", "en", "ja", "ko"):
         return True
     n_fr = len(orig_f0)
     if lang == "zh":
@@ -817,6 +1021,22 @@ def _check_topology_invariants(
     orig_meds = _voiced_event_medians(orig_f0, voiced, events)
     new_meds = _voiced_event_medians(new_f0, voiced, events)
     if len(orig_meds) != len(new_meds) or len(orig_meds) < 2:
+        return True
+
+    if lang == "en":
+        vow_pairs = [
+            ((e0, m0), (e1, m1), (en0, mn0), (en1, mn1))
+            for ((e0, m0), (en0, mn0)), ((e1, m1), (en1, mn1)) in zip(
+                zip(orig_meds, new_meds), list(zip(orig_meds, new_meds))[1:]
+            )
+            if e0.is_vowel and e1.is_vowel
+        ]
+        for (e0, m0), (e1, m1), (_, mn0), (_, mn1) in vow_pairs:
+            diff_orig = m0 - m1
+            if (e0.prosody_tag != e1.prosody_tag or abs(diff_orig) >= 1.2) and abs(diff_orig) >= 0.50:
+                diff_new = mn0 - mn1
+                if diff_orig * diff_new <= 0.0 or abs(diff_new) < 0.55 * abs(diff_orig):
+                    return False
         return True
 
     if lang == "ja":
@@ -1051,6 +1271,223 @@ def _find_phrase_final_voiced_mask(
     return tail_mask & v_mask
 
 
+def apply_deep_habit_to_durations(
+    events: Sequence[PhoneEvent],
+    src_habit: SpeakingHabitProfile | None,
+    tgt_habit: SpeakingHabitProfile | None,
+    *,
+    lang: str = "zh",
+    strength: float = 0.65,
+    apply_global_rate: bool = True,
+    sr: int = SR,
+    hop: int = HOP,
+) -> tuple[list[PhoneEvent], dict[str, Any]]:
+    """Warp ZH+EN `PhoneEvent` durations using rhythm elasticity, phrase-final lengthening & nPVI."""
+    ev_list = list(events or [])
+    s = float(np.clip(_safe_float(strength, 0.65, 0.0, 1.0), 0.0, 1.0))
+    if not ev_list or src_habit is None or tgt_habit is None or s <= 1e-4:
+        return [dc_replace(e) for e in ev_list], {
+            "applied": False,
+            "strength": s,
+            "sonorant_obstruent_scale": 1.0,
+            "phrase_final_lengthening_scale": 1.0,
+            "npvi_contrast_delta": 0.0,
+            "total_frames": int(max((int(e.end_fr) for e in ev_list), default=0)),
+        }
+
+    lang_norm = str(lang or "zh").strip().lower()
+    limits = _LANG_ELASTICITY.get(lang_norm, _LANG_ELASTICITY["zh"])
+    sp_lo, sp_hi = limits["speed"]  # type: ignore[misc]
+    pa_lo, pa_hi = limits["pause"]  # type: ignore[misc]
+    frame_ms = 1000.0 * float(max(1, int(hop))) / float(max(1, int(sr)))
+
+    if apply_global_rate:
+        raw_speed = float(tgt_habit.syllables_per_sec) / max(1.5, float(src_habit.syllables_per_sec))
+        speed_scale = float(np.clip(1.0 + s * (raw_speed - 1.0), sp_lo, sp_hi))
+        base_dur_scale = 1.0 / max(0.5, speed_scale)
+
+        raw_pause_dur = float(tgt_habit.pause_ms_p50) / max(40.0, float(src_habit.pause_ms_p50))
+        raw_pause_rat = (float(tgt_habit.pause_ratio) + 0.04) / max(0.04, float(src_habit.pause_ratio) + 0.04)
+        pause_scale = float(np.clip(1.0 + s * ((0.70 * raw_pause_dur + 0.30 * raw_pause_rat) - 1.0), pa_lo, pa_hi))
+    else:
+        speed_scale = 1.0
+        base_dur_scale = 1.0
+        pause_scale = 1.0
+
+    raw_so = float(tgt_habit.sonorant_obstruent_dur_ratio) / max(0.8, float(src_habit.sonorant_obstruent_dur_ratio))
+    so_scale = float(np.clip(1.0 + 0.45 * s * (raw_so - 1.0), 0.80, 1.28))
+
+    raw_fl = float(tgt_habit.phrase_final_lengthening_ratio) / max(0.85, float(src_habit.phrase_final_lengthening_ratio))
+    fl_scale = float(np.clip(1.0 + 0.65 * s * (raw_fl - 1.0), 0.85, 1.42))
+
+    npvi_delta = float(np.clip((float(tgt_habit.syllable_npvi) - float(src_habit.syllable_npvi)) / 50.0, -0.35, 0.35))
+    npvi_lang_gain = 1.0 if lang_norm == "en" else 0.35
+
+    out_events: list[PhoneEvent] = []
+    cursor_fr = 0
+    for idx_e, ev in enumerate(ev_list):
+        orig_fr = max(1, int(ev.end_fr) - int(ev.start_fr))
+        orig_ms = float(orig_fr) * frame_ms
+        if ev.is_pause:
+            new_fr = max(2, int(round((orig_ms * pause_scale) / frame_ms))) if orig_fr >= 4 else orig_fr
+            out_events.append(
+                dc_replace(ev, start_fr=cursor_fr, end_fr=cursor_fr + new_fr)
+            )
+            cursor_fr += new_fr
+            continue
+
+        info = lookup_ipa_info(strip_allophone_suffix(ev.ipa))
+        is_sonorant = bool(ev.is_vowel or info.manner in ("vowel", "diphthong", "glide", "liquid", "nasal", "tap"))
+        seg_scale = base_dur_scale * ((so_scale ** 0.5) if is_sonorant else (so_scale ** (-0.5)))
+
+        is_final = bool(ev.is_phrase_final) or (
+            idx_e + 1 < len(ev_list) and ev_list[idx_e + 1].is_pause and is_sonorant
+        )
+        if is_final:
+            seg_scale *= fl_scale
+
+        ev_lang = str(ev.lang or lang_norm).strip().lower()
+        l_gain = 1.0 if ev_lang == "en" else npvi_lang_gain
+        if ev.prosody_tag >= 2 or (ev_lang == "en" and not ev.is_func_word and ev.is_vowel):
+            seg_scale *= 1.0 + 0.25 * s * npvi_delta * l_gain
+        elif ev.is_func_word or ev.prosody_tag == 0:
+            seg_scale *= 1.0 - 0.18 * s * npvi_delta * l_gain
+
+        seg_scale = float(np.clip(seg_scale, 0.72, 1.48))
+        min_fr = 3 if orig_fr >= 3 else orig_fr
+        new_fr = max(min_fr, int(round((orig_ms * seg_scale) / frame_ms)))
+        out_events.append(
+            dc_replace(ev, start_fr=cursor_fr, end_fr=cursor_fr + new_fr)
+        )
+        cursor_fr += new_fr
+
+    # Recompute pause_prev_ms and pause_after_ms cleanly from adjusted frames
+    for idx_e, ev in enumerate(out_events):
+        if ev.is_pause:
+            continue
+        p_prev = float(ev.pause_prev_ms)
+        p_after = float(ev.pause_after_ms)
+        if idx_e > 0 and out_events[idx_e - 1].is_pause:
+            p_prev = float(out_events[idx_e - 1].end_fr - out_events[idx_e - 1].start_fr) * frame_ms
+        if idx_e + 1 < len(out_events) and out_events[idx_e + 1].is_pause:
+            p_after = float(out_events[idx_e + 1].end_fr - out_events[idx_e + 1].start_fr) * frame_ms
+        out_events[idx_e] = dc_replace(ev, pause_prev_ms=p_prev, pause_after_ms=p_after)
+
+    return out_events, {
+        "applied": True,
+        "strength": round(s, 4),
+        "speed_scale": round(speed_scale, 4),
+        "pause_scale": round(pause_scale, 4),
+        "sonorant_obstruent_scale": round(so_scale, 4),
+        "phrase_final_lengthening_scale": round(fl_scale, 4),
+        "npvi_contrast_delta": round(npvi_delta, 4),
+        "total_frames": int(cursor_fr),
+    }
+
+
+def apply_quantile_f0_cdf(
+    f0_hz: np.ndarray,
+    voiced: np.ndarray,
+    src_habit: SpeakingHabitProfile | None,
+    tgt_habit: SpeakingHabitProfile | None,
+    *,
+    lang: str = "zh",
+    strength: float = 0.65,
+    events: Sequence[PhoneEvent] | None = None,
+    preserve_median: bool = True,
+    sr: int = SR,
+    hop: int = HOP,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Transport log-F0 distribution shape via monotonic 10-quantile CDF mapping + tone/stress safety."""
+    orig_f0 = np.nan_to_num(np.asarray(f0_hz, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    voi_arr = (
+        np.asarray(voiced, dtype=bool)
+        if voiced is not None and len(voiced) == len(orig_f0)
+        else (orig_f0 > 40.0)
+    )
+    s = float(np.clip(_safe_float(strength, 0.65, 0.0, 1.0), 0.0, 1.0))
+    out_f0 = orig_f0.copy()
+    out_f0[~voi_arr] = 0.0
+
+    if len(orig_f0) == 0 or src_habit is None or tgt_habit is None or s <= 1e-4:
+        return out_f0, {"applied": False, "strength": s, "guardrail_clamped": False}
+
+    lang_norm = str(lang or "zh").strip().lower()
+    limits = _LANG_ELASTICITY.get(lang_norm, _LANG_ELASTICITY["zh"])
+    macro_cap = float(limits["macro_cap_st"])
+
+    src_q = np.asarray(_safe_f0_cdf_q10(src_habit.f0_cdf_q10_st, src_habit.f0_iqr_st, src_habit.f0_skewness), dtype=np.float64)
+    tgt_q = np.asarray(_safe_f0_cdf_q10(tgt_habit.f0_cdf_q10_st, tgt_habit.f0_iqr_st, tgt_habit.f0_skewness), dtype=np.float64)
+    # Ensure strictly increasing knots for strictly monotonic piecewise-linear transport
+    for i in range(1, 10):
+        if src_q[i] <= src_q[i - 1] + 0.05:
+            src_q[i] = src_q[i - 1] + 0.05
+        if tgt_q[i] <= tgt_q[i - 1] + 0.05:
+            tgt_q[i] = tgt_q[i - 1] + 0.05
+
+    lo_slope = float(np.clip((tgt_q[1] - tgt_q[0]) / max(0.05, src_q[1] - src_q[0]), 0.65, 1.50))
+    hi_slope = float(np.clip((tgt_q[-1] - tgt_q[-2]) / max(0.05, src_q[-1] - src_q[-2]), 0.65, 1.50))
+
+    d_on_sl = float(np.clip(float(tgt_habit.onset_f0_slope_st_per_s) - float(src_habit.onset_f0_slope_st_per_s), -10.0, 10.0))
+    d_fn_sl = float(np.clip(float(tgt_habit.final_f0_slope_st_per_s) - float(src_habit.final_f0_slope_st_per_s), -12.0, 12.0))
+
+    groups = _split_breath_groups(voi_arr, orig_f0, events)
+    dt_s = float(max(1, int(hop))) / float(max(1, int(sr)))
+    clamped = False
+
+    for ga, gb in groups:
+        vm_g = voi_arr[ga:gb] & (orig_f0[ga:gb] > 40.0)
+        v_idx = ga + np.flatnonzero(vm_g)
+        if v_idx.size < 4:
+            continue
+        f0_v = orig_f0[v_idx]
+        mu_hz = float(np.median(f0_v))
+        orig_st = 12.0 * np.log2(f0_v / max(45.0, mu_hz))
+
+        # Monotonic piecewise-linear quantile CDF transport with bounded tail extrapolation
+        mapped_cdf = np.interp(orig_st, src_q, tgt_q)
+        m_lo = orig_st < src_q[0]
+        if np.any(m_lo):
+            mapped_cdf[m_lo] = tgt_q[0] + lo_slope * (orig_st[m_lo] - src_q[0])
+        m_hi = orig_st > src_q[-1]
+        if np.any(m_hi):
+            mapped_cdf[m_hi] = tgt_q[-1] + hi_slope * (orig_st[m_hi] - src_q[-1])
+
+        t_rel = (v_idx - int(v_idx[0])).astype(np.float64) * dt_s
+        t_dur = max(dt_s, float(t_rel[-1]))
+        edge_len_wt = float(np.clip(t_dur / 0.35, 0.0, 1.0))
+        edge_st = (
+            d_on_sl * (0.14 * np.exp(-t_rel / 0.14)) * (-1.0)
+            + d_fn_sl * (0.16 * np.exp(-(t_dur - t_rel) / 0.16))
+        ) * edge_len_wt
+        edge_st = np.clip(edge_st - float(np.mean(edge_st)), -0.65 * macro_cap, 0.65 * macro_cap)
+
+        cand_f0 = out_f0.copy()
+        for scale_g in (1.0, 0.65, 0.35, 0.15, 0.0):
+            s_eff = s * scale_g
+            st_new = (1.0 - s_eff) * orig_st + s_eff * mapped_cdf + s_eff * edge_st
+            if preserve_median:
+                st_new = st_new - float(np.median(st_new))
+            cand_f0[v_idx] = np.clip(mu_hz * np.exp2(st_new / 12.0), 55.0, 480.0)
+            if events is None:
+                break
+            ev_sub = [e for e in events if (not e.is_pause) and e.end_fr > ga and e.start_fr < gb]
+            if _check_topology_invariants(lang_norm, orig_f0, cand_f0, voi_arr, ev_sub):
+                if scale_g < 1.0:
+                    clamped = True
+                break
+        out_f0[v_idx] = cand_f0[v_idx]
+
+    out_f0[~voi_arr] = 0.0
+    return out_f0, {
+        "applied": True,
+        "lang": lang_norm,
+        "strength": round(s, 4),
+        "guardrail_clamped": clamped,
+        "tgt_iqr_q10_st": round(float(tgt_q[7] - tgt_q[2]), 4),
+    }
+
+
 def apply_habit_to_control(
     ctrl: LarynxControl,
     events: Sequence[PhoneEvent] | None,
@@ -1059,8 +1496,10 @@ def apply_habit_to_control(
     strength: float = 0.65,
     *,
     apply_uv_shift: bool = True,
+    deep_mode: bool = False,
+    lang: str = "zh",
 ) -> tuple[LarynxControl, dict[str, Any]]:
-    """Transfer dynamic F0-quality coupling, loudness dynamics, phrase-final creak, and UV centroid."""
+    """Transfer dynamic F0-quality coupling, loudness dynamics, phrase-final creak, UV centroid, and optional M13 deep shaping."""
     out = ctrl.copy()
     s = float(np.clip(_safe_float(strength, 0.65, 0.0, 1.0), 0.0, 1.0))
     n_fr = len(out.f0_hz)
@@ -1195,7 +1634,7 @@ def apply_habit_to_control(
             u_env_new += (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None]
         out.log_env[u_act] = np.clip(u_env_new, -16.0, 5.0)
 
-    return out, {
+    out_meta: dict[str, Any] = {
         "applied": True,
         "strength": round(s, 4),
         "bap6_f0_coupled": bap_coupled,
@@ -1205,6 +1644,77 @@ def apply_habit_to_control(
         "creak_frames": creak_frames,
         "uv_centroid_warp": round(uv_warp, 4),
     }
+
+    if deep_mode:
+        # M13 deep mode (opt-in): 10-quantile F0 CDF + energy-conditioned BAP6 + Rd openness + UV aspiration level
+        eff_lang = lang
+        if events:
+            for ev in events:
+                if not ev.is_pause and ev.lang in ("zh", "en", "ja", "ko"):
+                    eff_lang = ev.lang
+                    break
+        if n_voiced >= 4:
+            shaped_f0, cdf_meta = apply_quantile_f0_cdf(
+                out.f0_hz,
+                out.voiced,
+                src_habit,
+                tgt_habit,
+                lang=eff_lang,
+                strength=s,
+                events=events,
+                preserve_median=True,
+                sr=int(out.sr),
+                hop=int(out.hop),
+            )
+            out.f0_hz = shaped_f0
+        else:
+            cdf_meta = {"applied": False}
+
+        bap_e_coupled = False
+        if n_voiced >= 4:
+            e_v_db = _frame_energy_db(out.log_env[v_mask], m_lvl)
+            e_norm = np.clip((e_v_db - float(np.median(e_v_db))) / 6.0, -1.5, 1.5)
+            d_be_slope = np.clip(
+                np.asarray(_safe_bap_energy_slopes(tgt_habit.bap6_energy_slope), dtype=np.float64)
+                - np.asarray(_safe_bap_energy_slopes(src_habit.bap6_energy_slope), dtype=np.float64),
+                -0.30,
+                0.30,
+            )
+            if float(np.max(np.abs(d_be_slope))) > 1e-4:
+                be_damp = np.array([0.45, 0.85, 0.85, 0.85, 0.85, 0.85], dtype=np.float64)
+                be_delta = np.clip((s * e_norm[:, None]) * d_be_slope[None, :] * be_damp[None, :], -0.14, 0.14)
+                out.bap[v_mask] = np.clip(out.bap[v_mask] + be_delta, 0.004, 0.985)
+                bap_e_coupled = True
+
+        d_rd = float(
+            np.clip(
+                0.65 * s * (float(tgt_habit.glottal_openness_rd_proxy) - float(src_habit.glottal_openness_rd_proxy)),
+                -0.35,
+                0.35,
+            )
+        )
+        if n_voiced >= 4 and out.rd is not None and abs(d_rd) > 1e-3:
+            out.rd[v_mask] = np.clip(out.rd[v_mask] + d_rd, 0.55, 2.05)
+
+        uv_asp_shift = 0.0
+        if apply_uv_shift and np.any(u_act) and n_voiced >= 4:
+            d_asp = float(tgt_habit.unvoiced_aspiration_rel_db) - float(src_habit.unvoiced_aspiration_rel_db)
+            uv_asp_shift = float(np.clip(0.22 * s * d_asp, -1.2, 1.2))
+            if abs(uv_asp_shift) > 0.05:
+                out.log_env[u_act] = np.clip(out.log_env[u_act] + uv_asp_shift * _DB_TO_NEPER, -16.0, 5.0)
+
+        out_meta.update(
+            {
+                "deep_mode": True,
+                "f0_cdf_applied": bool(cdf_meta.get("applied")),
+                "f0_cdf_guardrail_clamped": bool(cdf_meta.get("guardrail_clamped", False)),
+                "bap6_energy_coupled": bap_e_coupled,
+                "rd_delta": round(d_rd, 4),
+                "uv_aspiration_shift_db": round(uv_asp_shift, 4),
+            }
+        )
+
+    return out, out_meta
 
 
 def habit_from_voice_profile(prof: Any | None) -> SpeakingHabitProfile:
@@ -1222,6 +1732,8 @@ def habit_from_voice_profile(prof: Any | None) -> SpeakingHabitProfile:
     uv_cent_hz = float(np.median([float(x) for x in uv_cents])) if len(uv_cents) > 0 else 4200.0
     mean_p = _safe_float(getattr(prof, "mean_pause_ms", 0.0), 0.0, 0.0, 2500.0)
     creak = _safe_float(getattr(prof, "creak_subharm_score", 0.0), 0.0, 0.0, 0.16)
+    tilt_v = _safe_float(getattr(prof, "tilt_db_per_oct", -3.6), -3.6, -12.0, 4.0)
+    rd_p = float(np.clip(1.0 - 0.14 * (tilt_v - (-3.6)), 0.55, 1.85))
     return SpeakingHabitProfile.from_dict(
         {
             "n_clips": getattr(prof, "n_clips", 0),
@@ -1235,14 +1747,17 @@ def habit_from_voice_profile(prof: Any | None) -> SpeakingHabitProfile:
             "phrase_final_creak_incidence": min(1.0, creak / 0.14) if creak > 0.0 else 0.0,
             "phrase_final_subharm_strength": creak,
             "unvoiced_fricative_centroid_hz": uv_cent_hz,
+            "glottal_openness_rd_proxy": rd_p,
         }
     )
 
 
 __all__ = [
     "SpeakingHabitProfile",
+    "apply_deep_habit_to_durations",
     "apply_habit_to_control",
     "apply_habit_to_plan",
+    "apply_quantile_f0_cdf",
     "extract_speaking_habit",
     "habit_from_voice_profile",
 ]

@@ -497,6 +497,7 @@ class TestWebUIMultilingualS13(unittest.TestCase):
         self.assertEqual(vp_def.quality_tier, "realtime")
         self.assertEqual(vp_def.base_voice_policy, "auto")
         self.assertAlmostEqual(vp_def.habit_imitation_strength, 0.35, places=6)
+        self.assertFalse(vp_def.deep_habit)
 
         vp_bad = VoiceParams.from_dict(
             {
@@ -512,6 +513,12 @@ class TestWebUIMultilingualS13(unittest.TestCase):
         self.assertEqual(vp_bad.quality_tier, "realtime")
         self.assertEqual(vp_bad.base_voice_policy, "auto")
         self.assertAlmostEqual(vp_bad.habit_imitation_strength, 0.35, places=6)
+        self.assertFalse(vp_bad.deep_habit)
+
+        for pol in ("auto_multiregister", "BASS", "Baritone", "alto", "bright"):
+            vp_pol = VoiceParams.from_dict({"base_voice_policy": pol, "deep_habit": True})
+            self.assertEqual(vp_pol.base_voice_policy, pol.lower())
+            self.assertTrue(vp_pol.deep_habit)
 
         vp_clamped = VoiceParams.from_dict(
             {
@@ -544,13 +551,40 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             self.assertIn("multilingual_s13", st["engine_modes"])
             self.assertIn("ja", st["primary_langs"])
             self.assertEqual(st["quality_tiers"], ["realtime", "hq"])
-            self.assertEqual(st["base_voice_policies"], ["auto", "female_sf", "male_s16"])
+            self.assertEqual(
+                st["base_voice_policies"],
+                ["auto", "female_sf", "male_s16", "auto_multiregister", "bass", "baritone", "alto", "bright"],
+            )
+            hq_st = st["hq_packs"]
+            self.assertIsInstance(hq_st, dict)
+            self.assertIn("local_experts_ready", hq_st)
+            self.assertIn("registers_ready", hq_st)
+            self.assertIn("multiregister_ready", hq_st)
 
-            # Static HTML exposes M9b controls
+            # Graceful degradation when hq_packs/ is absent
+            from pybot_webui.engine import _probe_hq_packs_status
+
+            missing_hq = _probe_hq_packs_status(
+                hq_packs_dir=Path(tmpdir) / "missing_hq_packs",
+                expert_path=Path(tmpdir) / "missing_experts.npz",
+            )
+            self.assertFalse(missing_hq["packs_dir_exists"])
+            self.assertFalse(missing_hq["local_experts_ready"])
+            self.assertEqual(missing_hq["local_experts_count"], 0)
+            self.assertEqual(missing_hq["local_expert_donors"], 0)
+            self.assertEqual(missing_hq["registers_ready"], 0)
+            self.assertEqual(missing_hq["registers"], [])
+            self.assertFalse(missing_hq["multiregister_ready"])
+
+            # Static HTML exposes M9b & M11/M13 opt-in controls + HQ Packs badge
             index_html = (REPO_ROOT / "pybot_webui" / "static" / "index.html").read_text(encoding="utf-8")
             self.assertIn('id="qualityTierSelect"', index_html)
             self.assertIn('id="baseVoicePolicySelect"', index_html)
             self.assertIn('id="habitStrengthSlider"', index_html)
+            self.assertIn('id="deepHabitChk"', index_html)
+            self.assertIn('id="hqPacksBadge"', index_html)
+            self.assertIn('value="auto_multiregister"', index_html)
+            self.assertIn('value="baritone"', index_html)
 
             # Default studio engine unchanged
             rec_st = eng.synthesize_segment("你好世界。", {"preset_id": "female_std", "seed": 77})
@@ -594,8 +628,9 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             meta_doc = rec_cl.to_meta_dict()
             self.assertEqual(meta_doc["quality_tier"], "hq")
             self.assertEqual(meta_doc["base_id"], rec_cl.base_id)
+            self.assertFalse(meta_doc["deep_habit"])
 
-            # Explicit base_voice_policy mapping pass-through verification
+            # Explicit base_voice_policy mapping & deep_habit pass-through verification
             from unittest.mock import patch
             from exp_20_pybot_larynx.multilingual import renderer as ml_renderer
 
@@ -616,6 +651,7 @@ class TestWebUIMultilingualS13(unittest.TestCase):
                 _check_wav_bytes(rec_fem.wav_bytes)
                 self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "sf")
                 self.assertEqual(spy_s13.call_args.kwargs["quality_tier"], "hq")
+                self.assertFalse(spy_s13.call_args.kwargs["deep_habit"])
                 self.assertAlmostEqual(spy_s13.call_args.kwargs["habit_strength"], 0.45, places=6)
 
                 rec_mal = eng.synthesize_segment(
@@ -631,7 +667,41 @@ class TestWebUIMultilingualS13(unittest.TestCase):
                 _check_wav_bytes(rec_mal.wav_bytes)
                 self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "male")
                 self.assertEqual(spy_s13.call_args.kwargs["quality_tier"], "realtime")
+                self.assertFalse(spy_s13.call_args.kwargs["deep_habit"])
                 self.assertAlmostEqual(spy_s13.call_args.kwargs["habit_strength"], 0.15, places=6)
+
+                # Opt-in M11 multi-register + M13 deep_habit pass-through with cloned profile
+                rec_deep = eng.synthesize_segment(
+                    "你好，欢迎使用。",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "clone_profile_id": prof.profile_id,
+                        "base_voice_policy": "auto_multiregister",
+                        "quality_tier": "hq",
+                        "habit_imitation_strength": 0.35,
+                        "deep_habit": True,
+                        "seed": 82,
+                    },
+                )
+                _check_wav_bytes(rec_deep.wav_bytes)
+                self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "auto_multiregister")
+                self.assertEqual(spy_s13.call_args.kwargs["quality_tier"], "hq")
+                self.assertTrue(spy_s13.call_args.kwargs["deep_habit"])
+                self.assertTrue(rec_deep.deep_habit)
+                self.assertTrue(rec_deep.to_meta_dict()["deep_habit"])
+
+                rec_bar = eng.synthesize_segment(
+                    "Please check.",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "primary_lang": "en",
+                        "base_voice_policy": "baritone",
+                        "quality_tier": "hq",
+                        "seed": 83,
+                    },
+                )
+                _check_wav_bytes(rec_bar.wav_bytes)
+                self.assertEqual(spy_s13.call_args.kwargs["base_policy"], "baritone")
 
             # Japanese frontend before P2 raises a clear ValueError
             with patch("exp_20_pybot_larynx.multilingual.schema.get_language_frontend", return_value=None):

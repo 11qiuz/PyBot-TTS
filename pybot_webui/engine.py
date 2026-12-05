@@ -97,6 +97,54 @@ NATIVE_ZH_MALE_CAL_PATH = (
 _SAFE_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
+def _probe_hq_packs_status(
+    hq_packs_dir: Path | None = None,
+    expert_path: Path | None = None,
+) -> dict[str, Any]:
+    """Probe M11 4-register Stage-17 packs and M12 local expert availability gracefully."""
+    from exp_20_pybot_larynx.clone.local_expert_field import _HQ_EXPERT_PATH
+    from exp_20_pybot_larynx.multilingual.base_selector import (
+        HQ_PACKS_DIR,
+        ZHEN_REGISTER_BASE_IDS,
+    )
+
+    packs_dir = Path(hq_packs_dir) if hq_packs_dir is not None else HQ_PACKS_DIR
+    exp_file = Path(expert_path) if expert_path is not None else _HQ_EXPERT_PATH
+
+    registers_present: list[str] = []
+    if packs_dir.is_dir():
+        for reg_id in ZHEN_REGISTER_BASE_IDS:
+            s17 = packs_dir / f"knowledge_{reg_id}_stage17.npz"
+            alt = packs_dir / f"{reg_id}.npz"
+            if s17.is_file() or alt.is_file():
+                registers_present.append(reg_id)
+
+    local_experts_ready = False
+    local_experts_count = 0
+    local_expert_donors = 0
+    if exp_file.is_file():
+        local_experts_ready = True
+        try:
+            with np.load(exp_file, allow_pickle=False) as d:
+                if "donor_ids" in d:
+                    local_expert_donors = int(len(d["donor_ids"]))
+                if "cfg_ints" in d and len(d["cfg_ints"]) >= 1:
+                    local_experts_count = int(d["cfg_ints"][0])
+        except Exception:
+            local_experts_ready = False
+
+    return {
+        "packs_dir_exists": bool(packs_dir.is_dir()),
+        "local_experts_ready": bool(local_experts_ready),
+        "local_experts_count": int(local_experts_count),
+        "local_expert_donors": int(local_expert_donors),
+        "registers_total": int(len(ZHEN_REGISTER_BASE_IDS)),
+        "registers_ready": int(len(registers_present)),
+        "registers": registers_present,
+        "multiregister_ready": bool(len(registers_present) > 0),
+    }
+
+
 def _warp_log_env(log_env: np.ndarray, mask: np.ndarray, vtln_scale: float) -> None:
     """Apply vectorized piecewise-linear VTLN spectral envelope warping in-place."""
     if not np.any(mask) or abs(vtln_scale - 1.0) < 1e-4:
@@ -268,6 +316,7 @@ class ClipRecord:
     spectral_preview: dict[str, Any] = field(default_factory=dict)
     base_id: str | None = None
     quality_tier: str | None = None
+    deep_habit: bool = False
 
     def to_meta_dict(self) -> dict[str, Any]:
         """Return JSON-serializable metadata (excluding raw audio buffers)."""
@@ -291,6 +340,7 @@ class ClipRecord:
             "spectral_preview": self.spectral_preview,
             "base_id": self.base_id,
             "quality_tier": self.quality_tier,
+            "deep_habit": self.deep_habit,
         }
 
 
@@ -574,6 +624,7 @@ class LarynxStudioEngine:
             "quality_tier_metadata": QUALITY_TIER_METADATA,
             "base_voice_policies": list(BASE_VOICE_POLICY_CHOICES),
             "base_voice_policy_metadata": BASE_VOICE_POLICY_METADATA,
+            "hq_packs": _probe_hq_packs_status(),
             "en_articulation_loaded": bool(get_en_articulation_table() is not None),
             "en_stage10_loaded": bool(is_stage10_en_ready()),
             "default_save_dir": str(self.default_save_dir),
@@ -633,7 +684,16 @@ class LarynxStudioEngine:
                 synth_text = f"[lang:{vp.primary_lang}]{clean_text}[/lang]"
 
             cid = str(clip_id).strip() if clip_id else uuid.uuid4().hex[:12]
-            policy_map = {"female_sf": "sf", "male_s16": "male", "auto": "auto"}
+            policy_map = {
+                "female_sf": "sf",
+                "male_s16": "male",
+                "auto": "auto",
+                "auto_multiregister": "auto_multiregister",
+                "bass": "bass",
+                "baritone": "baritone",
+                "alto": "alto",
+                "bright": "bright",
+            }
             mapped_base_policy = policy_map.get(vp.base_voice_policy, "auto")
             t0 = time.perf_counter()
             with self._synth_lock:
@@ -646,6 +706,7 @@ class LarynxStudioEngine:
                     xling_clone=(tgt_prof is not None),
                     base_policy=mapped_base_policy,
                     habit_strength=float(vp.habit_imitation_strength),
+                    deep_habit=bool(vp.deep_habit),
                     quality_tier=str(vp.quality_tier),
                     seed=vp.seed,
                     rms_target_db=vp.target_dbfs,
@@ -663,6 +724,7 @@ class LarynxStudioEngine:
             n_by_lang = meta.get("n_phones_by_lang", {}) or {}
             applied_base_id = str(meta.get("base_id") or mapped_base_policy)
             applied_quality_tier = str(meta.get("quality_tier") or vp.quality_tier)
+            applied_deep_habit = bool(meta.get("deep_habit", False))
             with self._clips_lock:
                 old = self._clips.get(cid)
                 version = (old.version + 1) if old is not None else 1
@@ -687,6 +749,7 @@ class LarynxStudioEngine:
                     spectral_preview=spectral_preview,
                     base_id=applied_base_id,
                     quality_tier=applied_quality_tier,
+                    deep_habit=applied_deep_habit,
                 )
                 if cid in self._clips:
                     self._clips.move_to_end(cid)

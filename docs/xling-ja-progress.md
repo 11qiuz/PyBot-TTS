@@ -465,3 +465,26 @@ Dev 集严格隔离锁定评测说话人与文本（使用 `ASCEND spk_1/15/24`�
    - **M8（非神经容量缩放 + HQ 闭环精修）**：[voice-cue-17-m8-scaling.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-17-m8-scaling.html)
    - **M9 终版跨代盲测（M4/P3c 基线 vs M8/M9 `hq` 7 组全语种对照）**：[voice-cue-18-m9-final.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-18-m9-final.html)（由 [build_voice_cue_18_m9.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/build_voice_cue_18_m9.py) 生成，`6,725,260 B`，盲测答案键保存于 gitignored `exp_20_pybot_larynx/samples/m9_final/blind_key.json`）。
 
+---
+
+## M10–M13 外部开源标尺对标、280 人局部分段专家、深韵律与四音区 Opt-In（100% ZH+EN；JA/KO 零改动冻结）
+
+> **核心不变量**：`0.0 MB` 神经网络权重（`test_runtime_has_no_neural_imports.py` 持续 `1 passed`），`allow_pickle=False`，严守 zero-leakage；`JA`（`75` 句）与 `KO`（`125` 句）在 M11/M12/M13 所有门禁中均维持 **`0/200` WAV 差异**（完全冻结）。完整分析与逐人逐项指标见 [zh-en-ceiling-and-tts-benchmark.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/zh-en-ceiling-and-tts-benchmark.md)。
+
+1. **M10 外部开源 TTS 云端横评（[run_m10_kaggle.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/cloud/kaggle_m10_ext_tts/run_m10_kaggle.py) + [score_m10_outputs.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/tools/bench_external/score_m10_outputs.py)）**：
+   - Kaggle 端成功产出 **`piper`**（CPU 非克隆：`210/210`, `244.46 MB`, `med_rtf=0.0613`, `paired_timbre target_sim=0.0643`, `xling_120 spk_sim=0.1344`, `zh_cer=0.0977 / en_wer=0.0765`）与 **`f5_tts`**（T4 `cuda_fp16` 零样本标尺：`210/210`, `4,286.27 MB`, `2,478.72 MB` VRAM, `med_rtf=0.6603`, `xling_120 spk_sim=0.6116`, `zh_cer=0.0373 / en_wer=0.0870`, `paired_timbre target_sim=0.6816`, `switch_margin=1.2191`）；`kokoro` 与 `openvoice_v2` 在 Kaggle 因 `misaki[zh,en]` 安装失败与缺少 `python3-venv` 未产出 (`0/210`)。
+   - **`PyBot C0` (`0.7224`, `switch_margin=1.2880`) 超越 `F5-TTS` (`0.6816`, `1.2191`)**：证明 `TrueHarmEnv + larynx_v2` 纯 DSP 声码器本身无音色天花板短板，差距全部来自文本预测音色/韵律/音区端。
+2. **M11 Stage-17 四音区 ZH+EN 原生底座（[build_zhen_multiregister_bases.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/build_zhen_multiregister_bases.py) + [base_selector.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/base_selector.py) — Opt-In）**：
+   - 基于 `AISHELL-3 + VCTK + LibriTTS-R` 529 位非锁定说话人在 Kaggle 纯 DSP 构建 `zhen_male_bass`（`111.17 Hz`）、`zhen_male_baritone`（`141.91 Hz`）、`zhen_female_alto`（`194.85 Hz`）、`zhen_female_bright`（`235.72 Hz`）四底座。虽然 `sparkle EN`（`0.4239 -> 0.5053`）与 `ascend_17 ZH`（`0.3177 -> 0.3590`）音区对齐明显拉高，但多说话人池化仍使 `xling_120 asr_error` 由 `0.1477` 升至 `0.2413`（`paired_timbre target_sim` `0.2949 -> 0.2228`），因此默认 `base_policy="auto"` 保持 `sf`/`male` 清晰双底座，四音区保留为 opt-in `auto_multiregister` / `bass|baritone|alto|bright`。
+3. **M12 280 人局部分段闭式岭专家（[local_expert_field.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/local_expert_field.py) — 晋升为默认 `hq`）**：
+   - 在 `hq_packs/local_experts_zhen_200spk.npz`（`1.72 MB`, `allow_pickle=False`, `K=24` 调音专家 × `280` 非锁定 ZH+EN 说话人：`aishell3=141, vctk=108, libritts_r=31`）联合放开 `Mel[1..7]` + `[8..23]` 对比残差，在严格锁定门禁全面胜过 M9（`med_rtf=0.1240 <= 0.28`, `0/200` JA/KO 差异）：
+     - `xling_120 spk_sim`：**`0.3532 -> 0.3613`**（**`+0.0080`**, 95% CI **`[+0.0063, +0.0096]`**），`xling_90_gc`：**`0.4790 -> 0.4996`**（**`+0.0206`**, CI `[+0.0162, +0.0254]`），`asr_error` `0.1477 -> 0.1532`（CI 含 0）。
+     - `paired_timbre`：**`both_identified 0.95 -> 1.00`**、`margin` **`0.2219 -> 0.2290`**（**`+0.0071`**, CI `[+0.0043, +0.0098]`；`rms` `0.1359 -> 0.1509`）、`switch_margin` `0.4438 -> 0.4580`、`Mel-LSD` **`6.3101 -> 6.3001 dB`**。
+4. **M13 深韵律 / 10 分位 F0 CDF / 动态声门模仿（[speaking_habit.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/clone/speaking_habit.py) + [renderer.py](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/exp_20_pybot_larynx/multilingual/renderer.py) — Opt-In `deep_habit=True`）**：
+   - 开启 `deep_habit=True`（`hs=0.35`, `med_rtf=0.2364`）创下 PyBot 最高零样本相似度记录：`paired_timbre target_sim` **`0.2985`**（vs M12 `0.2931`）、`xling_120 spk_sim` **`0.3625`**、`xling_90_gc` **`0.5046`**，且 `xling_zh CER` 降至 **`0.0973`**；但因 `xling_120 asr_error` 相比 M12 上升 `+0.0065`（`0.1532 -> 0.1596`，超过 `+0.003` 默认晋升线），按晋升规则保留 `deep_habit=False` 为默认、`deep_habit=True` 为 opt-in。
+5. **M10–M13 系列盲听页索引（全部去剧透 `-20 dBFS`）**：
+   - **M10 外部标尺对照（`PyBot M9 / C0 / Real / F5-TTS / Piper`）**：[voice-cue-19-ext-benchmark.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-19-ext-benchmark.html)
+   - **M11 v4 四音区门禁**：[voice-cue-20-m11-multiregister.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-20-m11-multiregister.html)
+   - **M12 280 人局部分段专家门禁**：[voice-cue-21-m12-experts.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-21-m12-experts.html)
+   - **M10–M13 六系统终极盲听对决（`Real / F5-TTS / Piper / M9 / M12 / M13`）**：[voice-cue-22-m13-showdown.html](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/voice-cue-22-m13-showdown.html)（答案键 `exp_20_pybot_larynx/samples/m13_locked/blind_key_showdown.json`）
+
