@@ -10,6 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace as dc_replace
 from functools import lru_cache
 import math
+from pathlib import Path
 from typing import Any, Sequence
 
 import numpy as np
@@ -184,21 +185,54 @@ def _canonical_base_id(base_id: str | None) -> str:
         return "sf"
     if low in ("male", "male_s16"):
         return "male"
-    return str(base_id).strip()
+    aliases = {
+        "bass": "zhen_male_bass",
+        "zhen_male_bass": "zhen_male_bass",
+        "baritone": "zhen_male_baritone",
+        "zhen_male_baritone": "zhen_male_baritone",
+        "alto": "zhen_female_alto",
+        "zhen_female_alto": "zhen_female_alto",
+        "bright": "zhen_female_bright",
+        "zhen_female_bright": "zhen_female_bright",
+    }
+    return aliases.get(low, str(base_id).strip())
 
 
-def load_base_source_profile(base_id: str = "sf", lang: str = "zh") -> VoiceCloneProfile:
+def load_base_source_profile(
+    base_id: str = "sf",
+    lang: str = "zh",
+    *,
+    hq_packs_dir: Path | str | None = None,
+) -> VoiceCloneProfile:
     """Load language-matched source `VoiceCloneProfile` + voiced pool for a base speaker ID."""
     bid = _canonical_base_id(base_id)
     if bid == "sf":
         return load_sf_s13_source_profile(lang)
     if bid == "male":
         return load_male_s16_source_profile(lang)
-    from exp_20_pybot_larynx.multilingual.base_selector import get_default_base_router
+    from exp_20_pybot_larynx.multilingual.base_selector import (
+        HQ_PACKS_DIR,
+        ZHEN_REGISTER_BASE_IDS,
+        get_default_base_router,
+    )
 
-    prof = get_default_base_router().load_base_source_profile(bid, lang=lang)
-    if prof is not None:
-        return prof
+    try:
+        prof = get_default_base_router(hq_packs_dir=hq_packs_dir).load_base_source_profile(bid, lang=lang)
+        if prof is not None:
+            return prof
+    except KeyError:
+        pass
+    if bid in ZHEN_REGISTER_BASE_IDS:
+        hq_dir = Path(hq_packs_dir) if hq_packs_dir is not None else HQ_PACKS_DIR
+        norm_lang = str(lang or "zh").strip().lower()
+        for lg in ((norm_lang, "zh") if norm_lang != "zh" else ("zh", "en")):
+            prof_p = hq_dir / f"{bid}_{lg}_profile.json"
+            pool_p = hq_dir / f"{bid}_{lg}_pool.npz"
+            if prof_p.is_file():
+                prof = VoiceCloneProfile.from_json(prof_p.read_text(encoding="utf-8"))
+                if pool_p.is_file():
+                    prof.voiced_pool = load_voiced_pool(pool_p)
+                return prof
     return load_sf_s13_source_profile(lang)
 
 
@@ -691,11 +725,13 @@ def _clone_single_run(
     events: Sequence[PhoneEvent] | None = None,
     base_id: str = "sf",
     habit_strength: float = 0.0,
+    hq_packs_dir: Path | str | None = None,
+    deep_habit: bool = False,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     bid = _canonical_base_id(base_id)
     h_str = float(np.clip(habit_strength, 0.0, 1.0))
     if not is_xling:
-        src_prof = load_base_source_profile(bid, run_lang)
+        src_prof = load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
         c_out, eff_ph, clone_meta = apply_clone_to_control(
             sub,
             src_prof,
@@ -725,6 +761,8 @@ def _clone_single_run(
                 habit_from_voice_profile(tgt_prof),
                 strength=h_str,
                 apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+                deep_mode=bool(deep_habit and run_lang in ("zh", "en")),
+                lang=run_lang,
             )
             rec_h = float(habit_meta.get("recommended_subharm_strength", 0.0) or 0.0)
             if rec_h > float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0):
@@ -740,10 +778,22 @@ def _clone_single_run(
             "speaking_habit": habit_meta,
         }
 
-    src_pool_prof = load_base_source_profile(bid, run_lang)
+    src_pool_prof = load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
     eff_cfg = cfg
     if bid == "sf":
         src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
+    elif bid.startswith("zhen_"):
+        # Per-register ZH+EN calibration anchored against the selected register's source profile/pool.
+        src_prof = src_pool_prof
+        if cfg == DEFAULT_XLING_CLONE_CONFIG:
+            eff_cfg = dc_replace(
+                cfg,
+                strength_scale=0.90,
+                mel_coral_d0=8,
+                mel_coral_split_k=12,
+                mel_coral_alpha_lo=0.06,
+                mel_coral_alpha_hi=0.72,
+            )
     else:
         # Never anchor non-SF (e.g. male_s16) runs against female SF_LEGACY_ZH_PROFILE_PATH.
         # When caller leaves default config, protect Mel[1..7] F1-F2 clarity during male->male xling OT.
@@ -805,6 +855,8 @@ def _clone_single_run(
             habit_from_voice_profile(tgt_prof),
             strength=h_str,
             apply_uv_shift=(clone_meta.get("uv_mode") != "v3_6stratum"),
+            deep_mode=bool(deep_habit and run_lang in ("zh", "en")),
+            lang=run_lang,
         )
         rec_h = float(habit_meta_x.get("recommended_subharm_strength", 0.0) or 0.0)
         if rec_h > float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0):
@@ -853,22 +905,51 @@ def _apply_hq_stage(
     seam_params: Any | None,
     timbre_field: Any | None = None,
     hq_refine_cfg: Any | None = None,
+    hq_packs_dir: Path | str | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
-    """Apply M8 `ScaledTimbreField` + closed-loop `refine_hq_control` guardrail in `hq` tier."""
+    """Apply M12 `PiecewiseTimbreExperts` (ZH/EN when available) or M8 `ScaledTimbreField` + `refine_hq_control`."""
     from exp_20_pybot_larynx.clone.hq_refine import refine_hq_control
+    from exp_20_pybot_larynx.clone.local_expert_field import (
+        PiecewiseTimbreExperts,
+        load_default_timbre_expert,
+    )
     from exp_20_pybot_larynx.clone.scaled_timbre_field import load_default_scaled_timbre_field
 
     out = ctrl
     vm = np.asarray(out.voiced, dtype=bool) & (np.asarray(out.f0_hz, dtype=np.float64) > 40.0)
     pre_target_mel_mid: np.ndarray | None = None
+    use_local_expert = False
     if timbre_field is False:
         field = None
     elif timbre_field is not None:
         field = timbre_field
+        use_local_expert = isinstance(field, PiecewiseTimbreExperts)
     else:
-        field = load_default_scaled_timbre_field()
+        ev_langs = {getattr(e, "lang", "") for e in (events or ()) if not getattr(e, "is_pause", False)}
+        is_zhen = bool(ev_langs) and ev_langs.issubset({"zh", "en"})
+        expert = None
+        if is_zhen:
+            exp_override = (Path(hq_packs_dir) / "local_experts_zhen_200spk.npz") if hq_packs_dir is not None else None
+            expert = load_default_timbre_expert(path_override=exp_override)
+        if expert is not None:
+            field = expert
+            use_local_expert = True
+        else:
+            sf_override = (
+                Path(hq_packs_dir) / "scaled_timbre_field_hq.npz"
+                if (hq_packs_dir is not None and (Path(hq_packs_dir) / "scaled_timbre_field_hq.npz").is_file())
+                else None
+            )
+            field = load_default_scaled_timbre_field(path_override=sf_override)
+
     field_meta: dict[str, Any] = {
         "applied": False,
+        "field_kind": (
+            "piecewise_local_experts"
+            if use_local_expert
+            else ("scaled_timbre_field" if field is not None else "none")
+        ),
+        "local_expert_field": bool(use_local_expert),
         "n_donors": int(len(field.donor_ids)) if field is not None else 0,
     }
 
@@ -878,17 +959,27 @@ def _apply_hq_stage(
             mix = float(np.clip(float(strength) / 0.90, 0.0, 1.0))
             base_mel = log_env_to_mel_dct(normalize_env_shared_band(out.log_env, _FREQS), n_dim=48, sr=SR)
             desc = field.describe(enr_mel)
-            use_default_bands = timbre_field is None
-            pred_mel = field.predict_contrastive(
-                base_mel,
-                desc,
-                vm,
-                f0_hz=out.f0_hz,
-                events=events,
-                gain_lo=0.0 if use_default_bands else None,
-                gain_mid=0.60 if use_default_bands else None,
-                gain_hi=0.0 if use_default_bands else None,
-            )
+            if use_local_expert:
+                pred_mel = field.predict_contrastive(
+                    base_mel,
+                    desc,
+                    vm,
+                    f0_hz=out.f0_hz,
+                    events=events,
+                    target_f0_hz=float(getattr(tgt_prof, "f0_median_hz", 0.0) or 0.0),
+                )
+            else:
+                use_default_bands = timbre_field is None
+                pred_mel = field.predict_contrastive(
+                    base_mel,
+                    desc,
+                    vm,
+                    f0_hz=out.f0_hz,
+                    events=events,
+                    gain_lo=0.0 if use_default_bands else None,
+                    gain_mid=0.60 if use_default_bands else None,
+                    gain_hi=0.0 if use_default_bands else None,
+                )
             if mix < 1.0:
                 pred_mel = base_mel + mix * (pred_mel - base_mel)
             v_env = out.log_env[vm]
@@ -943,6 +1034,8 @@ def apply_xling_clone_to_control(
     quality_tier: str = "realtime",
     timbre_field: Any | None = None,
     hq_refine_cfg: Any | None = None,
+    hq_packs_dir: Path | str | None = None,
+    deep_habit: bool = False,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -976,11 +1069,13 @@ def apply_xling_clone_to_control(
             events=events,
             base_id=bid,
             habit_strength=habit_strength,
+            hq_packs_dir=hq_packs_dir,
+            deep_habit=deep_habit,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
         if eff_tier == "hq":
-            src_ref = load_base_source_profile(bid, run_lang)
+            src_ref = load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
             out_ctrl, hq_stage_meta = _apply_hq_stage(
                 out_ctrl,
                 events,
@@ -990,6 +1085,7 @@ def apply_xling_clone_to_control(
                 seam_params=seam_params,
                 timbre_field=timbre_field,
                 hq_refine_cfg=hq_refine_cfg,
+                hq_packs_dir=hq_packs_dir,
             )
             clone_meta = {**clone_meta, **hq_stage_meta}
         return out_ctrl, eff_ph, clone_meta
@@ -1017,6 +1113,8 @@ def apply_xling_clone_to_control(
             events=_slice_events(events, pa, pb),
             base_id=bid,
             habit_strength=habit_strength,
+            hq_packs_dir=hq_packs_dir,
+            deep_habit=deep_habit,
         )
         out_parts.append((sub_out, 0.0))
         if eff_phasor is base_coherent_phasor and sub_ph is not None:
@@ -1054,7 +1152,7 @@ def apply_xling_clone_to_control(
     }
     if eff_tier == "hq":
         primary_lang = langs_present[0] if langs_present else "zh"
-        src_ref = load_base_source_profile(bid, primary_lang)
+        src_ref = load_base_source_profile(bid, primary_lang, hq_packs_dir=hq_packs_dir)
         stitched, hq_stage_meta = _apply_hq_stage(
             stitched,
             events,
@@ -1064,6 +1162,7 @@ def apply_xling_clone_to_control(
             seam_params=seam_params,
             timbre_field=timbre_field,
             hq_refine_cfg=hq_refine_cfg,
+            hq_packs_dir=hq_packs_dir,
         )
         out_meta = {**out_meta, **hq_stage_meta}
 
