@@ -11,7 +11,7 @@
 - **Zero ML / Zero Neural Weights**: All acoustic voicebanks are compressed deterministic NumPy archives (`allow_pickle=False`) paired with classical signal processing (513-bin TrueHarmEnv spectral envelopes + 6-band periodic/aperiodic `dynamic_coherent` glottal excitation).
 - **Stage 13 Native Bilingual Engine (`exp_20_pybot_larynx/multilingual/`)** — *zero runtime cross-speaker projection*:
   - The current IPA bank contains 88,284 Mandarin tokens and 48,139 English tokens. The compressed bank occupies 28.21 MiB.
-  - **What \"zero\" means here**: the runtime path performs `0` cross-speaker projections and never patches two banks together. The bank itself is prepared offline — all 48,139 English tokens are warped from LJSpeech into the SF voice at build time (`n_en_studio_warped_tokens = 48139` in [the bank summary](exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage13_summary.json)). Earlier drafts called this \"zero-mapping\", which overstated it; the projection is baked in, not absent.
+  - **What "zero" means here**: the runtime path performs `0` cross-speaker projections and never patches two banks together. The bank itself is prepared offline — all 48,139 English tokens are warped from LJSpeech into the SF voice at build time (`n_en_studio_warped_tokens = 48139` in [the bank summary](exp_20_pybot_larynx/multilingual/knowledge_sf_native_stage13_summary.json)). Earlier drafts called this "zero-mapping", which overstated it; the projection is baked in, not absent.
   - Synthesizes ZH, EN, and mid-clause code-switches in **one cross-lingual Viterbi DP pass** with **0 runtime cross-speaker projections** (`0.0%` cross-language fallback rate on studio EN) and **4 universal IPA articulatory rules** (`IPAGlottalAntiBuzzRule`, `IPANasalAntiresonanceRule`, `IPAObstruentCrispnessRule`, `IPACoarticulationAndSwitchRule`).
   - Supports **pluggable `LanguageFrontend` plugins** (`register_language_frontend`) for extending to new languages such as Japanese (`ja`) or Korean (`ko`) without modifying core acoustic selection or vocoder rules.
 - **Zero-Shot Voice Cloning & Expressive Control (`exp_20_pybot_larynx/clone/`, `expressive/`)**:
@@ -37,7 +37,7 @@ The six SF recordings (`com_SF_ce996`–`ce1001`) measure bilingual accuracy. Sh
 Reading notes:
 
 - **Mel-LSD is the metric that carries the Stage 12 → 13 claim.** Held-out is `n = 6` utterances; per-utterance values are in the [Stage 13 report](exp_20_pybot_larynx/STAGE13_NATIVE_MULTILINGUAL_REPORT.md), prefer those over the median when judging variance.
-- **HNR is not a naturalness score.** It measures harmonic-to-noise ratio inside the harmonic band, and a clean deterministic excitation scores high by construction — a wideband autocorrelation estimate of the same output lands far lower. Do not read `15.337` as \"more human than `14.962`\"; listen to the audio instead.
+- **HNR is not a naturalness score.** It measures harmonic-to-noise ratio inside the harmonic band, and a clean deterministic excitation scores high by construction — a wideband autocorrelation estimate of the same output lands far lower. Do not read `15.337` as "more human than `14.962`"; listen to the audio instead.
 
 ---
 
@@ -79,11 +79,11 @@ from exp_20_pybot_larynx.multilingual import synthesize_multilingual_native
 from exp_v14_fluent_zh_tts.eval_v14 import _write_pcm16_wav
 
 wav, ctrl, meta = synthesize_multilingual_native(
-    \"今天用 PyBot 测试 this smooth cross lingual speech，表现非常自然。\",
+    "今天用 PyBot 测试 this smooth cross lingual speech，表现非常自然。",
     seed=2026,
 )
-_write_pcm16_wav(Path(\"out_stage13.wav\"), wav, SR)
-print(meta[\"n_phones_by_lang\"], meta[\"projections\"])  # {'zh': 33, 'en': 27} 0
+_write_pcm16_wav(Path("out_stage13.wav"), wav, SR)
+print(meta["n_phones_by_lang"], meta["projections"])  # {'zh': 33, 'en': 27} 0
 ```
 
 `_write_pcm16_wav` takes a `Path`, not a `str`; passing a string used to fail with `AttributeError`. First call also pays the one-off bank load (~4 s).
