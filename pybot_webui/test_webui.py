@@ -26,6 +26,16 @@ from pybot_webui.server import create_server  # noqa: E402
 from pybot_webui.splitter import detect_lang_tag, normalize_text_for_larynx, split_text  # noqa: E402
 
 
+# The BZNSYP reference clip used by the cloning tests is deliberately not tracked in git
+# (corpus redistribution terms). Tests needing it skip themselves instead of failing on a
+# clean clone; drop the file in place to run the full suite.
+CLONE_SAMPLE_WAV = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
+REQUIRES_CLONE_SAMPLE = unittest.skipUnless(
+    CLONE_SAMPLE_WAV.is_file(),
+    f"needs BZNSYP reference audio, not tracked in git: {CLONE_SAMPLE_WAV}",
+)
+
+
 def _active_rms_db(samples: np.ndarray) -> float:
     arr = np.asarray(samples, dtype=np.float64).ravel()
     pk = float(np.max(np.abs(arr))) if arr.size else 0.0
@@ -164,8 +174,9 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         self.assertEqual(rec.n_en, 0)
         self.assertGreater(rec.n_zh, 0)
 
+    @REQUIRES_CLONE_SAMPLE
     def test_voice_clone_extract_and_crossling_synth(self) -> None:
-        sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
+        sample_path = CLONE_SAMPLE_WAV
         self.assertTrue(sample_path.exists(), f"Missing real speaker sample: {sample_path}")
         wav_bytes = sample_path.read_bytes()
 
@@ -221,8 +232,9 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         finally:
             self.engine.delete_clone_profile(prof.profile_id)
 
+    @REQUIRES_CLONE_SAMPLE
     def test_seeded_clone_repeats_across_clips_and_honors_ab_preset(self) -> None:
-        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
+        sample = CLONE_SAMPLE_WAV
         profile = self.engine.extract_and_save_clone_profile("A/B", [sample.read_bytes()], save_to_disk=False)
         text = "你好，今天有什么新消息？"
         params = {"clone_profile_id": profile.profile_id, "imitation_strength": 0.90, "seed": 42}
@@ -304,8 +316,12 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         self.assertFalse(meta_zh["en_native_source"])
         self.assertFalse(meta_mix["en_native_source"])
 
-        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
-        prof = self.engine.extract_and_save_clone_profile("EN_V9", [sample.read_bytes()], save_to_disk=False)
+        # The routing assertions above stand on their own; only the clone half needs
+        # real reference audio, which is not tracked in git.
+        if not CLONE_SAMPLE_WAV.is_file():
+            self.skipTest(f"clone leg needs BZNSYP reference audio: {CLONE_SAMPLE_WAV}")
+
+        prof = self.engine.extract_and_save_clone_profile("EN_V9", [CLONE_SAMPLE_WAV.read_bytes()], save_to_disk=False)
         try:
             params = {"clone_profile_id": prof.profile_id, "imitation_strength": 0.90, "seed": 42}
             rec_v9 = self.engine.synthesize_segment("One by one the boys were captured.", params, clone_ceiling="release")
@@ -449,7 +465,10 @@ class TestWebUIHttpAPI(unittest.TestCase):
                 self.assertTrue(d_all["ok"])
 
                 # 8. Voice clone HTTP lifecycle (extract -> list -> synthesize -> delete)
-                sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
+                # Needs the untracked reference clip; skip the clone leg on a clean clone.
+                if not CLONE_SAMPLE_WAV.is_file():
+                    return
+                sample_path = CLONE_SAMPLE_WAV
                 b64_wav = base64.b64encode(sample_path.read_bytes()).decode("ascii")
                 ex_code, ex_res = self._http_json(
                     base,
