@@ -15,7 +15,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - `base_voice_policy`（默认 `"auto"`）：`"auto"` 在 `sf_female_s15` 与 `male_s16` 两套清晰主声库间做纯 DSP 路由（确保 M6/M9/M12 默认零回归）；另提供 opt-in `base_policy="auto_multiregister"`（及显式 `"bass" | "baritone" | "alto" | "bright"`）按需启用 `hq_packs/` 中的 Stage 17 四音区 ZH+EN 声库（`zhen_male_{bass,baritone}`, `zhen_female_{alto,bright}`），`ja`/`ko` 始终隔离在 `sf`/`male`。
   - `habit_imitation_strength`（默认 `0.35`，范围 `[0.0, 1.0]`）：透传至 `habit_strength`，调节 `clone/speaking_habit.py`（`SpeakingHabitProfile`）从目标参考抽取的说话习惯迁移强度；`renderer.py` 另提供 opt-in `deep_habit: bool = False`（默认关闭，开启后在 `zh`/`en` 启用 M13 10 分位 F0 CDF、响音/阻塞音时长弹性与动态声门/送气模仿）。
 - **本地克隆档案与外部对标工具链**：`pybot_webui/clone_profiles/*.json` 与 `<stem>_pool.npz`（仅本地，已 `.gitignore`）。`engine.py` 中自动磁盘中文输出校准（`ZhOutputCalibrator`）当前默认关闭，仅显式传入时启用。独立离线外部标尺对标脚本位于 `tools/cloud/`（Kaggle 数据打包与 T4/CPU 云端脚本）与 `tools/bench_external/`（离线裁判评分与无剧透盲听构建，`tools/` 严禁被运行时导入）。
-- **自然度量尺门禁（RULER-R1）**：新的自然度实验开工前后均按 [docs/ruler-r1.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/ruler-r1.md) 的门禁执行；Mel-LSD 只衡量原句还原，不作自然度证据。
+- **自然度量尺门禁（RULER-R1）**：7 把自动量尺均未通过 C1–C4，新的自然度实验按 [docs/ruler-r1.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/ruler-r1.md) 启用 **20 对盲听 A/B（≥ 15/20 胜）** 为正式门禁；UTMOS22 仅作粗粒度退化参考，Mel-LSD 只衡量原句还原。
 
 ## 2. 英文个人档案 CLI（`english_voice.py`）
 
