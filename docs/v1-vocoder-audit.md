@@ -59,10 +59,20 @@
 4. **Stage 10 文本直出挂接 WORLD 合成端未见收益**：
    `stage10_base_world_syn` vs `baseline` 盲听 2/4（50%）、UTMOS22 `-0.090 / -0.126`，说明仅在 Stage 10 预测控制之上替换合成器无法抵消控制侧误差。
 
-## 下一步建议（零新渲染的 V1b 复核）
+## V1b 28 对确认盲听结果（8 句全覆盖）
 
-在改动 `exp_20_pybot_larynx` 任何代码前，建议先复用 V1 已生成的 8 句全量音频构建一页 **V1b 28 对确认盲听**（每组覆盖全部 8 句，`8/8` 时单侧 `p = 0.0039`；且 4 道换边重复题严格排在原题之后）：
+为解决 V1 主实验每组仅 `N = 4`、且有 `3/4` 重复题翻转导致的信度不足，V1b 直接复用 V1 已生成的 32 段音频，构建了 28 对盲听（每组覆盖全部 8 句探针；4 道换边重复题严格排在原题之后），复现脚本见 [tools/naturalness/v1b_confirm.py](../tools/naturalness/v1b_confirm.py) 与 [tools/naturalness/test_v1b_confirm.py](../tools/naturalness/test_v1b_confirm.py)。
 
-1. `pybot_ana_world_syn` vs `pybot_c0`（8 句）：在完全相同的 PyBot 分析控制上复核合成端差距。
-2. `world_c0` vs `pybot_ana_world_syn`（8 句）：在**同一个 WORLD 合成器**上干净隔离 WORLD 分析端 vs PyBot 分析端（避开 `world_to_pybot_control` 适配器伪影）。
-3. `pybot_c0_clean_src` vs `pybot_c0`（8 句）：检验去掉 `synthesize_larynx_v2` 的 LF 相位 / 相位弥散 / jitter / shimmer / `ap_glottal_mod` 是否能追回合成端听感收益。
+- **听审信度**：重复题一致率 **3/4**（仅 `r3`/`p01` 在 `synth_world_vs_pybot` / `LJ005-0193` 出现 1 次翻转），中位答题耗时 **10.5 s/pair**（`10459.0 ms`）。
+
+| Contrast (Target vs Base) | Wins / N | Rate [Wilson 95%] | One-sided p | UTMOS22 Δ |
+|---|---:|---:|---:|---:|
+| synth_world_vs_pybot (`pybot_ana_world_syn` vs `pybot_c0`) | 6/8 | 75% [41%, 93%] | 0.1445 | +0.231 |
+| ana_world_vs_pybot_on_wsyn (`world_c0` vs `pybot_ana_world_syn`) | 1/8 | 12% [2%, 47%] | 0.9961 | +0.858 |
+| clean_src_vs_pybot_c0 (`pybot_c0_clean_src` vs `pybot_c0`) | 6/8 | 75% [41%, 93%] | 0.1445 | +0.103 |
+
+### V1b 工程结论与下一步
+
+1. **PyBot 分析端不是首要瓶颈**：在完全相同的 WORLD 合成器下，人耳 **7/8（88%）偏好 PyBot 分析端**（`world_c0` 对 `pybot_ana_world_syn` 仅 `1/8`，`p_one_sided = 0.9961`），而 UTMOS22 却给 `world_c0` 打了 `+0.858` 的虚高分，彻底证实 V1 中 UTMOS22 对 `world_ana` 的偏好来自 `harvest` 过浊音与 `d4c` 低 `bap[1]` 的评分伪影。
+2. **合成端声源清洁度追平 WORLD 合成端提升**：在完全相同的 PyBot `LarynxControl` 上，`pybot_ana_world_syn` 胜过 `pybot_c0` **6/8（75%）**；而仅关闭 `synthesize_larynx_v2` 的额外声源/相位调制（`pybot_c0_clean_src`：`glottal_mode="zero_phase"`、`phase_dispersion=False`、`ap_glottal_mod=0.0`、`jitter_frac=0`、`shimmer_frac=0`）同样对 `pybot_c0` 取得 **6/8（75%）** 胜率。
+3. **下一步具体工程动作（先离线拆解消融，再过 RULER-R1 20 对门禁）**：在不动运行时代码的前提下，先在离线评测脚本中拆开 `pybot_c0_clean_src` 捆绑的 4 个合成器开关（`zero_phase` vs `parametric_lf`、`phase_dispersion=False`、`ap_glottal_mod=0.0`、`jitter/shimmer=0`），定位起决定作用的单一项/最小组合；若某单一清洁合成组合稳定胜出，再对 `pybot_c0`（并验证 Stage 10 `baseline` 文本直出）做正式 **20 对 RULER-R1 盲听门禁（需 `>= 15/20`）**，通过后再修改 `exp_20_pybot_larynx` 运行时默认参数。

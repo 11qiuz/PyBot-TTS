@@ -201,3 +201,13 @@ python -X utf8 -B -m tools.naturalness.v1_vocoder_audit report
 ```
 
 结论见 [docs/v1-vocoder-audit.md](../../docs/v1-vocoder-audit.md)；单元测试：`python -B -m pytest tools/naturalness/test_v1_vocoder_audit.py -q -p no:cacheprovider`。
+
+复用 V1 现有音频的 V1b 28 对确认盲听（每组覆盖 8 句、重复题严格排在原题之后）：
+
+```powershell
+python -X utf8 -B -m tools.naturalness.v1b_confirm listen --html ..\Downloads\PyBotTTS-V1b-Confirm.html
+python -X utf8 -B -m tools.naturalness.v1b_confirm import ..\Downloads\v1b_confirm_answers.json
+python -X utf8 -B -m tools.naturalness.v1b_confirm report
+```
+
+单元测试：`python -B -m pytest tools/naturalness/test_v1b_confirm.py -q -p no:cacheprovider`。
