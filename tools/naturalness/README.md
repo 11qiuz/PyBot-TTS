@@ -238,3 +238,13 @@ python -X utf8 -B -m tools.naturalness.b1_control_localize
 ```
 
 结论见 [docs/b1-control-localize.md](../../docs/b1-control-localize.md)；单元测试：`python -B -m pytest tools/naturalness/test_b1_control_localize.py -q -p no:cacheprovider`。
+
+复用 B1 / R2 现有音频的 B2a 28 对声源三因子拆解盲听：
+
+```powershell
+python -X utf8 -B -m tools.naturalness.b2a_source_listen listen --html ..\Downloads\PyBotTTS-B2a-Source.html
+python -X utf8 -B -m tools.naturalness.b2a_source_listen import ..\Downloads\b2a_source_answers.json
+python -X utf8 -B -m tools.naturalness.b2a_source_listen report
+```
+
+单元测试：`python -B -m pytest tools/naturalness/test_b2a_source_listen.py -q -p no:cacheprovider`。

@@ -64,7 +64,20 @@
    - **F0 动态范围严重压缩**：平均音高无明显偏差（`-0.24 st`），但 `Std Ratio = 0.552`（音高起伏标准差仅为真人 LJSpeech 的 55%）、`Corr = 0.331`、`RMSE = 4.92 st`。
    - **BAP6 系统性尺度偏低**：元音 `BAP MAE = 0.364`、响音 `0.413`，源于 Stage 10 知识库按 `bap_scale=0.50` 提取（如 `LJ038-0111` 元音均值 `[0.131, 0.311, 0.361, 0.408, 0.458, 0.470]` vs `ref` `bap_scale=1.0` `[0.178, 0.536, 0.670, 0.786, 0.898, 0.909]`）。
 
-## 下一步建议（Route B2）
+## B2a 28 对声源三因子盲听结果（8 句全覆盖）
 
-- **B2a（零新渲染 28 对声源拆解盲听）**：直接复用 `b1_control_localize` 已渲染的 `src_f0_only`、`src_voicing_only` 与 R2 已有 `full_bap` vs `clock`（8 句 × 3 + 4 重复题），查清究竟是 **F0 起伏（0.55×）**、**13.5% 过浊音** 还是 **BAP 尺度** 主导了人耳 `4/4` 对 `full_source` 的偏好，从而给出直接的 Stage 10 声源侧 0-MB 修复。
-- **B2b（主攻 #1 上限：全音素 10-bin 耦合 `log_env` 预测）**：针对全语音段（元音 + 响音 + 阻擦音）连续耦合包络，设计并训练 0-MB 确定性 DSP 10-bin 预测器（不再局限于元音子集或 5-bin 模板）。
+为定位 [RULER-R2](ruler-r2.md) 中人耳 `4/4` 偏好 `full_source` 究竟来自哪一项声源缺陷，B2a 直接复用 B1 与 R2 已有音频构建了 28 对盲听（24 主对 = 8 句 × 3 组 + 4 换边重复题，重复题严格排在原题后 ≥ 4 题），复现脚本见 [tools/naturalness/b2a_source_listen.py](../tools/naturalness/b2a_source_listen.py) 与 [tools/naturalness/test_b2a_source_listen.py](../tools/naturalness/test_b2a_source_listen.py)。
+
+- **听审信度**：重复题一致率 **2/4**（`r0`/`p05` `src_f0_vs_clock` `LJ022-0196` 与 `r1`/`p12` `src_voicing_vs_clock` `LJ040-0037` 发生翻转），中位答题耗时 **10.6 s/pair**（`10597.0 ms`）。
+
+| Contrast (Target vs Base) | Wins / N | Rate [Wilson 95%] | One-sided p | UTMOS22 Δ |
+|---|---:|---:|---:|---:|
+| src_f0_vs_clock (`src_f0_only` vs `clock`) | 4/8 | 50% [22%, 78%] | 0.6367 | -0.096 |
+| src_voicing_vs_clock (`src_voicing_only` vs `clock`) | 3/8 | 38% [14%, 69%] | 0.8555 | -0.289 |
+| src_bap_vs_clock (`full_bap` vs `clock`) | 2/8 | 25% [7%, 59%] | 0.9648 | -0.395 |
+
+### B2a 结论与 Route B2b 聚焦方向
+
+1. **单修任一声源子因子均未带来收益**：`src_f0_only`（4/8）、`src_voicing_only`（3/8）和 `full_bap`（2/8）无一超过 50%，说明 R2 中 `full_source`（4/4）的听感改善同样依赖 **`F0 × voicing × BAP` 三者耦合生效**（例如仅把 `BAP` 提高 `0.36–0.41` 而不消除 `clock` `13.5%` 的语音过浊音，反而让误浊音段更粗糙，`2/8`）；单调其中一个声源旋钮无法换取明确自然度提升。
+2. **局部/单因子修补路线至此全部证伪**：纵观 [RULER-R3](ruler-r3.md)（`full_envelope` `8/8` vs 单修谱形/能量）、B1（`env_speech_only` `100.7%` vs 单修元音/辅音/边界）、[V2](v2-clean-src-ablation.md)（单开关 `≤ 5/8`）与 B2a（单声源 `≤ 4/8`），局部或单因子补丁均无法替代整体控制建模。
+3. **下一步全力投入 B2b（全语音 10-bin 耦合 `log_env` 纯 DSP 预测）**：在冻结 LJSpeech 训练集上构建覆盖**元音 + 响音 + 阻擦音**的全语音 10-bin 耦合 `log_env` 预测器（0-MB 权重、全 64 维倒谱与跨音素边界连续过渡），先做留出集客观评测（包络 RMSE / Mel-LSD / UTMOS22），再在文本直出 Stage 10 时钟上接受正式 20 对 RULER-R1 盲听门禁（`≥ 15/20`）检验。
