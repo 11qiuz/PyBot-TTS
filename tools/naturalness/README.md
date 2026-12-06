@@ -153,3 +153,20 @@ python -X utf8 -B -m tools.naturalness.ruler_r1 report
 ```
 
 结果位于 `samples/ruler_r1/`：`split.json`、`stimuli.json`、`listen_spec.json`、`scores.jsonl`、`human.json`、`report.json` 和 `report.md`。试听页只含不透明的音频编号，编号与刺激的对应关系只写在 `listen_spec.json` 中。门禁规则与结论见 [docs/ruler-r1.md](../../docs/ruler-r1.md)。统计函数的单元测试：`python -B -m pytest tools/naturalness/test_ruler_r1.py -q -p no:cacheprovider`。
+
+## RULER-R2 大因子定位与 M15/M17 盲听摸底
+
+直接复用磁盘上已有的 24 kHz 等响 WAV（`m15_lj_prosody/heldout`、`m17_vowel_trajectory`、`m17_vowel_trajectory/reference_control`），完成：
+1. 8 句 × 14 种因子的 UTMOS22 离线扫描（112 WAV）；
+2. 74 对盲听（`m15:joint` 20 对正式门禁、`m17:centered` 20 对正式门禁（排除 R1 听过的 2 句）、6 组大因子定位共 28 对、6 对左右互换重复题）。
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.ruler_r2_diag utmos
+python -X utf8 -B -m tools.naturalness.ruler_r2_diag listen --html ..\Downloads\PyBotTTS-R2-DiagGate.html
+python -X utf8 -B -m tools.naturalness.ruler_r2_diag import ..\Downloads\ruler_r2_answers.json
+python -X utf8 -B -m tools.naturalness.ruler_r2_diag report
+```
+
+结论见 [docs/ruler-r2.md](../../docs/ruler-r2.md)；单元测试：`python -B -m pytest tools/naturalness/test_ruler_r2_diag.py -q -p no:cacheprovider`。
