@@ -261,3 +261,14 @@ python -X utf8 -B -m tools.naturalness.b2b_env10 eval
 ```
 
 结论见 [docs/b2b-env10.md](../../docs/b2b-env10.md)；单元测试：`python -B -m pytest tools/naturalness/test_b2b_env10.py -q -p no:cacheprovider`。
+
+正式 20 句冻结留出集盲听门禁（`b2b_high_resid` vs `baseline`，结果见 [docs/b2b-env10.md](../../docs/b2b-env10.md)）：
+
+```powershell
+python -X utf8 -B -m tools.naturalness.b2b_gate20 run
+python -X utf8 -B -m tools.naturalness.b2b_gate20 listen --html ..\Downloads\PyBotTTS-B2b-Gate20.html
+python -X utf8 -B -m tools.naturalness.b2b_gate20 import ..\Downloads\b2b_gate20_answers.json
+python -X utf8 -B -m tools.naturalness.b2b_gate20 report
+```
+
+单元测试：`python -B -m pytest tools/naturalness/test_b2b_gate20.py -q -p no:cacheprovider`。
