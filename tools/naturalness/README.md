@@ -114,3 +114,42 @@ python -X utf8 -B -m tools.naturalness.m18_study text `
 ```
 
 `oracle` 与 `score` 支持 `--batch 4` 并从已完成的句子继续。结果和 WAV 存于 `samples/m18_unvoiced_events/`，真人时钟对照位于 `same_clock/`。`text` 使用冻结的岭回归参数和现有发声底座。`quality` 与 `speaker` 使用本地缓存的评测模型。
+
+## RULER-R1 自然度量尺校准
+
+在开展新的 M 系列实验之前，先检验各把候选量尺能否反映"单独听新句像不像真人"。固定 LJSpeech 同一位读者，生成三组刺激：
+
+- **构造阶梯**：在真人音素时钟上，把控制量从 C0（α = 0）按 α = ⅓、⅔ 逐步混合到文本底座（α = 1），共 20 句。
+- **重读对**：同一读者对同一文本的两遍真人朗读，加上该文本的纯文本底座。
+- **种子复测**：同一底座用 4 个不同种子分别渲染。
+
+M15–M18 已有的 WAV 只建索引，不重新生成。验收标准事先冻结：
+
+| 标准 | 内容 | 通过线 |
+|---|---|---|
+| C1 | 阶梯单调性：逐句 Spearman ρ 的平均值 | ≥ 0.9 |
+| C2 | 同一文本下，另一遍真人朗读的得分高于纯文本底座 | 胜率 ≥ 90%，且配对差的 95% 区间不含 0 |
+| C3 | 与盲听结果一致；只统计前后答案一致的对 | ≥ 80% |
+| C4 | 在 20 句上的最小可检出差（MDE） | 需能算出 |
+
+评测器装在 `pybot-eval-site` 之后叠加的 `pybot-ruler-site`。运行时代码不导入任何评测包。
+
+```powershell
+# 生成刺激（数字声带；需要 pybot-eval-site 中的 soundfile）
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site'
+python -X utf8 -B -m tools.naturalness.ruler_r1 build
+python -X utf8 -B -m tools.naturalness.ruler_r1 listen --html ..\Downloads\PyBotTTS-R1-Blind.html
+
+# 评分（离线；7 个评测器逐个运行，可断点续跑）
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+foreach ($j in 'mel_lsd','dnsmos_p808','utmos22','distillmos','utmosv2','ecapa','whisper_wer') {
+  python -X utf8 -B -m tools.naturalness.ruler_r1 judge --only $j
+}
+
+# 导入盲听答案并出报告
+python -X utf8 -B -m tools.naturalness.ruler_r1 import ..\Downloads\ruler_r1_answers.json
+python -X utf8 -B -m tools.naturalness.ruler_r1 report
+```
+
+结果位于 `samples/ruler_r1/`：`split.json`、`stimuli.json`、`listen_spec.json`、`scores.jsonl`、`human.json`、`report.json` 和 `report.md`。试听页只含不透明的音频编号，编号与刺激的对应关系只写在 `listen_spec.json` 中。门禁规则与结论见 [docs/ruler-r1.md](../../docs/ruler-r1.md)。统计函数的单元测试：`python -B -m pytest tools/naturalness/test_ruler_r1.py -q -p no:cacheprovider`。
