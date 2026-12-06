@@ -248,3 +248,16 @@ python -X utf8 -B -m tools.naturalness.b2a_source_listen report
 ```
 
 单元测试：`python -B -m pytest tools/naturalness/test_b2a_source_listen.py -q -p no:cacheprovider`。
+
+## B2b 全语音 10-bin 耦合包络预测器
+
+在 `2,647` 条 Stage 10 训练语音上提取全语音 `10 × 64` 耦合倒谱目标，并拟合评测 4 组纯 DSP 10-bin 预测器（同钟 `refclock` 客观误差 + 纯文本端到端 TTS）：
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.b2b_env10 extract --workers 12
+python -X utf8 -B -m tools.naturalness.b2b_env10 eval
+```
+
+结论见 [docs/b2b-env10.md](../../docs/b2b-env10.md)；单元测试：`python -B -m pytest tools/naturalness/test_b2b_env10.py -q -p no:cacheprovider`。
