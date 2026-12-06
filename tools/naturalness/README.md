@@ -226,3 +226,15 @@ python -X utf8 -B -m tools.naturalness.v2_clean_src_ablation report
 ```
 
 结论见 [docs/v2-clean-src-ablation.md](../../docs/v2-clean-src-ablation.md)；单元测试：`python -B -m pytest tools/naturalness/test_v2_clean_src_ablation.py -q -p no:cacheprovider`。
+
+## B1 控制侧区域与声源定位
+
+在 8 句 `m17_vowel_trajectory/reference_control` 探针上拆解 `vowels` / `sonorants` / `obstruents` / `boundaries` / `voiced_frames` 包络交换与 `src_f0_only` / `src_voicing_only` 声源拆分，并统计同钟 `clock` 相对 `ref` 的逐区域控制误差：
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.b1_control_localize
+```
+
+结论见 [docs/b1-control-localize.md](../../docs/b1-control-localize.md)；单元测试：`python -B -m pytest tools/naturalness/test_b1_control_localize.py -q -p no:cacheprovider`。
