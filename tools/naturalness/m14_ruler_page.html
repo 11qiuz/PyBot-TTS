@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyBotTTS 自然度对照</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f5ef;
+  --card: #fff;
+  --ink: #152a28;
+  --muted: #4d605a;
+  --line: #c6d1c8;
+  --active: #086454;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+}
+main { max-width: 920px; padding: 36px 20px 64px; margin: auto; }
+h1 { margin: 0; font-size: clamp(30px, 6vw, 53px); line-height: 1.12; letter-spacing: -.04em; }
+h2 { margin: 3px 0 19px; font-size: clamp(21px, 4vw, 29px); line-height: 1.42; font-weight: 650; }
+p { margin: 8px 0; }
+.muted, .status, .meta { color: var(--muted); }
+.meta, .status, label, .method { font-size: .9rem; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.toolbar { margin: 24px 0 12px; }
+.select-row { margin: 8px 0 18px; }
+#utterance { max-width: 100%; width: min(470px, 100%); }
+.card { background: var(--card); padding: clamp(17px, 4vw, 34px); border: 1px solid var(--line); border-radius: 18px; }
+button, select {
+  font: inherit;
+  background: var(--card);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 11px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--active); }
+button[aria-pressed=true] { background: var(--active); border-color: var(--active); color: white; }
+button:disabled { cursor: default; opacity: .45; }
+audio { width: min(100%, 530px); margin-top: 16px; display: block; }
+.status { min-height: 1.6em; }
+.method { margin-top: 18px; }
+summary { cursor: pointer; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 14px 0 0; padding: 12px; }
+legend { padding: 0 6px; }
+#rating-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+#rating-buttons button { height: 100%; }
+#blind, #export { margin-left: auto; }
+:focus-visible { outline: 2px solid var(--active); outline-offset: 3px; }
+[hidden] { display: none !important; }
+@media (max-width: 460px) {
+  main { padding: 24px 12px 48px; }
+  button, select { font-size: .9rem; }
+  #blind, #export { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>PyBotTTS 自然度对照</h1>
+  <p class="muted">同一句话，六个版本。选一个版本，从句首播放。</p>
+  <div class="row toolbar">
+    <label>语言 <select id="language"><option value="zh">普通话</option><option value="en">英语</option></select></label>
+    <label>句组 <select id="scope"><option value="quick">速听</option><option value="all">全部</option></select></label>
+    <button id="blind" type="button" aria-pressed="false">匿名评分</button>
+    <button id="export" type="button" hidden>导出评分</button>
+  </div>
+  <div class="row select-row">
+    <select id="utterance" aria-label="选择句子"></select>
+    <button id="prev" type="button">上一句</button>
+    <button id="next" type="button">下一句</button>
+  </div>
+  <section class="card" aria-labelledby="prompt">
+    <p id="meta" class="meta"></p>
+    <h2 id="prompt"></h2>
+    <div id="clips" class="row"></div>
+    <audio id="player" controls preload="none"></audio>
+    <p id="status" class="status" role="status"></p>
+    <fieldset id="rating" hidden>
+      <legend>这段话单独听有多像真人在自然地说话？</legend>
+      <p class="muted">同一句可以有几种自然的读法。请按这段声音和说话节奏本身评分。</p>
+      <div id="rating-buttons" class="row"></div>
+      <p id="count" class="muted"></p>
+    </fieldset>
+  </section>
+  <details class="method">
+    <summary>录音来源和评分方法</summary>
+    <p>普通话是 ASCEND 的对话，英语是 CMU ARCTIC 的朗读。真人原录和 C0 使用同一句录音。M12、M14 和 F5-TTS 使用同一目标说话人的其他录音作参考。Piper 使用自身固定音色。</p>
+    <p>所有片段统一成 24 kHz 单声道，并按语音活动段匹配音量，保留句内停顿。匿名模式为每句独立打乱样本顺序。用未听过的句组采分可减少先入印象。</p>
+    <p>想检查原句还原时，可在带系统名的模式切换真人和目标版本，对照具体的音色、重音和停顿。</p>
+  </details>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const data = JSON.parse(document.querySelector('#data').textContent);
+const names = Object.keys(data.systems);
+const el = id => document.getElementById(id);
+const language = el('language');
+const scope = el('scope');
+const picker = el('utterance');
+const player = el('player');
+const scale = ['完全不自然', '明显不自然', '有些合成感', '大体自然', '完全自然'];
+const storageKey = 'PyBotTTS:' + data.schema;
+let saved = {orders: {}, ratings: {}, exposed: {}};
+try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null') || saved; } catch {}
+const persist = () => {
+  try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch {}
+};
+let blind = false;
+let visible = [];
+let item;
+let selected;
+let buttons = [];
+const ratingButtons = scale.map((label, index) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = (index + 1) + ' · ' + label;
+  button.addEventListener('click', () => {
+    if (!blind || !selected) return;
+    saved.ratings[item.key] ??= {};
+    saved.ratings[item.key][selected] = index + 1;
+    persist();
+    update();
+  });
+  el('rating-buttons').append(button);
+  return button;
+});
+
+function shuffled() {
+  const result = names.slice();
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function update() {
+  const ratings = saved.ratings[item.key] || {};
+  for (const [name, button] of buttons) button.setAttribute('aria-pressed', String(name === selected));
+  ratingButtons.forEach((button, i) => {
+    button.disabled = !selected;
+    button.setAttribute('aria-pressed', String(ratings[selected] === i + 1));
+  });
+  el('count').textContent = '本句已评 ' + Object.keys(ratings).length + ' / ' + names.length;
+  el('prev').disabled = picker.selectedIndex === 0;
+  el('next').disabled = picker.selectedIndex === visible.length - 1;
+}
+
+function show() {
+  item = visible[picker.selectedIndex];
+  selected = undefined;
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  el('status').textContent = '';
+  el('meta').textContent = (item.lang === 'zh' ? '普通话' : '英语') + ' · ' + item.speaker + ' · ' + item.uid;
+  el('prompt').textContent = item.text;
+  el('prompt').lang = item.lang === 'zh' ? 'zh-CN' : 'en';
+  const order = blind ? (saved.orders[item.key] ??= shuffled()) : names;
+  persist();
+  buttons = order.map((name, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = blind ? '样本 ' + String.fromCharCode(65 + i) : data.systems[name];
+    button.addEventListener('click', () => {
+      selected = name;
+      if (!blind) {
+        saved.exposed[item.key] = true;
+        persist();
+      }
+      player.src = 'data:audio/flac;base64,' + item.audio[name];
+      el('status').textContent = '';
+      player.play().catch(error => {
+        if (error.name !== 'AbortError') el('status').textContent = '请使用播放器上的播放键。';
+      });
+      update();
+    });
+    return [name, button];
+  });
+  el('clips').replaceChildren(...buttons.map(([, button]) => button));
+  update();
+}
+
+function filter() {
+  visible = data.trials.filter(t => t.lang === language.value && (scope.value === 'all' || t.quick));
+  picker.replaceChildren(...visible.map(t => new Option(t.text, t.key)));
+  show();
+}
+
+language.addEventListener('change', filter);
+scope.addEventListener('change', filter);
+picker.addEventListener('change', show);
+for (const [id, step] of [['prev', -1], ['next', 1]]) {
+  el(id).addEventListener('click', () => { picker.selectedIndex += step; show(); });
+}
+el('blind').addEventListener('click', () => {
+  blind = !blind;
+  el('blind').setAttribute('aria-pressed', String(blind));
+  el('blind').textContent = blind ? '显示系统名' : '匿名评分';
+  el('rating').hidden = !blind;
+  el('export').hidden = !blind;
+  show();
+});
+el('export').addEventListener('click', () => {
+  const samples = Object.entries(saved.ratings).map(([key, ratings]) => ({
+    key, ratings, order: saved.orders[key], heard_labeled: Boolean(saved.exposed[key]),
+  }));
+  const blob = new Blob([JSON.stringify({schema: data.schema, samples}, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'pybottts-nat-01-ratings.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+});
+filter();
+</script>
+</body>
+</html>

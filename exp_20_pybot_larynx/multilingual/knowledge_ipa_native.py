@@ -6,7 +6,7 @@ from functools import lru_cache
 import math
 from pathlib import Path
 from threading import Lock
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 
@@ -669,8 +669,13 @@ def build_multilingual_native_control(
     target_timbre_prior: np.ndarray | None = None,
     prior_weight: float | None = None,
     beam_width: int = 8,
+    diagnostic_unary: Callable[[PhoneEvent, np.ndarray, np.ndarray], np.ndarray] | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
-    """Build native single-speaker multilingual `LarynxControl` in one unified Viterbi DP pass."""
+    """Build native single-speaker multilingual `LarynxControl` in one unified Viterbi DP pass.
+
+    A diagnostic unary scorer may use the retained candidates and their regular costs.
+    The candidate set and the transition costs are shared with normal synthesis.
+    """
     n_fr = len(f0_hz)
     f0_arr = np.asarray(f0_hz, dtype=np.float64).copy()
     voi_arr = np.asarray(voiced, dtype=bool).copy()
@@ -861,6 +866,14 @@ def build_multilingual_native_control(
             vp_list.append(v_kept)
             mid_dist_list.append(dm_kept)
             prior_cost_list.append(tc_kept)
+
+    if diagnostic_unary is not None:
+        for position, index in enumerate(nonpause_indices):
+            current = unary_list[position]
+            costs = diagnostic_unary(events[index], cep_list[position], current)
+            if costs.shape != current.shape or not np.all(np.isfinite(costs)):
+                raise ValueError("Invalid diagnostic cost for the native candidate set")
+            unary_list[position] = costs
 
     n_np = len(nonpause_indices)
     dp: list[np.ndarray] = [unary_list[0].copy()]
