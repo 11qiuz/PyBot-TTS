@@ -1,0 +1,41 @@
+# Metadata + tooling config only.
+#
+# PyBot-TTS is not a pip-installable library yet: `exp_20_pybot_larynx` appends
+# <repo>/legacy to sys.path at import time, so it only resolves when run from a
+# source checkout. Editable installs (`pip install -e .`) happen to work because
+# __file__ still points into the checkout; a real wheel would not.
+#
+# Until the legacy imports are folded in, run everything from the repo root.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pybot-tts"
+version = "0.13.0"
+description = "Zero-neural-weight, deterministic DSP speech synthesis (Mandarin + English) with an explicit acoustic rule engine"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/11qiuz/PyBot-TTS"
+
+[tool.setuptools.packages.find]
+# Deliberately excludes `legacy/`: it is a sys.path shim of historical
+# experiments, not an installable package.
+include = ["exp_20_pybot_larynx*", "pybot_webui*"]
+
+[tool.pytest.ini_options]
+testpaths = ["exp_20_pybot_larynx/tests", "pybot_webui"]
+python_files = ["test_*.py"]
+# Engines are CPU DSP; keep the suite single-process so RTF assertions stay stable.
+addopts = "-p no:cacheprovider"

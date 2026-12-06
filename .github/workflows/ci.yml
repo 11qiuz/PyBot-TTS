@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  engine-tests:
+    name: engine tests (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Voicebanks are ~130 MB of committed blobs. Shallow clone keeps the job
+          # reasonable; switch to LFS or release assets and this can stay as is.
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install runtime deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy scipy
+
+      - name: Byte-compile the whole tree
+        run: python -m compileall -q exp_20_pybot_larynx pybot_webui legacy
+
+      - name: Stage 13 + Stage 10 engine suites
+        run: |
+          python -m unittest \
+            exp_20_pybot_larynx.tests.test_stage13_multilingual \
+            exp_20_pybot_larynx.tests.test_stage10_bilingual \
+            -v
+
+      - name: WebUI suite (clone legs self-skip without the BZNSYP clip)
+        run: python -m unittest pybot_webui.test_webui -v
+
+      # verify_stage10_bilingual and the other verify_stage*.py scripts need
+      # gitignored held-out assets (crossling_data/*.pkl) and are not run here.
