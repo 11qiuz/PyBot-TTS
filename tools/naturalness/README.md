@@ -186,3 +186,18 @@ python -X utf8 -B -m tools.naturalness.ruler_r3_envelope report
 ```
 
 结论见 [docs/ruler-r3.md](../../docs/ruler-r3.md)；单元测试：`python -B -m pytest tools/naturalness/test_ruler_r3_envelope.py -q -p no:cacheprovider`。
+
+## V1 声码器与 C0 上限拆解
+
+使用离线 `pyworld==0.3.5`（仅在 `.venvs\pybot-ruler-site`）在 8 句 `m17_vowel_trajectory/reference_control` 探针上拆解 `PyBot C0 → Human` 的分析端与合成端差异，并检验 Stage 10 文本直出挂接 WORLD 合成端的效果与 24 对盲听页。
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.v1_vocoder_audit run
+python -X utf8 -B -m tools.naturalness.v1_vocoder_audit listen --html ..\Downloads\PyBotTTS-V1-Vocoder.html
+python -X utf8 -B -m tools.naturalness.v1_vocoder_audit import ..\Downloads\v1_vocoder_answers.json
+python -X utf8 -B -m tools.naturalness.v1_vocoder_audit report
+```
+
+结论见 [docs/v1-vocoder-audit.md](../../docs/v1-vocoder-audit.md)；单元测试：`python -B -m pytest tools/naturalness/test_v1_vocoder_audit.py -q -p no:cacheprovider`。
