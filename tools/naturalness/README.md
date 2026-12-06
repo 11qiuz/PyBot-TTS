@@ -211,3 +211,18 @@ python -X utf8 -B -m tools.naturalness.v1b_confirm report
 ```
 
 单元测试：`python -B -m pytest tools/naturalness/test_v1b_confirm.py -q -p no:cacheprovider`。
+
+## V2 清洁声源消融
+
+将 `pybot_c0_clean_src` 中捆绑的 4 个合成器开关拆开做单因子消融（`c0_no_lf`、`c0_no_disp`、`c0_no_apmod`、`c0_no_jitshim`），并检验 Stage 10 文本直出启用清洁声源（`stage10_clean_src` vs `baseline`）的效果与 45 对盲听页。
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.v2_clean_src_ablation run
+python -X utf8 -B -m tools.naturalness.v2_clean_src_ablation listen --html ..\Downloads\PyBotTTS-V2-CleanSrc.html
+python -X utf8 -B -m tools.naturalness.v2_clean_src_ablation import ..\Downloads\v2_clean_src_answers.json
+python -X utf8 -B -m tools.naturalness.v2_clean_src_ablation report
+```
+
+结论见 [docs/v2-clean-src-ablation.md](../../docs/v2-clean-src-ablation.md)；单元测试：`python -B -m pytest tools/naturalness/test_v2_clean_src_ablation.py -q -p no:cacheprovider`。
