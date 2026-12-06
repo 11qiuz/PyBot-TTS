@@ -170,3 +170,19 @@ python -X utf8 -B -m tools.naturalness.ruler_r2_diag report
 ```
 
 结论见 [docs/ruler-r2.md](../../docs/ruler-r2.md)；单元测试：`python -B -m pytest tools/naturalness/test_ruler_r2_diag.py -q -p no:cacheprovider`。
+
+## RULER-R3 整句包络 2×2 拆解
+
+在同一组 8 句 `m17_vowel_trajectory/reference_control` 探针上补齐 `full_level`（`level_all`）、`level_voiced`、`level_unvoiced`，与已有的 `clock`、`full_shape`、`full_envelope` 构成 2×2（谱形 × 逐帧能量）对照与 32 对盲听页。
+
+```powershell
+$env:PYTHONPATH = 'D:\ZaWu\PyBotTTS\.venvs\pybot-eval-site;D:\ZaWu\PyBotTTS\.venvs\pybot-ruler-site'
+$env:HF_HUB_OFFLINE = '1'
+python -X utf8 -B -m tools.naturalness.ruler_r3_envelope build
+python -X utf8 -B -m tools.naturalness.ruler_r3_envelope utmos
+python -X utf8 -B -m tools.naturalness.ruler_r3_envelope listen --html ..\Downloads\PyBotTTS-R3-Envelope.html
+python -X utf8 -B -m tools.naturalness.ruler_r3_envelope import ..\Downloads\ruler_r3_answers.json
+python -X utf8 -B -m tools.naturalness.ruler_r3_envelope report
+```
+
+结论见 [docs/ruler-r3.md](../../docs/ruler-r3.md)；单元测试：`python -B -m pytest tools/naturalness/test_ruler_r3_envelope.py -q -p no:cacheprovider`。
