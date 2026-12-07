@@ -74,6 +74,8 @@ MALE_S16_JA_POOL_PATH = MULTILINGUAL_DIR / "male_s16_ja_pool.npz"
 MALE_S16_KO_POOL_PATH = MULTILINGUAL_DIR / "male_s16_ko_pool.npz"
 MALE_EN_P4_PROFILE_PATH = MULTILINGUAL_DIR / "male_en_p4_en_profile.json"
 MALE_EN_P4_POOL_PATH = MULTILINGUAL_DIR / "male_en_p4_en_pool.npz"
+SF_EN_P4_PROFILE_PATH = MULTILINGUAL_DIR / "sf_en_p4_en_profile.json"
+SF_EN_P4_POOL_PATH = MULTILINGUAL_DIR / "sf_en_p4_en_pool.npz"
 
 _FREQS = rfftfreq(N_FFT, 1.0 / SR)
 _N_BINS = N_FFT // 2 + 1
@@ -192,6 +194,17 @@ def load_male_en_p4_source_profile() -> VoiceCloneProfile:
     return load_male_s16_source_profile("en")
 
 
+@lru_cache(maxsize=2)
+def load_sf_en_p4_source_profile() -> VoiceCloneProfile:
+    """Load pure-English P5 female source profile and voiced pool when installed."""
+    if SF_EN_P4_PROFILE_PATH.is_file():
+        prof = VoiceCloneProfile.from_json(SF_EN_P4_PROFILE_PATH.read_text(encoding="utf-8"))
+        if SF_EN_P4_POOL_PATH.is_file():
+            prof.voiced_pool = load_voiced_pool(SF_EN_P4_POOL_PATH)
+        return prof
+    return load_sf_s13_source_profile("en")
+
+
 def _canonical_base_id(base_id: str | None) -> str:
     low = str(base_id or "sf").strip().lower()
     if low in ("", "sf", "sf_female", "sf_female_s15", "female"):
@@ -217,10 +230,13 @@ def load_base_source_profile(
     *,
     hq_packs_dir: Path | str | None = None,
     use_male_en_p4: bool = False,
+    use_sf_en_p4: bool = False,
 ) -> VoiceCloneProfile:
     """Load language-matched source `VoiceCloneProfile` + voiced pool for a base speaker ID."""
     bid = _canonical_base_id(base_id)
     if bid == "sf":
+        if use_sf_en_p4 and str(lang or "zh").strip().lower() == "en" and SF_EN_P4_PROFILE_PATH.is_file():
+            return load_sf_en_p4_source_profile()
         return load_sf_s13_source_profile(lang)
     if bid == "male":
         if use_male_en_p4 and str(lang or "zh").strip().lower() == "en" and MALE_EN_P4_PROFILE_PATH.is_file():
@@ -745,13 +761,20 @@ def _clone_single_run(
     deep_habit: bool = False,
     clone_f0: bool = True,
     use_male_en_p4: bool = False,
+    use_sf_en_p4: bool = False,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     bid = _canonical_base_id(base_id)
     h_str = float(np.clip(habit_strength, 0.0, 1.0))
     if not is_xling:
         src_prof = (
-            load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-            if use_male_en_p4
+            load_base_source_profile(
+                bid,
+                run_lang,
+                hq_packs_dir=hq_packs_dir,
+                use_male_en_p4=use_male_en_p4,
+                use_sf_en_p4=use_sf_en_p4,
+            )
+            if (use_male_en_p4 or use_sf_en_p4)
             else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
         )
         c_out, eff_ph, clone_meta = apply_clone_to_control(
@@ -802,13 +825,32 @@ def _clone_single_run(
         }
 
     src_pool_prof = (
-        load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-        if use_male_en_p4
+        load_base_source_profile(
+            bid,
+            run_lang,
+            hq_packs_dir=hq_packs_dir,
+            use_male_en_p4=use_male_en_p4,
+            use_sf_en_p4=use_sf_en_p4,
+        )
+        if (use_male_en_p4 or use_sf_en_p4)
         else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
     )
     eff_cfg = cfg
     if bid == "sf":
-        src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
+        if use_sf_en_p4 and run_lang == "en":
+            src_prof = src_pool_prof
+            if cfg == DEFAULT_XLING_CLONE_CONFIG:
+                eff_cfg = dc_replace(
+                    cfg,
+                    use_synth_source_for_xling=True,
+                    strength_scale=0.86,
+                    mel_coral_d0=8,
+                    mel_coral_split_k=12,
+                    mel_coral_alpha_lo=0.05,
+                    mel_coral_alpha_hi=0.72,
+                )
+        else:
+            src_prof = src_pool_prof if bool(cfg.use_synth_source_for_xling) else _load_xling_source_profile(run_lang)
     elif bid.startswith("zhen_"):
         # Per-register ZH+EN calibration anchored against the selected register's source profile/pool.
         src_prof = src_pool_prof
@@ -1066,6 +1108,7 @@ def apply_xling_clone_to_control(
     deep_habit: bool = False,
     clone_f0: bool = True,
     use_male_en_p4: bool = False,
+    use_sf_en_p4: bool = False,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -1089,6 +1132,7 @@ def apply_xling_clone_to_control(
         run_lang = langs_present[0] if langs_present else "zh"
         is_xling = bool(run_lang != enroll_norm) if enroll_norm else bool(run_lang != "zh")
         eff_p4 = bool(use_male_en_p4 and bid == "male" and run_lang == "en")
+        eff_sf_p4 = bool(use_sf_en_p4 and bid == "sf" and run_lang == "en")
         out_ctrl, eff_ph, clone_meta = _clone_single_run(
             ctrl,
             run_lang,
@@ -1104,13 +1148,20 @@ def apply_xling_clone_to_control(
             deep_habit=deep_habit,
             clone_f0=bool(clone_f0),
             use_male_en_p4=eff_p4,
+            use_sf_en_p4=eff_sf_p4,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
         if eff_tier == "hq":
             src_ref = (
-                load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-                if eff_p4
+                load_base_source_profile(
+                    bid,
+                    run_lang,
+                    hq_packs_dir=hq_packs_dir,
+                    use_male_en_p4=eff_p4,
+                    use_sf_en_p4=eff_sf_p4,
+                )
+                if (eff_p4 or eff_sf_p4)
                 else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
             )
             out_ctrl, hq_stage_meta = _apply_hq_stage(

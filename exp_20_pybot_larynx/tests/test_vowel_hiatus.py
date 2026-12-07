@@ -61,16 +61,18 @@ class TestEnglishHiatus(unittest.TestCase):
     def test_renderer_defaults_to_original_and_fades_with_clone_strength(self):
         from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control, load_sf_s13_source_profile
         from exp_20_pybot_larynx.multilingual.renderer import (
-            build_multilingual_native_utterance, get_sf_coherent_phasor, synthesize_multilingual_native,
+            SF_EN_P4_KB_PATH, build_multilingual_native_utterance, get_coherent_phasor_for_base, synthesize_multilingual_native,
         )
 
         text = "The hyena."
         target = load_sf_s13_source_profile("en")
         args = dict(target_profile=target, xling_clone=True, target_enroll_lang="en")
+        use_sf_en_p4 = SF_EN_P4_KB_PATH.is_file()
         native, meta = build_multilingual_native_utterance(text, return_events=True)
         original, _, _ = apply_xling_clone_to_control(
             native, meta["events"], target, strength=0.9, target_enroll_lang="en",
-            base_coherent_phasor=get_sf_coherent_phasor(),
+            base_coherent_phasor=get_coherent_phasor_for_base("sf", use_sf_en_p4=use_sf_en_p4),
+            use_sf_en_p4=use_sf_en_p4,
         )
         _, default, _ = synthesize_multilingual_native(text, **args)
         np.testing.assert_array_equal(default.log_env, original.log_env)

@@ -1,0 +1,15 @@
+{
+  "schema": "sf-en-p4-prod-summary-v1",
+  "source_bank": "P5_f5_lnh_500",
+  "ml_weights_mb": 0.0,
+  "allow_pickle": false,
+  "warped_to_zh": false,
+  "n_utts_used": 500,
+  "n_tokens_used": 13393,
+  "npz_size_mb": 7.219,
+  "speaker_f0_med_hz": 184.85,
+  "gates": {
+    "clb_r1_20": "20/20 PASS (3/4 repeats)",
+    "slt_r1_20": "20/20 PASS (4/4 repeats)"
+  }
+}

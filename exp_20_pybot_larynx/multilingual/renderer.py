@@ -106,6 +106,8 @@ _SF_PHASOR_LOADED: bool = False
 _BASE_PHASOR_CACHE: dict[str, np.ndarray | None] = {}
 MALE_EN_P4_KB_PATH = Path(__file__).resolve().parent / "knowledge_male_en_p4.npz"
 MALE_EN_P4_DRY_PROFILE_PATH = Path(__file__).resolve().parent / "male_en_p4_dry_profile.json"
+SF_EN_P4_KB_PATH = Path(__file__).resolve().parent / "knowledge_sf_en_p4.npz"
+SF_EN_P4_DRY_PROFILE_PATH = Path(__file__).resolve().parent / "sf_en_p4_dry_profile.json"
 _DB_TO_NEPER = 1.0 / NEPER_TO_DB
 _SEAM_DCT18 = dct(np.eye(N_BINS, dtype=np.float64), type=2, norm="ortho", axis=1)[:, :18]
 
@@ -181,15 +183,26 @@ def _is_male_en_p4_kb(kb: MultilingualIPAKnowledge | None) -> bool:
     return bool(kb is not None and MALE_EN_P4_KB_PATH.is_file() and kb is get_sf_native_multilingual_kb(MALE_EN_P4_KB_PATH))
 
 
+def _is_sf_en_p4_kb(kb: MultilingualIPAKnowledge | None) -> bool:
+    """Return True when `kb` is the cached pure-English P5 female acoustic bank."""
+    return bool(kb is not None and SF_EN_P4_KB_PATH.is_file() and kb is get_sf_native_multilingual_kb(SF_EN_P4_KB_PATH))
+
+
 def get_coherent_phasor_for_base(
     base_id: str = "sf",
     *,
     hq_packs_dir: Path | str | None = None,
     use_male_en_p4: bool = False,
+    use_sf_en_p4: bool = False,
 ) -> np.ndarray | None:
     """Load cached harmonic glottal phase spectrum for a base speaker ID (`sf`, `male`, `zhen_*`)."""
     low = str(base_id or "sf").strip().lower()
     if low in ("", "sf", "sf_female", "sf_female_s15", "female"):
+        if use_sf_en_p4 and SF_EN_P4_DRY_PROFILE_PATH.is_file():
+            if "sf_en_p4" not in _BASE_PHASOR_CACHE:
+                prof = VoiceCloneProfile.from_json(SF_EN_P4_DRY_PROFILE_PATH.read_text(encoding="utf-8"))
+                _BASE_PHASOR_CACHE["sf_en_p4"] = prof.reconstruct_coherent_phasor()
+            return _BASE_PHASOR_CACHE["sf_en_p4"]
         return get_sf_coherent_phasor()
     canon = "male" if low in ("male", "male_s16") else str(base_id).strip()
     if canon == "male" and use_male_en_p4 and MALE_EN_P4_DRY_PROFILE_PATH.is_file():
@@ -287,7 +300,10 @@ def _resolve_base_choice(
         return pol_raw, pol_raw, "explicit_knowledge", {}, {}, kb
 
     if pol_low in ("", "sf", "sf_female", "sf_female_s15", "female"):
-        kb = get_default_multilingual_kb()
+        if route_lang == "en" and SF_EN_P4_KB_PATH.is_file():
+            kb = get_sf_native_multilingual_kb(SF_EN_P4_KB_PATH)
+        else:
+            kb = get_default_multilingual_kb()
         if kb is None:
             raise FileNotFoundError(f"Native multilingual KB not found at {SF_NATIVE_KB_PATH}")
         return "sf", "sf_female_s15", "policy_explicit", {}, {}, kb
@@ -305,6 +321,8 @@ def _resolve_base_choice(
     resolved_id = canonical_base_id(decision.base_id)
     if resolved_id == "male" and route_lang == "en" and MALE_EN_P4_KB_PATH.is_file():
         kb = get_sf_native_multilingual_kb(MALE_EN_P4_KB_PATH)
+    elif resolved_id == "sf" and route_lang == "en" and SF_EN_P4_KB_PATH.is_file():
+        kb = get_sf_native_multilingual_kb(SF_EN_P4_KB_PATH)
     else:
         kb = get_multilingual_kb(resolved_id, hq_packs_dir=hq_packs_dir) or get_sf_native_multilingual_kb(decision.kb_path)
     if kb is None:
@@ -1346,6 +1364,7 @@ def build_multilingual_native_utterance(
 
     base_f0 = float(kb.speaker_f0_med_hz)
     use_male_en_p4 = bool(resolved_base == "male" and route_lang == "en" and _is_male_en_p4_kb(kb))
+    use_sf_en_p4 = bool(resolved_base == "sf" and route_lang == "en" and _is_sf_en_p4_kb(kb))
     p_scale = max(0.40, min(2.00, float(pause_scale)))
     sf_cons = load_sf_bilingual_consistency()
     if params is not None:
@@ -1464,8 +1483,14 @@ def build_multilingual_native_utterance(
             src_prof_r = None
             if need_rate_prof or (use_habit and tgt_habit is not None):
                 src_prof_r = (
-                    load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-                    if (use_male_en_p4 and lang == "en")
+                    load_base_source_profile(
+                        resolved_base,
+                        lang,
+                        hq_packs_dir=hq_packs_dir,
+                        use_male_en_p4=use_male_en_p4,
+                        use_sf_en_p4=use_sf_en_p4,
+                    )
+                    if ((use_male_en_p4 or use_sf_en_p4) and lang == "en")
                     else load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir)
                 )
                 if eff_clone_rate is True and target_profile is not None:
@@ -1749,17 +1774,23 @@ def synthesize_multilingual_native(
         clone_rate=eff_clone_rate,
     )
     use_male_en_p4 = bool(resolved_base == "male" and route_lang == "en" and _is_male_en_p4_kb(kb))
+    use_sf_en_p4 = bool(resolved_base == "sf" and route_lang == "en" and _is_sf_en_p4_kb(kb))
     meta["base_id"] = resolved_base
     meta["base_spec_id"] = base_spec_id
     meta["base_policy"] = str(base_policy)
     meta["base_route_reason"] = route_reason
     meta["base_distances"] = route_dists
     meta["base_group_distances"] = route_gdists
-    meta["kb_variant"] = "male_en_p4" if use_male_en_p4 else "default"
+    meta["kb_variant"] = "male_en_p4" if use_male_en_p4 else ("sf_en_p4" if use_sf_en_p4 else "default")
 
     eff_phasor = (
-        get_coherent_phasor_for_base(resolved_base, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-        if use_male_en_p4
+        get_coherent_phasor_for_base(
+            resolved_base,
+            hq_packs_dir=hq_packs_dir,
+            use_male_en_p4=use_male_en_p4,
+            use_sf_en_p4=use_sf_en_p4,
+        )
+        if (use_male_en_p4 or use_sf_en_p4)
         else get_coherent_phasor_for_base(resolved_base, hq_packs_dir=hq_packs_dir)
     )
     if target_profile is not None:
@@ -1787,6 +1818,8 @@ def synthesize_multilingual_native(
             }
             if use_male_en_p4:
                 xling_kw["use_male_en_p4"] = True
+            if use_sf_en_p4:
+                xling_kw["use_sf_en_p4"] = True
             ctrl, eff_c_ph, clone_meta = apply_xling_clone_to_control(
                 source,
                 meta["events"],
@@ -1799,13 +1832,19 @@ def synthesize_multilingual_native(
                 meta.pop("events", None)
         else:
             # Legacy single-exit cloning path (100% backward-compatible when xling_clone=False & base_id='sf')
-            if resolved_base != "sf":
+            if resolved_base != "sf" or use_sf_en_p4:
                 from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
 
                 src_lang_leg = "zh" if (route_lang not in ("zh", "en") or (resolved_base == "male" and not use_male_en_p4)) else route_lang
                 src_prof = (
-                    load_base_source_profile(resolved_base, src_lang_leg, hq_packs_dir=hq_packs_dir, use_male_en_p4=True)
-                    if use_male_en_p4
+                    load_base_source_profile(
+                        resolved_base,
+                        src_lang_leg,
+                        hq_packs_dir=hq_packs_dir,
+                        use_male_en_p4=use_male_en_p4,
+                        use_sf_en_p4=use_sf_en_p4,
+                    )
+                    if (use_male_en_p4 or use_sf_en_p4)
                     else load_base_source_profile(resolved_base, src_lang_leg, hq_packs_dir=hq_packs_dir)
                 )
             elif SF_ZH_PROFILE_PATH.is_file():

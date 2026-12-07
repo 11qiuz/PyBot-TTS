@@ -342,8 +342,8 @@ class TestM5ArticulatoryGMMOT(unittest.TestCase):
 
         tgt = load_sf_s13_source_profile("zh")
         # 1. Cross-lingual English & code-switched zh+en with M5_GMM_OT_CANDIDATE_CONFIG
-        for txt, expected_src in (
-            ("The morning train arrived right on time.", "sf_s13_en"),
+        for txt, expected_srcs in (
+            ("The morning train arrived right on time.", ("sf_s13_en", "sf_s13_en_p4")),
             ("这个 API 的 latency 明显降低了。", None),
         ):
             wav, ctrl, meta = synthesize_multilingual_native(
@@ -358,8 +358,8 @@ class TestM5ArticulatoryGMMOT(unittest.TestCase):
             self.assertTrue(check_wav_sanity(wav, SR, expected_sr=SR)["ok"])
             self.assertTrue(np.all(np.isfinite(ctrl.log_env)))
             self.assertTrue(bool(meta["clone"].get("mel_gmm_ot")))
-            if expected_src is not None:
-                self.assertEqual(meta["clone"]["src_profile_id"], expected_src)
+            if expected_srcs is not None:
+                self.assertIn(meta["clone"]["src_profile_id"], expected_srcs)
 
         # 2. Fallback when tgt.voiced_pool is None:
         #    - profile with codebook falls back to Mel-CORAL OT
