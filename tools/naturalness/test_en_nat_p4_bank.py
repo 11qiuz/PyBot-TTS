@@ -41,8 +41,7 @@ def test_collect_p4_excluded_texts_contains_dev_and_ruler() -> None:
 
 
 def test_prepare_p4_inputs_zero_leakage_and_independent_ref(tmp_path: Path, monkeypatch) -> None:
-    excl = p4.collect_p4_excluded_texts()
-    sample_leaked = next(iter(excl))
+    sample_leaked = load_ruler_r1_cases(speaker="bdl")[0][0]["text"]
 
     wav_5s = _wav_bytes(5.2, 16000)
     fake_aew = [{"file": "aew_leak.wav", "text": sample_leaked, "audio": {"bytes": wav_5s}}]
@@ -74,6 +73,7 @@ def test_prepare_p4_inputs_zero_leakage_and_independent_ref(tmp_path: Path, monk
     monkeypatch.setattr(p4, "_load_aew_parquet_rows", lambda: fake_aew)
     monkeypatch.setattr(p4, "LJS_META_PATH", ljs_meta)
     monkeypatch.setattr(p4, "M15_SPLIT_PATH", m15_sp)
+    excl = p4.collect_p4_excluded_texts()
 
     up_dir = tmp_path / "upload"
     out_root = tmp_path / "out"
