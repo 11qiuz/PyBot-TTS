@@ -1,0 +1,15 @@
+{
+  "schema": "male-en-p4-prod-summary-v1",
+  "source_bank": "P4_f5_aew_500",
+  "ml_weights_mb": 0.0,
+  "allow_pickle": false,
+  "warped_to_zh": false,
+  "n_utts_used": 495,
+  "n_tokens_used": 13907,
+  "npz_size_mb": 7.263,
+  "speaker_f0_med_hz": 114.17,
+  "gates": {
+    "bdl_r1_20": "20/20 PASS (4/4 repeats)",
+    "rms_r1_20": "20/20 PASS (4/4 repeats)"
+  }
+}
