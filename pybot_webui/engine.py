@@ -710,6 +710,8 @@ class LarynxStudioEngine:
                     quality_tier=str(vp.quality_tier),
                     seed=vp.seed,
                     rms_target_db=vp.target_dbfs,
+                    clone_f0=bool(vp.clone_f0),
+                    clone_rate=bool(vp.clone_rate),
                 )
                 spectral_preview = extract_spectral_profile_preview(mod_ctrl, max_frames=16)
             elapsed = time.perf_counter() - t0

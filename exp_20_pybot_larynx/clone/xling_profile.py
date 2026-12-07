@@ -727,6 +727,7 @@ def _clone_single_run(
     habit_strength: float = 0.0,
     hq_packs_dir: Path | str | None = None,
     deep_habit: bool = False,
+    clone_f0: bool = True,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     bid = _canonical_base_id(base_id)
     h_str = float(np.clip(habit_strength, 0.0, 1.0))
@@ -737,7 +738,7 @@ def _clone_single_run(
             src_prof,
             tgt_prof,
             strength=float(strength),
-            clone_f0=True,
+            clone_f0=bool(clone_f0),
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
             ceiling=cfg.ceiling,
@@ -771,6 +772,7 @@ def _clone_single_run(
             **clone_meta,
             "base_id": bid,
             "src_profile_id": src_prof.profile_id,
+            "clone_f0": bool(clone_f0),
             "is_cross_lingual": False,
             "xling_split_lsf": False,
             "mel_coral_ot": mel_coral_applied,
@@ -814,7 +816,7 @@ def _clone_single_run(
         src_prof,
         adapted_tgt,
         strength=eff_s,
-        clone_f0=True,
+        clone_f0=bool(clone_f0),
         clone_glottal=True,
         base_coherent_phasor=base_coherent_phasor,
         ceiling=eff_cfg.ceiling,
@@ -827,7 +829,7 @@ def _clone_single_run(
             src_prof,
             tgt_nocb,
             strength=eff_s,
-            clone_f0=True,
+            clone_f0=bool(clone_f0),
             clone_glottal=True,
             base_coherent_phasor=base_coherent_phasor,
             ceiling=eff_cfg.ceiling,
@@ -865,6 +867,7 @@ def _clone_single_run(
         **clone_meta,
         "base_id": bid,
         "src_profile_id": src_prof.profile_id,
+        "clone_f0": bool(clone_f0),
         "is_cross_lingual": True,
         "xling_split_lsf": split_applied,
         "mel_coral_ot": mel_coral_applied,
@@ -1036,6 +1039,7 @@ def apply_xling_clone_to_control(
     hq_refine_cfg: Any | None = None,
     hq_packs_dir: Path | str | None = None,
     deep_habit: bool = False,
+    clone_f0: bool = True,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -1071,6 +1075,7 @@ def apply_xling_clone_to_control(
             habit_strength=habit_strength,
             hq_packs_dir=hq_packs_dir,
             deep_habit=deep_habit,
+            clone_f0=bool(clone_f0),
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
@@ -1115,6 +1120,7 @@ def apply_xling_clone_to_control(
             habit_strength=habit_strength,
             hq_packs_dir=hq_packs_dir,
             deep_habit=deep_habit,
+            clone_f0=bool(clone_f0),
         )
         out_parts.append((sub_out, 0.0))
         if eff_phasor is base_coherent_phasor and sub_ph is not None:

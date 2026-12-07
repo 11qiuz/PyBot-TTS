@@ -1057,12 +1057,17 @@ def _equalize_language_run_levels(
         w = np.ones(r_len, dtype=np.float64)
         tap = min(int(sp.run_level_taper_frames), max(1, r_len // 3))
         if lt and tap > 1:
-            u = np.linspace(0.0, 1.0, tap)
-            w[:tap] *= 0.5 * (1.0 - np.cos(math.pi * u))
+            tap_l = min(3, tap) if (delta_db > 0.0 and not bool(v_all[ra])) else tap
+            if tap_l > 1:
+                u = np.linspace(0.0, 1.0, tap_l)
+                w[:tap_l] *= 0.5 * (1.0 - np.cos(math.pi * u))
         if rt and tap > 1:
-            u = np.linspace(1.0, 0.0, tap)
-            w[-tap:] *= 0.5 * (1.0 - np.cos(math.pi * u))
-        w_eff = w * np.where(v_all[ra:rb], 1.0, float(sp.run_level_uv_ratio))
+            tap_r = min(3, tap) if (delta_db > 0.0 and not bool(v_all[rb - 1])) else tap
+            if tap_r > 1:
+                u = np.linspace(1.0, 0.0, tap_r)
+                w[-tap_r:] *= 0.5 * (1.0 - np.cos(math.pi * u))
+        eff_uv_ratio = max(float(sp.run_level_uv_ratio), 0.78) if delta_db > 0.0 else float(sp.run_level_uv_ratio)
+        w_eff = w * np.where(v_all[ra:rb], 1.0, eff_uv_ratio)
         ctrl.log_env[ra:rb] = np.clip(ctrl.log_env[ra:rb] + delta_nep * w_eff[:, None], -16.0, 2.5)
 
 
@@ -1165,10 +1170,16 @@ def _bridge_language_seam(
                 d_db_r = np.clip((lvl_mid - frm_db[rv_win]) * w_r, -9.0, 9.0)
                 d_env[rv_win] += (d_db_r * _DB_TO_NEPER)[:, None]
 
-        # 3. Spectral cep[1:k] S-curve transition (skip any seam touching a voiceless obstruent)
+        # 3. Spectral cep[1:k] S-curve transition (skip any seam touching a voiceless obstruent, stop, or affricate)
         cur_info = lookup_ipa_info(e0.ipa)
         nxt_info = lookup_ipa_info(e1.ipa)
-        if (not cur_info.voiceless_obstruent) and (not nxt_info.voiceless_obstruent) and sp.cep_bridge_blend > 0.0:
+        if (
+            (not cur_info.voiceless_obstruent)
+            and (not nxt_info.voiceless_obstruent)
+            and cur_info.manner not in ("stop", "affricate")
+            and nxt_info.manner not in ("stop", "affricate")
+            and sp.cep_bridge_blend > 0.0
+        ):
             hw = max(2, int(sp.cep_bridge_half_w))
             i0 = max(1, bnd_fr - hw)
             i1 = min(n_fr - 1, bnd_fr + hw)
@@ -1256,6 +1267,8 @@ def build_multilingual_native_utterance(
     hq_packs_dir: Path | str | None = None,
     return_events: bool = False,
     seed: int = 2026,
+    clone_f0: bool | None = None,
+    clone_rate: bool | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
     eff_tier = str(quality_tier or "realtime").strip().lower()
@@ -1278,10 +1291,23 @@ def build_multilingual_native_utterance(
         else None
     )
 
+    eff_clone_f0 = (
+        bool(clone_f0)
+        if clone_f0 is not None
+        else (bool(getattr(params, "clone_f0", True)) if params is not None else True)
+    )
+    eff_clone_rate = (
+        clone_rate
+        if clone_rate is not None
+        else (bool(getattr(params, "clone_rate", False)) if params is not None else None)
+    )
     eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
     use_habit = bool(target_profile is not None and eff_habit_str > 1e-4)
+    need_rate_prof = bool(eff_clone_rate is True and target_profile is not None)
     tgt_habit = None
     habit_plan_metas: list[dict[str, Any]] = []
+    if use_habit or need_rate_prof:
+        from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
     if use_habit:
         from exp_20_pybot_larynx.clone.speaking_habit import (
             apply_deep_habit_to_durations,
@@ -1289,7 +1315,6 @@ def build_multilingual_native_utterance(
             apply_quantile_f0_cdf,
             habit_from_voice_profile,
         )
-        from exp_20_pybot_larynx.clone.xling_profile import load_base_source_profile
 
         tgt_habit = habit_from_voice_profile(target_profile)
 
@@ -1419,18 +1444,34 @@ def build_multilingual_native_utterance(
             run_speed = speed
             run_pause = p_scale
             src_habit = None
-            if use_habit and tgt_habit is not None:
+            src_prof_r = None
+            if need_rate_prof or (use_habit and tgt_habit is not None):
                 src_prof_r = load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir)
-                src_habit = habit_from_voice_profile(src_prof_r)
-                plan_h_pre = apply_habit_to_plan(
-                    src_habit,
-                    tgt_habit,
-                    lang=lang,
-                    strength=eff_habit_str,
-                    apply_range_and_declin=False,
-                )
-                run_speed = speed * float(plan_h_pre["speed_scale"])
-                run_pause = p_scale * float(plan_h_pre["pause_scale"])
+                if eff_clone_rate is True and target_profile is not None:
+                    rate_ratio = float(
+                        np.clip(
+                            float(target_profile.syllable_rate_hz) / max(1.0, float(src_prof_r.syllable_rate_hz)),
+                            0.80,
+                            1.25,
+                        )
+                    )
+                    base_pause = max(40.0, float(getattr(src_prof_r, "mean_pause_ms", 120.0) or 120.0))
+                    tgt_pause = float(getattr(target_profile, "mean_pause_ms", base_pause) or base_pause)
+                    pause_ratio = float(np.clip(tgt_pause / base_pause, 0.72, 1.45)) if tgt_pause > 10.0 else 1.0
+                    run_speed = float(np.clip(speed * rate_ratio, 0.60, 1.60))
+                    run_pause = float(np.clip(p_scale * pause_ratio, 0.40, 2.00))
+                if use_habit and tgt_habit is not None:
+                    src_habit = habit_from_voice_profile(src_prof_r)
+                    if eff_clone_rate is None:
+                        plan_h_pre = apply_habit_to_plan(
+                            src_habit,
+                            tgt_habit,
+                            lang=lang,
+                            strength=eff_habit_str,
+                            apply_range_and_declin=False,
+                        )
+                        run_speed = speed * float(plan_h_pre["speed_scale"])
+                        run_pause = p_scale * float(plan_h_pre["pause_scale"])
 
             r_evs, r_f0, r_voi = fe.plan_run(
                 payload,
@@ -1454,25 +1495,29 @@ def build_multilingual_native_utterance(
                         dc_replace(e, start_fr=int(e.start_fr) - cur_fr, end_fr=int(e.end_fr) - cur_fr)
                         for e in r_evs
                     ]
-                    r_evs_adj_local, deep_dur_meta = apply_deep_habit_to_durations(
-                        ev_local,
-                        src_habit,
-                        tgt_habit,
-                        lang=lang,
-                        strength=eff_habit_str,
-                        apply_global_rate=False,
-                    )
-                    r_f0, r_voi = _resample_run_f0_to_events(r_f0, r_voi, ev_local, r_evs_adj_local)
-                    r_f0, deep_cdf_meta = apply_quantile_f0_cdf(
-                        r_f0,
-                        r_voi,
-                        src_habit,
-                        tgt_habit,
-                        lang=lang,
-                        strength=eff_habit_str,
-                        events=r_evs_adj_local,
-                        preserve_median=True,
-                    )
+                    if eff_clone_rate is not False:
+                        r_evs_adj_local, deep_dur_meta = apply_deep_habit_to_durations(
+                            ev_local,
+                            src_habit,
+                            tgt_habit,
+                            lang=lang,
+                            strength=eff_habit_str,
+                            apply_global_rate=False,
+                        )
+                        r_f0, r_voi = _resample_run_f0_to_events(r_f0, r_voi, ev_local, r_evs_adj_local)
+                    else:
+                        r_evs_adj_local = ev_local
+                    if eff_clone_f0:
+                        r_f0, deep_cdf_meta = apply_quantile_f0_cdf(
+                            r_f0,
+                            r_voi,
+                            src_habit,
+                            tgt_habit,
+                            lang=lang,
+                            strength=eff_habit_str,
+                            events=r_evs_adj_local,
+                            preserve_median=True,
+                        )
                     r_evs = [
                         dc_replace(e, start_fr=int(e.start_fr) + cur_fr, end_fr=int(e.end_fr) + cur_fr)
                         for e in r_evs_adj_local
@@ -1632,6 +1677,8 @@ def synthesize_multilingual_native(
     return_events: bool = False,
     seed: int = 2026,
     rms_target_db: float = -19.5,
+    clone_f0: bool | None = None,
+    clone_rate: bool | None = None,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
     """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
     preserving word-internal English vowel transitions before primary stress.
@@ -1649,6 +1696,16 @@ def synthesize_multilingual_native(
         hq_packs_dir=hq_packs_dir,
     )
 
+    eff_clone_f0 = (
+        bool(clone_f0)
+        if clone_f0 is not None
+        else (bool(getattr(params, "clone_f0", True)) if params is not None else True)
+    )
+    eff_clone_rate = (
+        clone_rate
+        if clone_rate is not None
+        else (bool(getattr(params, "clone_rate", False)) if params is not None else None)
+    )
     eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
     need_events = bool(return_events or (target_profile is not None and (xling_clone or eff_habit_str > 1e-4)))
     ctrl, meta = build_multilingual_native_utterance(
@@ -1667,6 +1724,8 @@ def synthesize_multilingual_native(
         hq_packs_dir=hq_packs_dir,
         return_events=need_events,
         seed=seed,
+        clone_f0=eff_clone_f0,
+        clone_rate=eff_clone_rate,
     )
     meta["base_id"] = resolved_base
     meta["base_spec_id"] = base_spec_id
@@ -1700,6 +1759,7 @@ def synthesize_multilingual_native(
                 hq_refine_cfg=hq_refine_cfg,
                 hq_packs_dir=hq_packs_dir,
                 deep_habit=deep_habit,
+                clone_f0=eff_clone_f0,
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
@@ -1721,7 +1781,7 @@ def synthesize_multilingual_native(
                 src_prof,
                 target_profile,
                 strength=float(clone_strength),
-                clone_f0=True,
+                clone_f0=eff_clone_f0,
                 clone_glottal=True,
                 base_coherent_phasor=eff_phasor,
             )
