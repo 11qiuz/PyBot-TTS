@@ -33,7 +33,7 @@ from exp_20_pybot_larynx.clone.profile import (
     load_base_speaker_profile,
     load_en_source_profile,
 )
-from exp_20_pybot_larynx.clone.verify_clone_melcd import _read_wav, _rms_norm
+from exp_20_pybot_larynx.clone.calibration_utils import read_wav_24k as _read_wav, rms_norm as _rms_norm
 from exp_20_pybot_larynx.crossling.en_articulation import (
     VOICELESS_OBSTRUENTS,
     resolve_en_allophone,

@@ -27,7 +27,7 @@ from exp_20_pybot_larynx.clone.unit_selection import (
     dtw_align_real_to_tts,
     plan_zh_spans_and_control,
 )
-from exp_20_pybot_larynx.clone.verify_clone_melcd import _read_wav, _rms_norm
+from exp_20_pybot_larynx.clone.calibration_utils import read_wav_24k as _read_wav, rms_norm as _rms_norm
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.larynx.synth_v2 import analyze_true_harmonic_env
 from exp_20_pybot_larynx.rules import default_stage5_rules

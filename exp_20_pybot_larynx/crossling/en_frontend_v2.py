@@ -103,6 +103,21 @@ EN_V2_OVERRIDES: dict[str, list[str]] = {
     "openai": ["OW1", "P", "AH0", "N", "EY1", "AY1"],
     "chatgpt": ["CH", "AE1", "T", "JH", "IY1", "P", "IY1", "T", "IY1"],
     "nvidia": ["EH0", "N", "V", "IH1", "D", "IY0", "AH0"],
+    "github": ["G", "IH1", "T", "HH", "AH2", "B"],
+}
+
+# Case-sensitive acronym/technical overrides checked before EN_ACRONYM_LEXICON and CMUdict.
+EN_V2_CASE_SENSITIVE_OVERRIDES: dict[str, list[str]] = {
+    "ID": ["AY2", "D", "IY1"],
+    "CV": ["S", "IY2", "V", "IY1"],
+    "AI": ["EY2", "AY1"],
+    "UI": ["Y", "UW2", "AY1"],
+    "UX": ["Y", "UW2", "EH1", "K", "S"],
+    "OS": ["OW2", "EH1", "S"],
+    "DB": ["D", "IY2", "B", "IY1"],
+    "IP": ["AY2", "P", "IY1"],
+    "IO": ["AY2", "OW1"],
+    "OK": ["OW2", "K", "EY1"],
 }
 
 # ~65 English function words subject to weak-form reduction & stress demotion (1 -> 0)
@@ -301,6 +316,28 @@ def rule_en_g2p_v2(word: str) -> list[str]:
     return phones
 
 
+def _is_known_english_token(token: str) -> bool:
+    norm = token.replace("’", "'").strip()
+    if not norm:
+        return True
+    if norm in cf.EN_CASE_SENSITIVE_LEXICON or norm in EN_V2_CASE_SENSITIVE_OVERRIDES:
+        return True
+    if norm.upper() in cf.EN_ACRONYM_LEXICON:
+        return True
+    lower = norm.lower()
+    if lower in EN_V2_OVERRIDES or lower in load_cmudict() or lower in _BASE_FALLBACK_LEXICON:
+        return True
+    return False
+
+
+def _split_unknown_camelcase(token: str) -> list[str]:
+    """Split stuck CamelCase OOV tokens (e.g. 'likeGuangzhou') while keeping known CamelCase whole."""
+    if not re.search(r"[a-z][A-Z]", token) or _is_known_english_token(token):
+        return [token]
+    parts = [p for p in re.split(r"(?<=[a-z])(?=[A-Z])", token) if p]
+    return parts or [token]
+
+
 def resolve_en_word_v2(word: str) -> tuple[list[str], str]:
     """Resolve an English word/compound/version/acronym into `(arpabet_list, source)`."""
     norm = word.replace("’", "'").strip()
@@ -308,6 +345,8 @@ def resolve_en_word_v2(word: str) -> tuple[list[str], str]:
         return [], "empty"
     if norm in cf.EN_CASE_SENSITIVE_LEXICON:
         return list(cf.EN_CASE_SENSITIVE_LEXICON[norm]), "en_case_lexicon"
+    if norm in EN_V2_CASE_SENSITIVE_OVERRIDES:
+        return list(EN_V2_CASE_SENSITIVE_OVERRIDES[norm]), "en_v2_case_override"
     upper = norm.upper()
     if upper in cf.EN_ACRONYM_LEXICON:
         return list(cf.EN_ACRONYM_LEXICON[upper]), "en_acronym"
@@ -620,15 +659,17 @@ def plan_en_v2(
                 for fs0, fs1, fl in all_focus:
                     if not (s1 <= fs0 or s0 >= fs1):
                         f_lvl = max(f_lvl, fl)
-                raw_words.append({
-                    "token": ttext,
-                    "text_span": [s0, s1],
-                    "focus_level": f_lvl,
-                    "is_focused": f_lvl > 0,
-                    "pause_after_ms": 0.0,
-                    "punct_after": "",
-                    "orig_unit": None,
-                })
+                subtokens = _split_unknown_camelcase(ttext) if kind == "en" else [ttext]
+                for sub_i, sub_tok in enumerate(subtokens):
+                    raw_words.append({
+                        "token": sub_tok,
+                        "text_span": [s0, s1],
+                        "focus_level": f_lvl,
+                        "is_focused": f_lvl > 0,
+                        "pause_after_ms": 0.0,
+                        "punct_after": "",
+                        "orig_unit": None,
+                    })
     else:
         units_in = list(text_or_units)
         tok_strs: list[str] = []

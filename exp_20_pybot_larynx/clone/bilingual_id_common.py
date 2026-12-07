@@ -76,8 +76,8 @@ def read_wav_24k(path: str | Path) -> np.ndarray:
 
 def active_region(x: np.ndarray) -> np.ndarray:
     """Trim to the speech span so silence cannot dominate the distance."""
-    from exp_20_pybot_larynx.clone.verify_clone_melcd import _active_slice
-    return _active_slice(np.asarray(x, dtype=np.float64), None, None)
+    from exp_20_pybot_larynx.clone.calibration_utils import active_slice
+    return active_slice(np.asarray(x, dtype=np.float64), None, None)
 
 
 def _mel_filterbank(sr: int = SR, n_fft: int = 1024, n_mels: int = N_MELS) -> np.ndarray:

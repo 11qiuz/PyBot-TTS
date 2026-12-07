@@ -31,6 +31,38 @@ WHISPER_DIR = CACHE_ROOT / "whisper"
 _PUNCT_RE = re.compile(r"[^\w\s]", flags=re.UNICODE)
 _SPACE_RE = re.compile(r"\s+", flags=re.UNICODE)
 
+# Deterministic Traditional -> Simplified character table for dual-reporting CER without
+# changing the locked raw `asr_error` baseline.
+TRAD_TO_SIMP_MAP: dict[int, str] = str.maketrans({
+    "為": "为", "與": "与", "個": "个", "裡": "里", "這": "这", "對": "对", "說": "说",
+    "請": "请", "寫": "写", "語": "语", "腳": "脚", "號": "号", "謝": "谢", "改": "改",
+    "週": "周", "樓": "楼", "開": "开", "還": "还", "錯": "错", "發": "发", "郵": "邮",
+    "點": "点", "決": "决", "腦": "脑", "剛": "刚", "突": "突", "現": "现", "誤": "误",
+    "級": "级", "優": "优", "質": "质", "買": "买", "兩": "两", "麵": "面", "關": "关",
+    "啟": "启", "講": "讲", "聲": "声", "學": "学", "徵": "征", "來": "来", "機": "机",
+    "聽": "听", "應": "应", "鬆": "松", "網": "网", "絡": "络", "環": "环", "穩": "稳",
+    "運": "运", "試": "试", "數": "数", "調": "调", "紹": "绍", "頻": "频", "茲": "兹",
+    "據": "据", "統": "统", "動": "动", "執": "执", "務": "务", "準": "准", "備": "备",
+    "頁": "页", "燈": "灯", "確": "确", "認": "认", "過": "过", "會": "会", "議": "议",
+    "討": "讨", "論": "论", "設": "设", "計": "计", "鐘": "钟", "測": "测", "結": "结",
+    "導": "导", "後": "后", "續": "续", "團": "团", "隊": "队", "載": "载", "進": "进",
+    "錄": "录", "話": "话", "乾": "干", "淨": "净", "實": "实", "參": "参", "達": "达",
+    "預": "预", "體": "体", "驗": "验", "畫": "画", "當": "当", "彎": "弯", "劃": "划",
+    "碼": "码", "線": "线", "電": "电", "萬": "万", "億": "亿", "廣": "广", "東": "东",
+    "嗎": "吗", "麼": "么", "們": "们", "沒": "没", "別": "别", "給": "给", "時": "时",
+    "間": "间", "問": "问", "題": "题", "業": "业", "專": "专", "課": "课", "歡": "欢",
+    "經": "经", "覺": "觉", "氣": "气", "風": "风", "雲": "云", "書": "书", "長": "长",
+    "門": "门", "問": "问", "華": "华", "國": "国", "愛": "爱", "車": "车", "飛": "飞",
+    "見": "见", "視": "视", "頭": "头", "讓": "让", "從": "从", "處": "处", "種": "种",
+    "條": "条", "邊": "边", "總": "总", "樣": "样", "雖": "虽", "難": "难", "離": "离",
+    "點": "点", "雙": "双", "單": "单", "讀": "读", "譯": "译", "變": "变", "響": "响",
+})
+
+
+def to_simplified_zh(text: str) -> str:
+    """Normalize common Traditional Chinese characters into Simplified equivalents."""
+    return str(text or "").translate(TRAD_TO_SIMP_MAP)
+
 
 def load_audio_16k_mono(path: Path | str) -> np.ndarray:
     """Load audio as float32 mono at 16 kHz."""
@@ -88,6 +120,13 @@ def compute_asr_error(ref_text: str, hyp_text: str, lang: str) -> tuple[str, flo
     if not ref_seq:
         return metric, 0.0 if not hyp_seq else 1.0
     return metric, float(_edit_distance(ref_seq, hyp_seq) / float(len(ref_seq)))
+
+
+def compute_asr_error_simp(ref_text: str, hyp_text: str, lang: str) -> tuple[str, float]:
+    """Same as ``compute_asr_error`` with Trad->Simp normalization for ``zh`` and ``mixed``."""
+    if lang in ("zh", "mixed"):
+        return compute_asr_error(to_simplified_zh(ref_text), to_simplified_zh(hyp_text), lang)
+    return compute_asr_error(ref_text, hyp_text, lang)
 
 
 def _bootstrap_ci(values: list[float], *, n_boot: int = 2000, seed: int = 2026) -> tuple[float, float] | None:
@@ -232,15 +271,18 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
             asr_text = ""
             asr_metric = "CER" if lang in ("zh", "ja", "ko", "mixed") else "WER"
             asr_err = float("nan")
+            asr_err_simp = float("nan")
         else:
             asr_text = asr_cache[(wav_p, lang)]
             asr_metric, asr_err = compute_asr_error(ref_text, asr_text, lang)
+            _, asr_err_simp = compute_asr_error_simp(ref_text, asr_text, lang)
 
         out_row = dict(item)
         out_row["spk_sim"] = None if not math.isfinite(spk_sim) else round(spk_sim, 6)
         out_row["asr_text"] = asr_text
         out_row["asr_metric"] = asr_metric
         out_row["asr_error"] = None if not math.isfinite(asr_err) else round(asr_err, 6)
+        out_row["asr_error_simp"] = None if not math.isfinite(asr_err_simp) else round(asr_err_simp, 6)
         scored_items.append(out_row)
 
     # Group summaries per (pipeline, speaker, lang, kind)
@@ -267,6 +309,7 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
     for (pipe, spk, lang, kind), rows in sorted(grouped.items()):
         sims = [float(r["spk_sim"]) for r in rows if r["spk_sim"] is not None]
         errs = [float(r["asr_error"]) for r in rows if r["asr_error"] is not None]
+        errs_simp = [float(r["asr_error_simp"]) for r in rows if r.get("asr_error_simp") is not None]
         sim_ci = _bootstrap_ci(sims)
         err_ci = _bootstrap_ci(errs)
 
@@ -309,6 +352,7 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
                 "spk_sim_ci95": [round(x, 6) for x in sim_ci] if sim_ci else None,
                 "asr_metric": rows[0]["asr_metric"] if rows else None,
                 "asr_error_mean": round(float(np.mean(errs)), 6) if errs else None,
+                "asr_error_simp_mean": round(float(np.mean(errs_simp)), 6) if errs_simp else None,
                 "asr_error_ci95": [round(x, 6) for x in err_ci] if err_ci else None,
                 "gap_closure": round(gap_closure, 6) if gap_closure is not None else None,
                 "gap_closure_ci95": [round(x, 6) for x in gap_ci] if gap_ci else None,

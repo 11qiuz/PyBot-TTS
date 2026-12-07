@@ -13,9 +13,8 @@ import numpy as np
 
 from exp_20_pybot_larynx.clone import bilingual_id_common as data
 from exp_20_pybot_larynx.clone.arctic_spectral_calibration import ArcticCalibration, BroadRegression, StateRegression
-from exp_20_pybot_larynx.clone.probe_arctic_text_calibration import build_model
+from exp_20_pybot_larynx.clone.calibration_utils import build_calibration_model as build_model, rms_norm as _rms_norm
 from exp_20_pybot_larynx.clone.profile import VoiceCloneProfile, extract_clone_profile_from_wavs, load_wav_file_to_24k_mono
-from exp_20_pybot_larynx.clone.verify_clone_melcd import _rms_norm
 from pybot_webui.engine import LarynxStudioEngine
 from pybot_webui.splitter import detect_lang_tag
 

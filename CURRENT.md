@@ -19,7 +19,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 
 ## 2. 英文个人档案 CLI（`english_voice.py`）
 
-- 提供 `enroll` / `render` 子命令，复用 `LarynxStudioEngine` 合成英文参考帧并拟合个人校准模型，当前仍直接依赖 `clone/probe_arctic_text_calibration.py` 的 `build_model` 与 `clone/verify_clone_melcd.py` 的 `_rms_norm`。
+- 提供 `enroll` / `render` 子命令，复用 `LarynxStudioEngine` 合成英文参考帧并拟合个人校准模型，统一使用正式库 `clone/arctic_spectral_calibration.py` 与 `clone/calibration_utils.py`（已与 `probe_*` / `verify_*` 研究脚本完全解耦）。
 
 ## 3. 多语种统一 IPA 管线（`exp_20_pybot_larynx/multilingual/` + `clone/`）
 
@@ -36,16 +36,9 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - `hq_refine.py`：`refine_hq_control` 在 `quality_tier="hq"` 下提供闭环 `Mel[1..7]` 清晰度飘移钳位、`2.5–5 kHz` 反蜂鸣 BAP 下限、`en/ja/ko` `F0` 斜率限幅与逐帧线性功率守恒护栏。
   - **基准对标报告与盲听记录**：[docs/zh-en-ceiling-and-tts-benchmark.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/zh-en-ceiling-and-tts-benchmark.md) 与 [docs/xling-ja-progress.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/xling-ja-progress.md)（含 `voice-cue-19` 至 `voice-cue-22` 盲听入口索引）。
 
-## 4. 生产代码依赖的研究脚本（已知技术债）
+## 4. 研究脚本与正式库解耦状态
 
-AST 闭环中以下 `probe_` / `verify_` / `arctic_` 模块被现役代码引用（尚未抽离为正式库模块）：
-
-- `clone/arctic_spectral_calibration.py` ← `english_voice.py`、`clone/zh_output_calibration.py`
-- `clone/probe_arctic_text_calibration.py` ← `english_voice.py`、`clone/zh_output_calibration.py`（函数内惰性导入）
-- `clone/probe_english_envelope.py`、`clone/probe_studio_en_base_floor.py` ← `clone/zh_output_calibration.py`（函数内惰性导入，拟合阶段使用）
-- `clone/probe_c0_vowel_controls.py`、`clone/probe_english_frication.py`、`clone/probe_english_vowel_rules.py` ← 上述英文校准 probe 传递引用
-- `clone/verify_clone_melcd.py` ← `english_voice.py`、`clone/bilingual_id_common.py`、`clone/prosody_style.py`、`clone/unit_selection.py`、`clone/zh_output_calibration.py`（函数内）
-- `clone/verify_clone_forensics.py`、`clone/verify_studio_pairs.py` ← `probe_*` 传递引用
+已将原现役代码（`english_voice.py`、`clone/zh_output_calibration.py`、`clone/bilingual_id_common.py`、`clone/prosody_style.py`、`clone/unit_selection.py`）对 `probe_*` / `verify_*` 的全部运行期引用抽离至正式库模块 `exp_20_pybot_larynx/clone/calibration_utils.py`（由 `exp_20_pybot_larynx/tests/test_c5_runtime_decoupling.py` 做 AST 闭环零 `probe_*`/`verify_*` 导入与数值等价守护）。原冻结研究脚本按 §6 保持原地不动。
 
 **构建期 / 惰性依赖（非在线合成热路径）**：`rules/prosodic_energy.py` 仅在离线挖掘表函数内导入 `acoustics/build_stage5_knowledge.py`，进而静态传递到 `build_stage2_knowledge.py`、`build_knowledge.py` 与 `stage0_probe.py`。在线推理不会触发该链路。
 

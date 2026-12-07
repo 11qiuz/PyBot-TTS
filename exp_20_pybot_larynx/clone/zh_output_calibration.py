@@ -169,10 +169,13 @@ def prepare_training_example(
     if objective not in ("output", "envelope"):
         raise ValueError(f"Unsupported objective: {objective}")
 
-    from exp_20_pybot_larynx.clone.probe_arctic_text_calibration import output_shape
-    from exp_20_pybot_larynx.clone.probe_english_envelope import alignment_features, frame_map
-    from exp_20_pybot_larynx.clone.probe_studio_en_base_floor import measured_controls
-    from exp_20_pybot_larynx.clone.verify_clone_melcd import _rms_norm
+    from exp_20_pybot_larynx.clone.calibration_utils import (
+        alignment_features,
+        frame_map,
+        measured_controls,
+        output_shape,
+        rms_norm as _rms_norm,
+    )
     from exp_v15_bznsyp_tts.eval_v15 import _dtw_align_path
     from exp_v5_eval.metrics import _mel_filterbank
 
