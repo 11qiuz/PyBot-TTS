@@ -1303,6 +1303,7 @@ def build_multilingual_native_utterance(
     seed: int = 2026,
     clone_f0: bool | None = None,
     clone_rate: bool | None = None,
+    src_profile_override: VoiceCloneProfile | None = None,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Build one unified Stage 13 Native LarynxControl via a single cross-lingual Viterbi pass."""
     eff_tier = str(quality_tier or "realtime").strip().lower()
@@ -1482,17 +1483,20 @@ def build_multilingual_native_utterance(
             src_habit = None
             src_prof_r = None
             if need_rate_prof or (use_habit and tgt_habit is not None):
-                src_prof_r = (
-                    load_base_source_profile(
-                        resolved_base,
-                        lang,
-                        hq_packs_dir=hq_packs_dir,
-                        use_male_en_p4=use_male_en_p4,
-                        use_sf_en_p4=use_sf_en_p4,
+                if src_profile_override is not None:
+                    src_prof_r = src_profile_override
+                else:
+                    src_prof_r = (
+                        load_base_source_profile(
+                            resolved_base,
+                            lang,
+                            hq_packs_dir=hq_packs_dir,
+                            use_male_en_p4=use_male_en_p4,
+                            use_sf_en_p4=use_sf_en_p4,
+                        )
+                        if ((use_male_en_p4 or use_sf_en_p4) and lang == "en")
+                        else load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir)
                     )
-                    if ((use_male_en_p4 or use_sf_en_p4) and lang == "en")
-                    else load_base_source_profile(resolved_base, lang, hq_packs_dir=hq_packs_dir)
-                )
                 if eff_clone_rate is True and target_profile is not None:
                     rate_ratio = float(
                         np.clip(
@@ -1725,21 +1729,60 @@ def synthesize_multilingual_native(
     rms_target_db: float = -19.5,
     clone_f0: bool | None = None,
     clone_rate: bool | None = None,
+    zh_p7_preset: str | None = None,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
     """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
     preserving word-internal English vowel transitions before primary stress.
     """
+    from dataclasses import replace as _dc_replace
+
     eff_tier = str(quality_tier or "realtime").strip().lower()
     if eff_tier not in ("realtime", "hq"):
         raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     route_lang = _infer_route_lang(text, runs_override=runs_override)
-    resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
-        base_policy=base_policy,
-        target_profile=target_profile,
-        knowledge=knowledge,
-        kb_path=kb_path,
-        route_lang=route_lang,
-        hq_packs_dir=hq_packs_dir,
+
+    def _is_pure_zh_utterance(raw_txt: str, r_ov: Sequence[Any] | None, r_lang: str) -> bool:
+        if r_ov is not None:
+            return bool(r_ov) and all(str(lg).strip().lower() == "zh" for lg, _ in r_ov)
+        if r_lang != "zh":
+            return False
+        stripped = re.sub(r"\[[^\]]*\]", "", str(raw_txt or ""))
+        if re.search(r"[A-Za-z]", stripped) or _KANA_RE.search(stripped) or _HANGUL_RE.search(stripped):
+            return False
+        return True
+
+    from exp_20_pybot_larynx.clone.zh_p7_runtime import (
+        ZH_P7_DEFAULT_PRESET,
+        ZH_P7_PRESET_CHOICES,
+        apply_glottal_dynamics_to_ctrl,
+        apply_zh_p7_spectral_to_control,
+        apply_zh_p7_uv_crisp,
+        glottal_dynamics_from_profile,
+        is_zh_p7_ready,
+        load_zh_p7_base_assets,
+        select_zh_p7_base,
+        soft_limit_crest,
+    )
+
+    if zh_p7_preset is not None:
+        eff_p7_preset = str(zh_p7_preset).strip().lower()
+    elif params is not None and hasattr(params, "zh_p7_preset"):
+        eff_p7_preset = str(getattr(params, "zh_p7_preset") or ZH_P7_DEFAULT_PRESET).strip().lower()
+    else:
+        eff_p7_preset = ZH_P7_DEFAULT_PRESET
+    if eff_p7_preset not in ZH_P7_PRESET_CHOICES:
+        eff_p7_preset = ZH_P7_DEFAULT_PRESET
+
+    use_zh_p7 = bool(
+        target_profile is not None
+        and xling_clone
+        and getattr(target_profile, "p7_data", None) is not None
+        and knowledge is None
+        and kb_path is None
+        and (not _is_multiregister_policy(str(base_policy or "sf").strip().lower()))
+        and _is_pure_zh_utterance(text, runs_override, route_lang)
+        and eff_p7_preset != "off"
+        and is_zh_p7_ready()
     )
 
     eff_clone_f0 = (
@@ -1753,48 +1796,180 @@ def synthesize_multilingual_native(
         else (bool(getattr(params, "clone_rate", False)) if params is not None else None)
     )
     eff_habit_str = float(np.clip(habit_strength, 0.0, 1.0))
-    need_events = bool(return_events or (target_profile is not None and (xling_clone or eff_habit_str > 1e-4)))
-    ctrl, meta = build_multilingual_native_utterance(
-        text,
-        knowledge=kb,
-        runs_override=runs_override,
-        params=params,
-        seam_params=seam_params,
-        base_policy=resolved_base,
-        target_profile=target_profile,
-        habit_strength=eff_habit_str,
-        deep_habit=deep_habit,
-        quality_tier=eff_tier,
-        prior_weight=prior_weight,
-        beam_width=beam_width,
-        hq_packs_dir=hq_packs_dir,
-        return_events=need_events,
-        seed=seed,
-        clone_f0=eff_clone_f0,
-        clone_rate=eff_clone_rate,
-    )
-    use_male_en_p4 = bool(resolved_base == "male" and route_lang == "en" and _is_male_en_p4_kb(kb))
-    use_sf_en_p4 = bool(resolved_base == "sf" and route_lang == "en" and _is_sf_en_p4_kb(kb))
-    meta["base_id"] = resolved_base
-    meta["base_spec_id"] = base_spec_id
-    meta["base_policy"] = str(base_policy)
-    meta["base_route_reason"] = route_reason
-    meta["base_distances"] = route_dists
-    meta["base_group_distances"] = route_gdists
-    meta["kb_variant"] = "male_en_p4" if use_male_en_p4 else ("sf_en_p4" if use_sf_en_p4 else "default")
 
-    eff_phasor = (
-        get_coherent_phasor_for_base(
-            resolved_base,
+    p7_route: dict[str, Any] | None = None
+    p7_assets: dict[str, Any] | None = None
+    p7_synth_kw: dict[str, float] | None = None
+    if use_zh_p7:
+        assert target_profile is not None
+        p7_route = select_zh_p7_base(target_profile, base_policy=base_policy)
+        p7_assets = load_zh_p7_base_assets(str(p7_route["bank_name"]))
+        resolved_base = str(p7_route["canon_base"])
+        base_spec_id = str(p7_route["bank_name"])
+        route_reason = "zh_p7_router"
+        route_dists = {bk: float(info["total"]) for bk, info in (p7_route.get("distances") or {}).items()}
+        route_gdists = dict(p7_route.get("distances") or {})
+        kb = p7_assets["kb"]
+
+        params_eff = params
+        rate_comp = float(p7_route.get("rate_comp", 1.0) or 1.0)
+        if (eff_clone_rate is not True) and abs(rate_comp - 1.0) > 1e-4 and params_eff is not None and hasattr(params_eff, "speed"):
+            try:
+                params_eff = _dc_replace(params_eff, speed=float(params_eff.speed) * rate_comp)
+            except TypeError:
+                import copy as _copy
+
+                p_copy = _copy.copy(params_eff)
+                setattr(p_copy, "speed", float(params_eff.speed) * rate_comp)
+                params_eff = p_copy
+
+        ctrl, meta = build_multilingual_native_utterance(
+            text,
+            knowledge=kb,
+            runs_override=runs_override,
+            params=params_eff,
+            seam_params=seam_params,
+            base_policy=resolved_base,
+            target_profile=target_profile,
+            habit_strength=eff_habit_str,
+            deep_habit=deep_habit,
+            quality_tier="realtime",
+            prior_weight=prior_weight,
+            beam_width=beam_width,
             hq_packs_dir=hq_packs_dir,
-            use_male_en_p4=use_male_en_p4,
-            use_sf_en_p4=use_sf_en_p4,
+            return_events=True,
+            seed=seed,
+            clone_f0=eff_clone_f0,
+            clone_rate=eff_clone_rate,
+            src_profile_override=p7_assets["src_prof"],
         )
-        if (use_male_en_p4 or use_sf_en_p4)
-        else get_coherent_phasor_for_base(resolved_base, hq_packs_dir=hq_packs_dir)
-    )
+        use_male_en_p4 = False
+        use_sf_en_p4 = False
+        meta["base_id"] = resolved_base
+        meta["base_spec_id"] = base_spec_id
+        meta["base_policy"] = str(base_policy)
+        meta["base_route_reason"] = route_reason
+        meta["base_distances"] = route_dists
+        meta["base_group_distances"] = route_gdists
+        meta["kb_variant"] = f"zh_p7_{p7_route['bank_name']}"
+        meta["zh_p7_bank"] = str(p7_route["bank_name"])
+        meta["zh_p7_preset"] = eff_p7_preset
+        eff_phasor = p7_assets["base_phasor"]
+    else:
+        resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
+            base_policy=base_policy,
+            target_profile=target_profile,
+            knowledge=knowledge,
+            kb_path=kb_path,
+            route_lang=route_lang,
+            hq_packs_dir=hq_packs_dir,
+        )
+
+        need_events = bool(return_events or (target_profile is not None and (xling_clone or eff_habit_str > 1e-4)))
+        ctrl, meta = build_multilingual_native_utterance(
+            text,
+            knowledge=kb,
+            runs_override=runs_override,
+            params=params,
+            seam_params=seam_params,
+            base_policy=resolved_base,
+            target_profile=target_profile,
+            habit_strength=eff_habit_str,
+            deep_habit=deep_habit,
+            quality_tier=eff_tier,
+            prior_weight=prior_weight,
+            beam_width=beam_width,
+            hq_packs_dir=hq_packs_dir,
+            return_events=need_events,
+            seed=seed,
+            clone_f0=eff_clone_f0,
+            clone_rate=eff_clone_rate,
+        )
+        use_male_en_p4 = bool(resolved_base == "male" and route_lang == "en" and _is_male_en_p4_kb(kb))
+        use_sf_en_p4 = bool(resolved_base == "sf" and route_lang == "en" and _is_sf_en_p4_kb(kb))
+        meta["base_id"] = resolved_base
+        meta["base_spec_id"] = base_spec_id
+        meta["base_policy"] = str(base_policy)
+        meta["base_route_reason"] = route_reason
+        meta["base_distances"] = route_dists
+        meta["base_group_distances"] = route_gdists
+        meta["kb_variant"] = "male_en_p4" if use_male_en_p4 else ("sf_en_p4" if use_sf_en_p4 else "default")
+
+        eff_phasor = (
+            get_coherent_phasor_for_base(
+                resolved_base,
+                hq_packs_dir=hq_packs_dir,
+                use_male_en_p4=use_male_en_p4,
+                use_sf_en_p4=use_sf_en_p4,
+            )
+            if (use_male_en_p4 or use_sf_en_p4)
+            else get_coherent_phasor_for_base(resolved_base, hq_packs_dir=hq_packs_dir)
+        )
+
     if target_profile is not None:
-        if xling_clone:
+        if use_zh_p7 and p7_assets is not None:
+            from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
+
+            raw_ctrl_pre_clone = ctrl.copy()
+            ctrl, eff_c_ph, clone_meta = apply_xling_clone_to_control(
+                ctrl,
+                meta["events"],
+                target_profile,
+                strength=float(clone_strength),
+                target_enroll_lang=target_enroll_lang,
+                base_coherent_phasor=eff_phasor,
+                seam_params=seam_params,
+                cfg=xling_cfg,
+                base_id=resolved_base,
+                habit_strength=eff_habit_str,
+                quality_tier="realtime",
+                deep_habit=deep_habit,
+                clone_f0=eff_clone_f0,
+                src_profile_override=p7_assets["src_prof"],
+            )
+            p7_data = target_profile.p7_data
+            assert p7_data is not None
+            ctrl, p7a_meta = apply_zh_p7_spectral_to_control(
+                raw_ctrl_pre_clone,
+                ctrl,
+                meta["events"],
+                p7_assets["src_stats"],
+                p7_data,
+                strength=float(clone_strength),
+                clone_f0=eff_clone_f0,
+                preset=eff_p7_preset,
+            )
+            glot_raw = p7_data.get("glottal") or glottal_dynamics_from_profile(target_profile)
+            glot_nosub = {**glot_raw, "subharm_strength": 0.0, "creak_prob": 0.0}
+            glot_strength = float(np.clip(float(clone_strength) * (0.85 / 0.90), 0.0, 1.0))
+            ctrl, p7_synth_kw = apply_glottal_dynamics_to_ctrl(
+                ctrl,
+                meta["events"],
+                glot_nosub,
+                strength=glot_strength,
+                clone_f0=eff_clone_f0,
+                apply_f0_declin=False,
+                smooth_boundaries=True,
+                stabilize_loudness=True,
+            )
+            tgt_f0_med = float(glot_nosub.get("f0_med_hz", getattr(target_profile, "f0_median_hz", 160.0)) or 160.0)
+            sub_cap = 0.08 if tgt_f0_med < 145.0 else 0.25
+            rec_sub = min(
+                sub_cap,
+                max(
+                    float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+                    float(p7_synth_kw["subharm_strength"]),
+                ),
+            )
+            clone_meta = {
+                **clone_meta,
+                **p7a_meta,
+                "p73c_glottal": p7_synth_kw,
+                "recommended_subharm_strength": round(float(np.clip(rec_sub, 0.0, sub_cap)), 4),
+            }
+            if not return_events:
+                meta.pop("events", None)
+        elif xling_clone:
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
 
             # The audition and default clone use strength 0.90. Fade the repair at lower strengths.
@@ -1886,10 +2061,21 @@ def synthesize_multilingual_native(
         meta["projections"] = 1
         meta["clone"] = clone_meta
         if xling_clone or eff_habit_str > 1e-4:
-            meta["subharm_strength"] = max(
-                float(meta.get("subharm_strength", 0.0)),
-                float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
-            )
+            if use_zh_p7 and p7_assets is not None:
+                tgt_f0_med_c = float(getattr(target_profile, "f0_median_hz", 160.0) or 160.0)
+                sub_cap_c = 0.08 if tgt_f0_med_c < 145.0 else 0.25
+                meta["subharm_strength"] = min(
+                    sub_cap_c,
+                    max(
+                        float(meta.get("subharm_strength", 0.0)),
+                        float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+                    ),
+                )
+            else:
+                meta["subharm_strength"] = max(
+                    float(meta.get("subharm_strength", 0.0)),
+                    float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+                )
 
     if params is not None:
         try:
@@ -1898,14 +2084,23 @@ def synthesize_multilingual_native(
         except Exception:
             pass
 
-    y = synthesize_larynx_v2(
-        ctrl,
-        glottal_mode="dynamic_coherent",
-        coherent_phasor=eff_phasor,
-        uv_level_boost_db=0.35,
-        subharm_strength=float(meta.get("subharm_strength", 0.0)),
-        seed=seed,
-    )
+    if use_zh_p7 and p7_route is not None:
+        ctrl = apply_zh_p7_uv_crisp(ctrl, float(p7_route.get("uv_crisp_np", 0.0) or 0.0))
+
+    v2_kw: dict[str, Any] = {
+        "glottal_mode": "dynamic_coherent",
+        "coherent_phasor": eff_phasor,
+        "uv_level_boost_db": 0.35,
+        "subharm_strength": float(meta.get("subharm_strength", 0.0)),
+        "seed": seed,
+    }
+    if use_zh_p7 and p7_synth_kw is not None:
+        v2_kw["ap_glottal_mod"] = float(p7_synth_kw["ap_glottal_mod"])
+        v2_kw["coh_mix"] = float(p7_synth_kw["coh_mix"])
+
+    y = synthesize_larynx_v2(ctrl, **v2_kw)
+    if use_zh_p7:
+        y = soft_limit_crest(y)
     arr = np.asarray(y, dtype=np.float64)
     rms = float(np.sqrt(np.mean(arr * arr) + 1e-18))
     if rms > 1e-7:

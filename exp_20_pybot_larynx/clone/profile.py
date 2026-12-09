@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import base64
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from functools import lru_cache
 import hashlib
@@ -848,6 +848,7 @@ class VoiceCloneProfile:
     source_codebook_b64: str = ""
     speaking_habit: dict[str, Any] = field(default_factory=dict)
     voiced_pool: dict[str, Any] | None = field(default=None, repr=False, compare=False)
+    p7_data: dict[str, Any] | None = field(default=None, repr=False, compare=False)
 
     @property
     def voiced_env_mean(self) -> np.ndarray:
@@ -876,8 +877,13 @@ class VoiceCloneProfile:
         return ph / np.maximum(np.abs(ph), 1e-8)
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        d.pop("voiced_pool", None)
+        import copy as _copy
+
+        d = {
+            f.name: _copy.deepcopy(getattr(self, f.name))
+            for f in fields(self)
+            if f.name not in ("voiced_pool", "p7_data")
+        }
         raw_sh = d.get("speaking_habit")
         if isinstance(raw_sh, dict) and raw_sh:
             from exp_20_pybot_larynx.clone.speaking_habit import SpeakingHabitProfile
@@ -980,6 +986,7 @@ class VoiceCloneProfile:
             "syllable_rate_hz": round(self.syllable_rate_hz, 2),
             "effective_bw_hz": round(self.effective_bw_hz, 0),
             "size_bytes": self.serialized_size_bytes(),
+            "p7_ready": bool(self.p7_data is not None),
             "voice_hint": hint,
         }
 

@@ -789,6 +789,15 @@
           <input id="cloneRateChk" type="checkbox" checked />
           匹配语速节奏
         </label>
+        <label class="chk-label" title="Stage P7 零权重中文克隆模式">
+          P7 克隆模式
+          <select id="zhP7PresetSelect">
+            <option value="clean_traj">P7.3.8 清晰轨迹（推荐）</option>
+            <option value="natural_smooth_aw">P7.3.7 稳响度经典</option>
+            <option value="manifold_traj">P7.3.8 高音色流形</option>
+            <option value="off">关闭 P7（传统克隆）</option>
+          </select>
+        </label>
         <button id="exitCloneBtn" class="btn sm" type="button">退出模仿</button>
       </div>
     </div>
@@ -1069,6 +1078,7 @@
       imitation_strength: 0.95,
       clone_f0: true,
       clone_rate: true,
+      zh_p7_preset: "clean_traj",
     },
     segments: [],
     clips: [], // [{clip, selected}]
@@ -1416,10 +1426,17 @@
   function activateCloneProfile(profileId, { silent = false } = {}) {
     const prof = state.cloneProfiles.find((x) => x.profile_id === profileId);
     if (!prof) return;
+    const enableP7Defaults = Boolean(prof.p7_ready) && state.params.engine_mode === "studio";
     state.params = {
       ...state.params,
       preset_id: "female_std",
       clone_profile_id: prof.profile_id,
+      ...(enableP7Defaults ? {
+        engine_mode: "multilingual_s13",
+        clone_rate: false,
+        imitation_strength: 0.90,
+        zh_p7_preset: state.params.zh_p7_preset || "clean_traj",
+      } : {}),
       pitch_shift_st: 0.0,
       vtln_scale: 1.0,
       speed: 1.0,
@@ -1435,7 +1452,8 @@
     renderCloneBar();
     syncKnobsFromState();
     if (!silent) {
-      toast(`已启用模仿音色：${prof.name}（${prof.voice_hint || ""}）`, "ok");
+      const p7Note = prof.p7_ready ? " · Stage P7 零权重高精度中文克隆已就绪" : "";
+      toast(`已启用模仿音色：${prof.name}（${prof.voice_hint || ""}${p7Note}）`, "ok");
     }
   }
 
@@ -1571,6 +1589,9 @@
       $("cloneStrengthVal").textContent = `${pct}%`;
       $("cloneF0Chk").checked = state.params.clone_f0 !== false;
       $("cloneRateChk").checked = Boolean(state.params.clone_rate);
+      if ($("zhP7PresetSelect")) {
+        $("zhP7PresetSelect").value = state.params.zh_p7_preset || "clean_traj";
+      }
     } else {
       tuningBox.style.display = "none";
     }
@@ -1665,6 +1686,9 @@
     $("primaryLangSelect").value = state.params.primary_lang || "auto";
     $("qualityTierSelect").value = state.params.quality_tier || "realtime";
     $("baseVoicePolicySelect").value = state.params.base_voice_policy || "auto";
+    if ($("zhP7PresetSelect")) {
+      $("zhP7PresetSelect").value = state.params.zh_p7_preset || "clean_traj";
+    }
     const hVal = Number(state.params.habit_imitation_strength ?? 0.35);
     $("habitStrengthSlider").value = hVal.toFixed(2);
     $("habitStrengthVal").textContent = hVal.toFixed(2);
@@ -1975,8 +1999,9 @@
       const fmtList = c.spectral_preview && Array.isArray(c.spectral_preview.formants_hz) ? c.spectral_preview.formants_hz : [];
       const fmtBadge = fmtList.length >= 2
         ? `<span class="meta-tag fmt">F1/F2 ${Math.round(fmtList[0])}/${Math.round(fmtList[1])}Hz</span>` : "";
+      const p7Badge = c.zh_p7_bank ? ` · P7:${c.zh_p7_bank}` : "";
       const tierBadge = c.quality_tier
-        ? `<span class="meta-tag">${escapeHtml(c.base_id || "auto")} · ${escapeHtml(c.quality_tier)}${c.deep_habit ? " · 深度习惯" : ""}</span>` : "";
+        ? `<span class="meta-tag">${escapeHtml(c.base_id || "auto")} · ${escapeHtml(c.quality_tier)}${c.deep_habit ? " · 深度习惯" : ""}${escapeHtml(p7Badge)}</span>` : "";
       meta.innerHTML = `
         <span class="lang-pill ${cls}">${ltxt}</span>
         <span class="meta-tag">${escapeHtml(c.preset_name)}</span>
@@ -2367,9 +2392,10 @@
           tilt_db_per_oct: 0.0,
           hoarseness: 0.0,
           pause_scale: 1.0,
-          imitation_strength: 0.95,
+          imitation_strength: 0.90,
           clone_f0: true,
-          clone_rate: true,
+          clone_rate: false,
+          zh_p7_preset: "clean_traj",
         };
         syncKnobsFromState();
         renderCloneBar();
@@ -2409,6 +2435,9 @@
     };
     $("cloneF0Chk").onchange = (e) => { state.params.clone_f0 = Boolean(e.target.checked); };
     $("cloneRateChk").onchange = (e) => { state.params.clone_rate = Boolean(e.target.checked); };
+    if ($("zhP7PresetSelect")) {
+      $("zhP7PresetSelect").onchange = (e) => { state.params.zh_p7_preset = e.target.value; };
+    }
 
     $("glottalModeSelect").onchange = (e) => { state.params.glottal_mode = e.target.value; };
     $("crosslingModeSelect").onchange = (e) => { state.params.crossling_mode = e.target.value; };

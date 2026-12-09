@@ -52,6 +52,13 @@ from exp_20_pybot_larynx.clone.profile import (
     save_voiced_pool,
     voiced_pool_path_for,
 )
+from exp_20_pybot_larynx.clone.zh_p7_runtime import (
+    enroll_zh_p7_speaker,
+    is_zh_p7_ready,
+    load_zh_p7_sidecar,
+    p7_sidecar_path_for,
+    save_zh_p7_sidecar,
+)
 from exp_20_pybot_larynx.clone.zh_output_calibration import ZhOutputCalibrator
 from exp_20_pybot_larynx.larynx.synth import LarynxControl, synthesize_larynx
 from exp_20_pybot_larynx.larynx.synth_v2 import synthesize_larynx_v2
@@ -79,6 +86,8 @@ from pybot_webui.presets import (
     TIMBRE_PATCHES,
     VOICE_PRESETS,
     VoiceParams,
+    ZH_P7_PRESET_CHOICES,
+    ZH_P7_PRESET_METADATA,
 )
 from pybot_webui.splitter import detect_lang_tag
 
@@ -317,6 +326,8 @@ class ClipRecord:
     base_id: str | None = None
     quality_tier: str | None = None
     deep_habit: bool = False
+    zh_p7_bank: str | None = None
+    zh_p7_preset: str | None = None
 
     def to_meta_dict(self) -> dict[str, Any]:
         """Return JSON-serializable metadata (excluding raw audio buffers)."""
@@ -341,6 +352,8 @@ class ClipRecord:
             "base_id": self.base_id,
             "quality_tier": self.quality_tier,
             "deep_habit": self.deep_habit,
+            "zh_p7_bank": self.zh_p7_bank,
+            "zh_p7_preset": self.zh_p7_preset,
         }
 
 
@@ -516,6 +529,7 @@ class LarynxStudioEngine:
                 raw = path.read_text(encoding="utf-8")
                 prof = VoiceCloneProfile.from_json(raw)
                 prof.voiced_pool = load_voiced_pool(voiced_pool_path_for(path))
+                prof.p7_data = load_zh_p7_sidecar(p7_sidecar_path_for(path), prof)
                 loaded.append(prof)
             except Exception:
                 continue
@@ -567,6 +581,11 @@ class LarynxStudioEngine:
             profile_id=profile_id,
             orig_sr_hint=min(orig_srs) if orig_srs else SR,
         )
+        if is_zh_p7_ready():
+            try:
+                prof.p7_data = enroll_zh_p7_speaker(waves, prof)
+            except Exception:
+                prof.p7_data = None
 
         if save_to_disk:
             if not _SAFE_PROFILE_ID_RE.match(prof.profile_id):
@@ -581,6 +600,11 @@ class LarynxStudioEngine:
                 save_voiced_pool(pool_path, prof.voiced_pool)
             elif pool_path.exists():
                 pool_path.unlink()
+            p7_path = p7_sidecar_path_for(out_path)
+            if prof.p7_data is not None:
+                save_zh_p7_sidecar(p7_path, prof.p7_data)
+            elif p7_path.exists():
+                p7_path.unlink()
 
         with self._clone_lock:
             self._clone_profiles[prof.profile_id] = prof
@@ -605,6 +629,9 @@ class LarynxStudioEngine:
             cand_pool = voiced_pool_path_for(cand).resolve()
             if cand_pool.parent == self._clone_dir.resolve() and cand_pool.exists():
                 cand_pool.unlink()
+            cand_p7 = p7_sidecar_path_for(cand).resolve()
+            if cand_p7.parent == self._clone_dir.resolve() and cand_p7.exists():
+                cand_p7.unlink()
         return removed
 
     def status_dict(self) -> dict[str, Any]:
@@ -618,6 +645,9 @@ class LarynxStudioEngine:
             "engine_stage": "stage8" if isinstance(self._kb, AcousticKnowledgeStage7) else ("stage5" if isinstance(self._kb, AcousticKnowledgeStage5) else "stage4"),
             "crossling_engine": "stage9_donor_transfer",
             "multilingual_s13_ready": bool(SF_NATIVE_KB_PATH.is_file()),
+            "zh_p7_ready": bool(is_zh_p7_ready()),
+            "zh_p7_presets": list(ZH_P7_PRESET_CHOICES),
+            "zh_p7_preset_metadata": ZH_P7_PRESET_METADATA,
             "engine_modes": ["studio", "multilingual_s13"],
             "primary_langs": ["auto", "zh", "en", "ja", "ko"],
             "quality_tiers": list(QUALITY_TIER_CHOICES),
@@ -712,6 +742,7 @@ class LarynxStudioEngine:
                     rms_target_db=vp.target_dbfs,
                     clone_f0=bool(vp.clone_f0),
                     clone_rate=bool(vp.clone_rate),
+                    zh_p7_preset=str(vp.zh_p7_preset),
                 )
                 spectral_preview = extract_spectral_profile_preview(mod_ctrl, max_frames=16)
             elapsed = time.perf_counter() - t0
@@ -752,6 +783,8 @@ class LarynxStudioEngine:
                     base_id=applied_base_id,
                     quality_tier=applied_quality_tier,
                     deep_habit=applied_deep_habit,
+                    zh_p7_bank=meta.get("zh_p7_bank"),
+                    zh_p7_preset=meta.get("zh_p7_preset"),
                 )
                 if cid in self._clips:
                     self._clips.move_to_end(cid)

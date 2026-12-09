@@ -142,6 +142,35 @@ BASE_VOICE_POLICY_METADATA: list[dict[str, str]] = [
     },
 ]
 
+ZH_P7_PRESET_CHOICES: tuple[str, ...] = (
+    "clean_traj",
+    "natural_smooth_aw",
+    "manifold_traj",
+    "off",
+)
+ZH_P7_PRESET_METADATA: list[dict[str, str]] = [
+    {
+        "id": "clean_traj",
+        "label": "P7.3.8 清晰轨迹（推荐）",
+        "desc": "0.0 MB 线性声道先验 + LPC-48/cep64 + 微韵律动态 + A计权稳响度",
+    },
+    {
+        "id": "natural_smooth_aw",
+        "label": "P7.3.7 稳响度经典",
+        "desc": "0.0 MB natural_smooth_aw 清晰基线 + 3-bin 清辅音匹配 + 稳响度",
+    },
+    {
+        "id": "manifold_traj",
+        "label": "P7.3.8 高音色流形",
+        "desc": "0.0 MB F1 保护全频谱流形 + 清辅音轨迹增强（更高音色还原度）",
+    },
+    {
+        "id": "off",
+        "label": "关闭 P7（传统克隆）",
+        "desc": "回退到传统 Stage 13/16 零权重克隆路径",
+    },
+]
+
 
 def _clamp(val: Any, key: str, default: float) -> float:
     lo, hi = BOUNDS[key]
@@ -187,6 +216,7 @@ class VoiceParams:
     imitation_strength: float = 0.85
     clone_f0: bool = True
     clone_rate: bool = False
+    zh_p7_preset: str = "clean_traj"
     emotion_mode: str = "auto"
     emotion_intensity: float = 0.75
     stability: float = 0.55
@@ -241,6 +271,10 @@ class VoiceParams:
         if base_voice_policy not in BASE_VOICE_POLICY_CHOICES:
             base_voice_policy = "auto"
 
+        zh_p7_preset = str(merged.get("zh_p7_preset") or "clean_traj").strip().lower()
+        if zh_p7_preset not in ZH_P7_PRESET_CHOICES:
+            zh_p7_preset = "clean_traj"
+
         emo_mode = str(merged.get("emotion_mode") or "auto").strip().lower()
         if emo_mode not in EMOTION_MODE_NAMES:
             emo_mode = "auto"
@@ -294,6 +328,7 @@ class VoiceParams:
             imitation_strength=_clamp(merged.get("imitation_strength", 0.85), "imitation_strength", 0.85),
             clone_f0=bool(merged.get("clone_f0", True)),
             clone_rate=bool(merged.get("clone_rate", False)),
+            zh_p7_preset=zh_p7_preset,
             emotion_mode=emo_mode,
             emotion_intensity=_clamp(merged.get("emotion_intensity", 0.75), "emotion_intensity", 0.75),
             stability=_clamp(merged.get("stability", 0.55), "stability", 0.55),

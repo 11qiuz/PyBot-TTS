@@ -762,21 +762,25 @@ def _clone_single_run(
     clone_f0: bool = True,
     use_male_en_p4: bool = False,
     use_sf_en_p4: bool = False,
+    src_profile_override: VoiceCloneProfile | None = None,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     bid = _canonical_base_id(base_id)
     h_str = float(np.clip(habit_strength, 0.0, 1.0))
     if not is_xling:
-        src_prof = (
-            load_base_source_profile(
-                bid,
-                run_lang,
-                hq_packs_dir=hq_packs_dir,
-                use_male_en_p4=use_male_en_p4,
-                use_sf_en_p4=use_sf_en_p4,
+        if src_profile_override is not None:
+            src_prof = src_profile_override
+        else:
+            src_prof = (
+                load_base_source_profile(
+                    bid,
+                    run_lang,
+                    hq_packs_dir=hq_packs_dir,
+                    use_male_en_p4=use_male_en_p4,
+                    use_sf_en_p4=use_sf_en_p4,
+                )
+                if (use_male_en_p4 or use_sf_en_p4)
+                else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
             )
-            if (use_male_en_p4 or use_sf_en_p4)
-            else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
-        )
         c_out, eff_ph, clone_meta = apply_clone_to_control(
             sub,
             src_prof,
@@ -824,17 +828,20 @@ def _clone_single_run(
             "speaking_habit": habit_meta,
         }
 
-    src_pool_prof = (
-        load_base_source_profile(
-            bid,
-            run_lang,
-            hq_packs_dir=hq_packs_dir,
-            use_male_en_p4=use_male_en_p4,
-            use_sf_en_p4=use_sf_en_p4,
+    if src_profile_override is not None:
+        src_pool_prof = src_profile_override
+    else:
+        src_pool_prof = (
+            load_base_source_profile(
+                bid,
+                run_lang,
+                hq_packs_dir=hq_packs_dir,
+                use_male_en_p4=use_male_en_p4,
+                use_sf_en_p4=use_sf_en_p4,
+            )
+            if (use_male_en_p4 or use_sf_en_p4)
+            else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
         )
-        if (use_male_en_p4 or use_sf_en_p4)
-        else load_base_source_profile(bid, run_lang, hq_packs_dir=hq_packs_dir)
-    )
     eff_cfg = cfg
     if bid == "sf":
         if use_sf_en_p4 and run_lang == "en":
@@ -1109,6 +1116,7 @@ def apply_xling_clone_to_control(
     clone_f0: bool = True,
     use_male_en_p4: bool = False,
     use_sf_en_p4: bool = False,
+    src_profile_override: VoiceCloneProfile | None = None,
 ) -> tuple[LarynxControl, np.ndarray | None, dict[str, Any]]:
     """Apply language-aware cloning (same-lang full V9; cross-lang split-band V5 LSF + Mel-36 LTAS)."""
     from exp_20_pybot_larynx.multilingual.renderer import (
@@ -1149,6 +1157,7 @@ def apply_xling_clone_to_control(
             clone_f0=bool(clone_f0),
             use_male_en_p4=eff_p4,
             use_sf_en_p4=eff_sf_p4,
+            src_profile_override=src_profile_override,
         )
         clone_meta["xling_mode"] = "single_lang_matched"
         clone_meta["run_lang"] = run_lang
