@@ -18,6 +18,8 @@ from tools.naturalness.zh_p7_glottal_rules import (
     extract_glottal_dynamics,
     glottal_dynamics_from_profile,
     smooth_glottal_boundaries,
+    soft_limit_crest,
+    stabilize_syllable_loudness,
 )
 
 
@@ -290,5 +292,65 @@ def test_dark_male_rd_floor_and_subharm_cap() -> None:
     vm = out.voiced & (out.f0_hz > 40.0)
     assert float(np.min(out.rd[vm])) >= 0.96
     assert 0.0 <= kw["subharm_strength"] <= 0.08
+
+
+def test_stabilize_syllable_loudness_compresses_jumps_and_preserves_deadzone_and_pauses() -> None:
+    db_per_np = 20.0 / math.log(10.0)
+    # Part A: +/-10 dB adjacent syllable jump (-5 dB -> +5 dB -> -5 dB -> 0 dB) with pause
+    n_fr = 120
+    ctrl = LarynxControl(
+        f0_hz=np.zeros(n_fr, dtype=np.float64),
+        voiced=np.zeros(n_fr, dtype=bool),
+        log_env=np.full((n_fr, N_BINS), -12.0, dtype=np.float64),
+        bap=np.full((n_fr, N_BAP), 0.10, dtype=np.float64),
+        sr=SR,
+        hop=HOP,
+        n_fft=N_FFT,
+    )
+    spans_db = [(10, 22, -5.0), (26, 38, +5.0), (42, 54, -5.0), (96, 108, 0.0)]
+    for s, e, db_off in spans_db:
+        ctrl.voiced[s:e] = True
+        ctrl.f0_hz[s:e] = 120.0
+        ctrl.log_env[s:e] = -3.0 + db_off / db_per_np
+
+    pause_orig = ctrl.log_env[60:90].copy()
+    st = stabilize_syllable_loudness(ctrl, deadzone_db=2.0, comp_ratio=0.35, max_dev_db=4.5, max_adj_jump_db=4.5)
+    assert np.array_equal(st.log_env[60:90], pause_orig)
+
+    from tools.naturalness.zh_p7_glottal_rules import _AW2
+    l_aw = 10.0 * np.log10(np.sum(np.exp(2.0 * st.log_env) * _AW2[None, :], axis=1) + 1e-18)
+    s_meds = [float(np.median(l_aw[s:e])) for s, e, _ in spans_db]
+    assert abs(s_meds[1] - s_meds[0]) <= 4.501
+    assert abs(s_meds[2] - s_meds[1]) <= 4.501
+
+    # Part B: +/-1.5 dB stress within deadzone=2.0 dB stays completely untouched
+    ctrl_dz = ctrl.copy()
+    for s, e, db_off in [(10, 22, -1.5), (26, 38, 0.0), (42, 54, +1.5), (96, 108, 0.0)]:
+        ctrl_dz.log_env[s:e] = -3.0 + db_off / db_per_np
+    st_dz = stabilize_syllable_loudness(ctrl_dz, deadzone_db=2.0)
+    assert np.allclose(st_dz.log_env, ctrl_dz.log_env)
+
+
+def test_soft_limit_crest_clamps_spike_and_preserves_rms_and_below_knee() -> None:
+    t = np.arange(SR, dtype=np.float64) / float(SR)
+    x = 0.08 * np.sin(math.tau * 220.0 * t)
+    rms_base = float(np.sqrt(np.mean(x * x)))
+    # Inject isolated 21 dB crest factor spike
+    spike_amp = rms_base * (10.0 ** (21.0 / 20.0))
+    x[12000:12004] = spike_amp
+    pre_act_rms = float(np.sqrt(np.mean(x * x)))
+
+    y = soft_limit_crest(x, max_crest_db=14.5, knee_ratio=0.72)
+    post_act_rms = float(np.sqrt(np.mean(y * y)))
+    post_crest_db = 20.0 * math.log10(float(np.max(np.abs(y))) / post_act_rms)
+
+    assert post_crest_db <= 15.0
+    assert abs(20.0 * math.log10(post_act_rms / pre_act_rms)) < 0.2
+    # Below-knee sinusoid away from spike stays preserved (within tiny <0.2 dB global RMS scale)
+    assert np.allclose(y[:8000], x[:8000], rtol=0.025, atol=1e-4)
+    # Signal already below knee is bit-exact untouched
+    y_clean = soft_limit_crest(0.08 * np.sin(math.tau * 220.0 * t), max_crest_db=14.5, knee_ratio=0.72)
+    assert np.array_equal(y_clean, 0.08 * np.sin(math.tau * 220.0 * t))
+
 
 

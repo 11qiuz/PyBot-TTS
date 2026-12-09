@@ -11,6 +11,8 @@ import numpy as np
 from tools.naturalness.zh_p7_phase3_eval import (
     PHASE35_ARMS,
     PHASE36_ARMS,
+    PHASE37_ARMS,
+    PHASE38_ARMS,
     PHASE3_ALL_ARMS,
     audit_audio_realism,
     audit_npz_zero_pickle_and_size,
@@ -18,6 +20,8 @@ from tools.naturalness.zh_p7_phase3_eval import (
     audit_source_modules_zero_ml,
     build_phase35_arms,
     build_phase36_arms,
+    build_phase37_arms,
+    build_phase38_arms,
     build_phase3_arms,
     summarize_phase3_rankings,
 )
@@ -235,6 +239,9 @@ def test_audit_audio_realism_detects_cliff_and_passes_smooth_ref() -> None:
     assert res_ok["drop18"] == 0 and res_ok["drop24"] == 0
     assert abs(res_ok["hi_lo_err_db"]) < 0.05
     assert res_ok["realism_ok"] is True
+    for k in ("crest_db", "para_aw_rng_db", "j6_aw", "syl_aw_sd_db", "loudness_ok"):
+        assert k in res_ok
+    assert res_ok["crest_db"] <= 16.5 and res_ok["loudness_ok"] is True
 
     # Introduce an abrupt 5ms cliff in the middle
     cliff = ref_smooth.copy()
@@ -282,6 +289,85 @@ def test_build_phase36_arms_has_expected_three_arms() -> None:
     nosub = [a for a in arms if a["arm"] == "p736_smooth_no_subharm" and a["speaker"] == "welt"][0]
     tgt_g = nosub["patches"][-1].kw.get("tgt_glottal", nosub["patches"][-1].args[0] if nosub["patches"][-1].args else {})
     assert tgt_g["subharm_strength"] == 0.0
+
+
+def test_build_phase37_arms_preserves_p736_baseline_and_enables_manifold_loudness() -> None:
+    from tools.naturalness.zh_p7_eigenvtract_prior import _P73AEigenPatch
+    from tools.naturalness.zh_p7_glottal_rules import _P73CGlottalPatch
+    import tools.naturalness.zh_p7_phase3_eval as p3
+
+    mod_a = SimpleNamespace(_P73AEigenPatch=_P73AEigenPatch)
+    mod_c = SimpleNamespace(_P73CGlottalPatch=_P73CGlottalPatch)
+
+    tgt_meta, routed, eig_r, glot = {}, {}, {}, {}
+    for sp, ts in p3.TARGET_SPECS.items():
+        tgt_meta[sp] = {**ts, "prof": object(), "wavs": [], "src_stats": {}}
+        routed_bank = "studio_zh_male_500" if sp == "welt" else ts["default_bank"]
+        routed[sp] = {"info": {"bank_name": routed_bank, "base_policy": ts["policy"]}, "patches": [nullcontext()], "src_stats": {}}
+        eig_r[sp] = {"src_stats": {}, "tgt_model": {}, "pair_model": {}}
+        glot[sp] = {"subharm_strength": 0.08, "creak_prob": 0.4}
+    ctx = {
+        "tgt_meta": tgt_meta,
+        "routed_by_sp": routed,
+        "eigen_routed_models": eig_r,
+        "glottal_by_sp": glot,
+        "mod_a": mod_a,
+        "mod_c": mod_c,
+    }
+    arms = build_phase37_arms(ctx)
+    assert {a["arm"] for a in arms} == set(PHASE37_ARMS)
+    assert len(arms) == len(PHASE37_ARMS) * 4
+
+    w_old = [a for a in arms if a["arm"] == "p736_smooth_no_subharm" and a["speaker"] == "welt"][0]
+    w_cln = [a for a in arms if a["arm"] == "p737_clean_loud" and a["speaker"] == "welt"][0]
+    w_tim = [a for a in arms if a["arm"] == "p737_timbre_hi" and a["speaker"] == "welt"][0]
+
+    assert w_old["patches"][-2].preset == "natural_smooth"
+    assert w_old["patches"][-1].stabilize_loudness is False and w_old["patches"][-1].limit_crest is False
+    assert w_cln["patches"][-2].preset == "natural_smooth_aw" and w_cln["patches"][-2].strength_override == 0.90
+    assert w_cln["patches"][-1].stabilize_loudness is True and w_cln["patches"][-1].limit_crest is True
+    assert w_tim["patches"][-2].preset == "manifold_hi" and w_tim["patches"][-2].strength_override == 0.92
+    assert w_tim["patches"][-1].stabilize_loudness is True and w_tim["patches"][-1].limit_crest is True
+
+
+def test_build_phase38_arms_wires_traj_presets_and_clone_rate() -> None:
+    from tools.naturalness.zh_p7_eigenvtract_prior import _P73AEigenPatch
+    from tools.naturalness.zh_p7_glottal_rules import _P73CGlottalPatch
+    import tools.naturalness.zh_p7_phase3_eval as p3
+
+    mod_a = SimpleNamespace(_P73AEigenPatch=_P73AEigenPatch)
+    mod_c = SimpleNamespace(_P73CGlottalPatch=_P73CGlottalPatch)
+
+    tgt_meta, routed, eig_r, glot = {}, {}, {}, {}
+    for sp, ts in p3.TARGET_SPECS.items():
+        tgt_meta[sp] = {**ts, "prof": object(), "wavs": [], "src_stats": {}}
+        routed_bank = "studio_zh_male_500" if sp == "welt" else ts["default_bank"]
+        routed[sp] = {"info": {"bank_name": routed_bank, "base_policy": ts["policy"]}, "patches": [nullcontext()], "src_stats": {}}
+        eig_r[sp] = {"src_stats": {}, "tgt_model": {}, "pair_model": {}}
+        glot[sp] = {"subharm_strength": 0.08, "creak_prob": 0.4}
+    ctx = {
+        "tgt_meta": tgt_meta,
+        "routed_by_sp": routed,
+        "eigen_routed_models": eig_r,
+        "glottal_by_sp": glot,
+        "mod_a": mod_a,
+        "mod_c": mod_c,
+    }
+    arms = build_phase38_arms(ctx)
+    assert {a["arm"] for a in arms} == set(PHASE38_ARMS)
+    assert len(arms) == len(PHASE38_ARMS) * 4
+
+    w_base = [a for a in arms if a["arm"] == "p737_clean_loud" and a["speaker"] == "welt"][0]
+    w_cln = [a for a in arms if a["arm"] == "p738_clean_traj" and a["speaker"] == "welt"][0]
+    w_tim = [a for a in arms if a["arm"] == "p738_timbre_traj" and a["speaker"] == "welt"][0]
+
+    assert w_base["clone_rate"] is False and w_base["patches"][-2].preset == "natural_smooth_aw"
+    assert w_cln["clone_rate"] is False and w_cln["patches"][-2].preset == "clean_traj"
+    assert w_cln["patches"][-2].strength_override == 0.90
+    assert w_cln["patches"][-1].stabilize_loudness is True and w_cln["patches"][-1].limit_crest is True
+    assert w_tim["clone_rate"] is False and w_tim["patches"][-2].preset == "manifold_traj"
+    assert w_tim["patches"][-2].strength_override == 0.92
+    assert w_tim["patches"][-1].stabilize_loudness is True and w_tim["patches"][-1].limit_crest is True
 
 
 

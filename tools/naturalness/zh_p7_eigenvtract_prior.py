@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
+from scipy.ndimage import gaussian_filter1d
 from scipy.signal import resample_poly
 
 from exp_20_pybot_larynx import EXP_DIR, HOP, N_BINS, N_FFT, REPO_ROOT, SR
@@ -79,6 +80,33 @@ FEAT_DIM = CEP_DIM + LSF_DIM  # 111
 GRID_N = 384
 
 _FREQS = np.fft.rfftfreq(N_FFT, 1.0 / SR)
+_UV_CENT_MASK = (_FREQS >= 800.0) & (_FREQS <= 10500.0)
+_UV_CENT_FREQS = _FREQS[_UV_CENT_MASK]
+
+
+def _a_weight_sq(freqs: np.ndarray) -> np.ndarray:
+    """Compute IEC 61672 A-weighting squared gain normalized to 1.0 at 1000 Hz."""
+    f2 = np.square(np.asarray(freqs, dtype=np.float64))
+
+    def _ra(x2: np.ndarray) -> np.ndarray:
+        num = (12194.0 ** 2) * (x2 * x2)
+        den = (x2 + 20.6 ** 2) * np.sqrt((x2 + 107.7 ** 2) * (x2 + 737.9 ** 2)) * (x2 + 12194.0 ** 2)
+        return num / np.maximum(den, 1e-30)
+
+    ra_1k = float(_ra(np.array([1000.0 ** 2], dtype=np.float64))[0])
+    return np.square(_ra(f2) / max(ra_1k, 1e-30))
+
+
+_AW2 = _a_weight_sq(_FREQS)
+
+
+def _uv_centroid_hz(log_env: np.ndarray) -> np.ndarray:
+    """Compute 800-10500 Hz power-weighted spectral centroid (Hz) from `(T, N_BINS)` log-envelopes."""
+    arr = np.asarray(log_env, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr[None, :]
+    pw = np.exp(2.0 * np.clip(arr[:, _UV_CENT_MASK], -16.0, 5.0))
+    return (pw @ _UV_CENT_FREQS) / np.maximum(np.sum(pw, axis=1), 1e-18)
 
 _IPA_TO_CLASS: dict[str, int] = {
     "a": 0, "æ": 0, "aɪ": 0, "aʊ": 1,
@@ -844,33 +872,103 @@ def _solve_eigenvtract_templates(
     }
 
 
-def _extract_voiced_pool_arrays(
+def _desc3(m_sub: np.ndarray) -> np.ndarray:
+    """Compute a 3-point onset/mid/offset summary descriptor `(3*D,)` for a `(L, D)` segment."""
+    arr = np.asarray(m_sub, dtype=np.float64)
+    n = len(arr)
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
+    if n == 1:
+        return np.concatenate([arr[0], arr[0], arr[0]])
+    if n == 2:
+        return np.concatenate([arr[0], 0.5 * (arr[0] + arr[1]), arr[1]])
+    t1 = max(1, n // 3)
+    t2 = min(n - 1, max(t1 + 1, (2 * n) // 3))
+    return np.concatenate([np.mean(arr[:t1], axis=0), np.mean(arr[t1:t2], axis=0), np.mean(arr[t2:], axis=0)])
+
+
+def _resample_seg(arr: np.ndarray, target_len: int) -> np.ndarray:
+    """Resample `(L, ...)` array along time to `target_len` frames via linear interpolation."""
+    src = np.asarray(arr, dtype=np.float64)
+    n = len(src)
+    t_len = max(1, int(target_len))
+    if n == t_len:
+        return src.copy()
+    if n == 1:
+        return np.repeat(src, t_len, axis=0)
+    xp = np.linspace(0.0, 1.0, n)
+    xq = np.linspace(0.0, 1.0, t_len)
+    if src.ndim == 1:
+        return np.interp(xq, xp, src)
+    out = np.empty((t_len, src.shape[1]), dtype=np.float64)
+    for c in range(src.shape[1]):
+        out[:, c] = np.interp(xq, xp, src[:, c])
+    return out
+
+
+def _extract_target_pools_full(
     wavs: list[np.ndarray],
     *,
     max_frames: int = 3500,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    max_uv_frames: int = 2500,
+) -> dict[str, Any]:
     envs_runs: list[np.ndarray] = []
     baps_runs: list[np.ndarray] = []
-    total = 0
+    baps_full_runs: list[np.ndarray] = []
+    uv_runs: list[np.ndarray] = []
+    uv_traj_segs: list[dict[str, np.ndarray]] = []
+    edge_uv_envs: list[np.ndarray] = []
+    f0_voiced_list: list[np.ndarray] = []
+    v_ratios: list[float] = []
+    total_v = 0
+    total_uv = 0
     for w in wavs:
-        le, f0, v, bap = analyze_true_harmonic_env(np.asarray(w, dtype=np.float64), sr=SR)
+        le, f0, v, bap_raw = analyze_true_harmonic_env(np.asarray(w, dtype=np.float64), sr=SR, bap_scale=1.0)
         vm = np.asarray(v, dtype=bool) & (np.asarray(f0, dtype=np.float64) > 40.0)
-        dv = np.diff(np.pad(vm.astype(np.int8), (1, 1)))
-        for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
-            if int(e_i - s_i) < 3:
-                continue
-            envs_runs.append(normalize_env_shared_band(le[s_i:e_i], _FREQS))
-            baps_runs.append(np.clip(bap[s_i:e_i], 0.004, 0.985))
-            total += int(e_i - s_i)
-            if total >= int(max_frames):
-                break
-        if total >= int(max_frames):
-            break
+        if len(vm) > 0:
+            v_ratios.append(float(np.mean(vm)))
+        if np.any(vm):
+            f0_voiced_list.append(np.asarray(f0, dtype=np.float64)[vm])
+        if total_v < int(max_frames):
+            dv = np.diff(np.pad(vm.astype(np.int8), (1, 1)))
+            for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                if int(e_i - s_i) < 3:
+                    continue
+                bap_full_seg = np.clip(bap_raw[s_i:e_i], 0.004, 0.985)
+                bap_half_seg = np.clip(0.50 * bap_full_seg, 0.004, 0.985)
+                envs_runs.append(normalize_env_shared_band(le[s_i:e_i], _FREQS))
+                baps_full_runs.append(bap_full_seg)
+                baps_runs.append(bap_half_seg)
+                total_v += int(e_i - s_i)
+                if total_v >= int(max_frames):
+                    break
+        if len(le) > 0:
+            peak_le = np.max(le, axis=1)
+            uv_thr = max(-11.5, float(np.percentile(peak_le, 30)))
+            uvm = (~vm) & (peak_le > uv_thr)
+            if total_uv < int(max_uv_frames) and np.any(uvm):
+                take_uv = min(int(np.count_nonzero(uvm)), int(max_uv_frames) - total_uv)
+                uv_runs.append(normalize_env_shared_band(le[uvm][:take_uv], _FREQS))
+                total_uv += take_uv
+            uv_thr_traj = max(-11.0, float(np.percentile(peak_le, 25)))
+            uvm_traj = (~vm) & (peak_le > uv_thr_traj)
+            duv = np.diff(np.pad(uvm_traj.astype(np.int8), (1, 1)))
+            for s_i, e_i in zip(np.where(duv == 1)[0], np.where(duv == -1)[0]):
+                if int(e_i - s_i) >= 3:
+                    es = normalize_env_shared_band(le[s_i:e_i], _FREQS)
+                    uv_traj_segs.append({
+                        "env": es,
+                        "mel12": log_env_to_mel_dct(es, n_dim=48, sr=SR)[:, 1:13],
+                        "cent": _uv_centroid_hz(es),
+                    })
+                    if s_i > 0 and vm[s_i - 1]:
+                        edge_uv_envs.append(es[: min(4, len(es))])
 
     if not envs_runs:
         raise RuntimeError("Enrollment audio has no voiced runs >= 3 frames")
     env = np.vstack(envs_runs)[:max_frames]
     bap_pool = np.vstack(baps_runs)[:max_frames]
+    bap_pool_full = np.vstack(baps_full_runs)[:max_frames]
     n_pool = len(env)
     next_idx = np.full(n_pool, -1, dtype=np.int32)
     pos = 0
@@ -881,6 +979,107 @@ def _extract_voiced_pool_arrays(
         if take > 1:
             next_idx[pos : pos + take - 1] = np.arange(pos + 1, pos + take, dtype=np.int32)
         pos += take
+    uv_env_pool = np.vstack(uv_runs)[:max_uv_frames] if uv_runs else np.zeros((0, N_BINS), dtype=np.float64)
+
+    f0_cat = np.concatenate(f0_voiced_list) if f0_voiced_list else np.zeros(0, dtype=np.float64)
+    f0_std_st = float(np.clip(np.std(12.0 * np.log2(f0_cat)), 0.8, 9.0)) if len(f0_cat) >= 8 else 3.0
+    v_ratio = float(np.mean(v_ratios)) if v_ratios else 0.55
+
+    if uv_traj_segs:
+        uv_envs = np.vstack([s["env"] for s in uv_traj_segs])
+        uv_mels = np.vstack([s["mel12"] for s in uv_traj_segs])
+        uv_mu = np.mean(uv_mels, axis=0)
+        uv_sd = np.maximum(np.std(uv_mels, axis=0), 0.05)
+        uv_mz = (uv_mels - uv_mu[None, :]) / uv_sd[None, :]
+        seg_id = np.concatenate([np.full(len(s["env"]), i, dtype=np.int32) for i, s in enumerate(uv_traj_segs)])
+        cent_all = np.concatenate([s["cent"] for s in uv_traj_segs])
+        wins: list[tuple[int, int, np.ndarray]] = []
+        for i, s in enumerate(uv_traj_segs):
+            l_seg = len(s["env"])
+            off = int(np.where(seg_id == i)[0][0])
+            for wl in (4, 8, 14):
+                step = max(1, wl // 3)
+                for a in range(0, max(0, l_seg - wl + 1), step):
+                    wins.append((off + a, off + a + wl, _desc3(uv_mz[off + a : off + a + wl])))
+        if wins:
+            uv_traj_bank: dict[str, Any] = {
+                "envs": uv_envs,
+                "mu": uv_mu,
+                "sd": uv_sd,
+                "win_starts": np.array([w[0] for w in wins], dtype=np.int32),
+                "win_ends": np.array([w[1] for w in wins], dtype=np.int32),
+                "win_descs": np.vstack([w[2] for w in wins]),
+                "win_cent": np.array([float(np.median(cent_all[a:b])) for a, b, _ in wins], dtype=np.float64),
+                "n_uv_frames": int(len(uv_envs)),
+                "n_uv_runs": int(len(uv_traj_segs)),
+            }
+            uv_traj_bank["win_n2"] = np.sum(uv_traj_bank["win_descs"] ** 2, axis=1)
+        else:
+            uv_traj_bank = {
+                "envs": np.zeros((0, N_BINS), dtype=np.float64),
+                "mu": np.zeros(12, dtype=np.float64),
+                "sd": np.ones(12, dtype=np.float64),
+                "win_starts": np.zeros(0, dtype=np.int32),
+                "win_ends": np.zeros(0, dtype=np.int32),
+                "win_descs": np.zeros((0, 36), dtype=np.float64),
+                "win_n2": np.zeros(0, dtype=np.float64),
+                "win_cent": np.zeros(0, dtype=np.float64),
+                "n_uv_frames": 0,
+                "n_uv_runs": 0,
+            }
+        edge_uv_mean = np.mean(np.vstack(edge_uv_envs), axis=0) if edge_uv_envs else np.mean(uv_envs, axis=0)
+    else:
+        uv_traj_bank = {
+            "envs": np.zeros((0, N_BINS), dtype=np.float64),
+            "mu": np.zeros(12, dtype=np.float64),
+            "sd": np.ones(12, dtype=np.float64),
+            "win_starts": np.zeros(0, dtype=np.int32),
+            "win_ends": np.zeros(0, dtype=np.int32),
+            "win_descs": np.zeros((0, 36), dtype=np.float64),
+            "win_n2": np.zeros(0, dtype=np.float64),
+            "win_cent": np.zeros(0, dtype=np.float64),
+            "n_uv_frames": 0,
+            "n_uv_runs": 0,
+        }
+        edge_uv_mean = (
+            np.mean(uv_env_pool, axis=0) if len(uv_env_pool) > 0 else np.mean(env, axis=0)
+        )
+
+    return {
+        "env": env,
+        "bap_pool": bap_pool,
+        "bap_pool_full": bap_pool_full,
+        "next_idx": next_idx,
+        "uv_env_pool": uv_env_pool,
+        "uv_traj_bank": uv_traj_bank,
+        "edge_uv_mean": edge_uv_mean,
+        "v_ratio": v_ratio,
+        "f0_std_st": f0_std_st,
+    }
+
+
+def _extract_voiced_and_uv_pool_arrays(
+    wavs: list[np.ndarray],
+    *,
+    max_frames: int = 3500,
+    max_uv_frames: int = 2500,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    pools = _extract_target_pools_full(wavs, max_frames=max_frames, max_uv_frames=max_uv_frames)
+    return (
+        pools["env"],
+        pools["bap_pool"],
+        pools["bap_pool_full"],
+        pools["next_idx"],
+        pools["uv_env_pool"],
+    )
+
+
+def _extract_voiced_pool_arrays(
+    wavs: list[np.ndarray],
+    *,
+    max_frames: int = 3500,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    env, bap_pool, _, next_idx, _ = _extract_voiced_and_uv_pool_arrays(wavs, max_frames=max_frames, max_uv_frames=0)
     return env, bap_pool, next_idx
 
 
@@ -890,11 +1089,17 @@ def enroll_speaker_eigenvtract(
     prior: dict[str, Any],
     *,
     max_frames: int = 3500,
+    max_uv_frames: int = 2500,
     ridge_lam: float = 0.35,
     shrink_tau: float = 12.0,
 ) -> dict[str, Any]:
     """Enroll target speaker by bucketing voiced frames and solving Eigen-Vocal-Tract ridge LS for all K classes."""
-    env, bap_pool, next_idx = _extract_voiced_pool_arrays(wavs, max_frames=max_frames)
+    pools = _extract_target_pools_full(wavs, max_frames=max_frames, max_uv_frames=max_uv_frames)
+    env = pools["env"]
+    bap_pool = pools["bap_pool"]
+    bap_pool_full = pools["bap_pool_full"]
+    next_idx = pools["next_idx"]
+    uv_env_pool = pools["uv_env_pool"]
     hard_cls, post_w = classify_frames_acoustic(env, tgt_prof, prior)
 
     cep64_full = log_env_to_cep(env, n_cep=N_CEP_EIGEN)
@@ -902,13 +1107,39 @@ def enroll_speaker_eigenvtract(
     a_t, g_t = env_to_lpc(env, order=LPC_ORDER, n_fft=N_FFT)
     lsf48 = lpc_to_lsf_fast(a_t, grid_n=GRID_N)
     res = env - lpc_to_log_env(a_t, g_t, n_fft=N_FFT)
-    mel14 = log_env_to_mel_dct(env, n_dim=48, sr=SR)[:, 1:15]
+    mel_all = log_env_to_mel_dct(env, n_dim=48, sr=SR)
+    mel14 = mel_all[:, 1:15]
+    mel16 = mel_all[:, 1:17]
+    mel24 = mel_all[:, 1:25]
     gap_med_2b = compute_lsf_formant_gap_med_2band(lsf48, sr=SR)
+
+    v_cep32_sd = np.maximum(np.std(log_env_to_cep(env, n_cep=32)[:, 1:24], axis=0), 0.05)
+    v_bap_pool = np.clip(0.55 * bap_pool_full, 0.004, 0.985)
+    v_mel16_mu = np.mean(mel16, axis=0)
+    v_mel16_sd = np.maximum(np.std(mel16, axis=0), 0.05)
+    v_mel16_z = (mel16 - v_mel16_mu[None, :]) / v_mel16_sd[None, :]
+    v_mel16_n2 = np.sum(v_mel16_z * v_mel16_z, axis=1)
 
     k_lf = min(24, LSF_DIM)
     tgt_lsf_sd = np.maximum(np.std(lsf48[:, :k_lf], axis=0), 0.015)
     tgt_mel_sd = np.maximum(np.std(mel14, axis=0), 0.04)
     pool_f_spec = np.hstack([lsf48[:, :k_lf] / tgt_lsf_sd[None, :], (mel14 / tgt_mel_sd[None, :]) * 0.65])
+    tgt_mel24_mu = np.mean(mel24, axis=0)
+    tgt_mel24_sd = np.maximum(np.std(mel24, axis=0), 0.04)
+    pool_f_mel24 = (mel24 - tgt_mel24_mu[None, :]) / tgt_mel24_sd[None, :]
+
+    if len(uv_env_pool) > 0:
+        uv_mel16 = log_env_to_mel_dct(uv_env_pool, n_dim=48, sr=SR)[:, 1:17]
+        uv_mel16_mu = np.mean(uv_mel16, axis=0)
+        uv_mel16_sd = np.maximum(np.std(uv_mel16, axis=0), 0.05)
+        uv_centroid_hz = _uv_centroid_hz(uv_env_pool)
+        uv_env_mean = np.mean(uv_env_pool, axis=0)
+    else:
+        uv_mel16 = np.zeros((0, 16), dtype=np.float64)
+        uv_mel16_mu = np.zeros(16, dtype=np.float64)
+        uv_mel16_sd = np.ones(16, dtype=np.float64)
+        uv_centroid_hz = np.zeros(0, dtype=np.float64)
+        uv_env_mean = np.zeros(N_BINS, dtype=np.float64)
 
     obs_counts = np.sum(post_w, axis=0)
     eff_counts = np.where(obs_counts >= 2.0, obs_counts, 0.0)
@@ -943,12 +1174,32 @@ def enroll_speaker_eigenvtract(
         "lsf_pool": lsf48,
         "res_pool": res,
         "bap_pool": bap_pool,
+        "bap_pool_full": bap_pool_full,
         "bap_med": global_bap_med,
         "next_idx": next_idx,
         "k_lf": k_lf,
         "tgt_lsf_sd": tgt_lsf_sd,
         "tgt_mel_sd": tgt_mel_sd,
         "pool_f_spec": pool_f_spec,
+        "tgt_mel24_mu": tgt_mel24_mu,
+        "tgt_mel24_sd": tgt_mel24_sd,
+        "pool_f_mel24": pool_f_mel24,
+        "uv_env_pool": uv_env_pool,
+        "uv_mel16": uv_mel16,
+        "uv_mel16_mu": uv_mel16_mu,
+        "uv_mel16_sd": uv_mel16_sd,
+        "uv_centroid_hz": uv_centroid_hz,
+        "uv_env_mean": uv_env_mean,
+        "uv_traj_bank": pools["uv_traj_bank"],
+        "edge_uv_mean": pools["edge_uv_mean"],
+        "v_ratio": pools["v_ratio"],
+        "f0_std_st": pools["f0_std_st"],
+        "v_cep32_sd": v_cep32_sd,
+        "v_bap_pool": v_bap_pool,
+        "v_mel16_mu": v_mel16_mu,
+        "v_mel16_sd": v_mel16_sd,
+        "v_mel16_z": v_mel16_z,
+        "v_mel16_n2": v_mel16_n2,
         "gap_med_2b": gap_med_2b,
         "hard_cls": hard_cls,
         "post_w": post_w,
@@ -997,7 +1248,12 @@ def _get_warped_source_templates(
     a_s, g_s = env_to_lpc(src_w, order=LPC_ORDER, n_fft=N_FFT)
     lsf48 = lpc_to_lsf_fast(a_s, grid_n=GRID_N)
     res_s = src_w - lpc_to_log_env(a_s, g_s, n_fft=N_FFT)
-    mel14_s = log_env_to_mel_dct(src_w, n_dim=48, sr=SR)[:, 1:15]
+    mel_s_all = log_env_to_mel_dct(src_w, n_dim=48, sr=SR)
+    mel14_s = mel_s_all[:, 1:15]
+    mel24_s = mel_s_all[:, 1:25]
+    src_mel24_mu = np.mean(mel24_s, axis=0)
+    src_mel24_sd = np.maximum(np.std(mel24_s, axis=0), 0.04)
+    src_f_mel24 = (mel24_s - src_mel24_mu[None, :]) / src_mel24_sd[None, :]
 
     obs_cnt = np.sum(post_w, axis=0)
     eff_cnt = np.where(obs_cnt >= 2.0, obs_cnt, 0.0)
@@ -1016,10 +1272,18 @@ def _get_warped_source_templates(
     src_f_spec = np.hstack([lsf48[:, :k_lf] / tgt_model["tgt_lsf_sd"][None, :], (mel14_s / tgt_model["tgt_mel_sd"][None, :]) * 0.65])
     ot_feat_vit = fit_monge_ot(src_f_spec, tgt_model["pool_f_spec"], reg=0.12, max_eig_ratio=2.3)
 
+    tgt_pool_mel24 = tgt_model.get("pool_f_mel24")
+    if tgt_pool_mel24 is None:
+        tm24 = log_env_to_mel_dct(tgt_model["env"], n_dim=48, sr=SR)[:, 1:25]
+        tgt_pool_mel24 = (tm24 - np.mean(tm24, axis=0)[None, :]) / np.maximum(np.std(tm24, axis=0), 0.04)[None, :]
+    ot_mel24 = fit_monge_ot(src_f_mel24, tgt_pool_mel24, reg=0.12, max_eig_ratio=2.3)
+
     out = {
         "src_w": src_w,
         "src_w_mean": np.mean(src_w, axis=0),
         "src_w_cep64": cep64_full,
+        "src_mel24_mu": src_mel24_mu,
+        "src_mel24_sd": src_mel24_sd,
         "global_cep64_mean": np.mean(cep64, axis=0),
         "global_lsf48_mean": np.mean(lsf48, axis=0),
         "warped_prof": warped_prof,
@@ -1030,12 +1294,23 @@ def _get_warped_source_templates(
         "ot_cep_hi": ot_cep_hi,
         "ot_lsf": ot_lsf,
         "ot_feat_vit": ot_feat_vit,
+        "ot_mel24": ot_mel24,
     }
     cache[key] = out
     return out
 
 
-EIGEN_PRESETS: tuple[str, ...] = ("default", "bandsplit_crisp", "bandsplit_hi", "natural_smooth")
+EIGEN_PRESETS: tuple[str, ...] = (
+    "default",
+    "bandsplit_crisp",
+    "bandsplit_hi",
+    "natural_smooth",
+    "natural_smooth_aw",
+    "manifold_balanced",
+    "manifold_hi",
+    "clean_traj",
+    "manifold_traj",
+)
 
 _BANDSPLIT_CFG: dict[str, dict[str, float]] = {
     "default": {
@@ -1049,6 +1324,15 @@ _BANDSPLIT_CFG: dict[str, dict[str, float]] = {
         "cep_contrast_cap": 1.0,
         "jump_smooth_lo": 0.0,
         "tilt_anchor_3b": 0.0,
+        "aw_energy_norm": 0.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
     },
     "bandsplit_crisp": {
         "w_lsf_lo": 0.35,
@@ -1061,6 +1345,15 @@ _BANDSPLIT_CFG: dict[str, dict[str, float]] = {
         "cep_contrast_cap": 1.18,
         "jump_smooth_lo": 1.0,
         "tilt_anchor_3b": 0.0,
+        "aw_energy_norm": 0.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
     },
     "bandsplit_hi": {
         "w_lsf_lo": 0.44,
@@ -1073,6 +1366,15 @@ _BANDSPLIT_CFG: dict[str, dict[str, float]] = {
         "cep_contrast_cap": 1.22,
         "jump_smooth_lo": 1.0,
         "tilt_anchor_3b": 0.0,
+        "aw_energy_norm": 0.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
     },
     "natural_smooth": {
         "w_lsf_lo": 0.50,
@@ -1085,6 +1387,130 @@ _BANDSPLIT_CFG: dict[str, dict[str, float]] = {
         "cep_contrast_cap": 1.0,
         "jump_smooth_lo": 1.0,
         "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 0.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
+    },
+    "natural_smooth_aw": {
+        "w_lsf_lo": 0.50,
+        "w_lsf_hi": 0.58,
+        "w_res_lo": 0.45,
+        "w_res_hi": 0.52,
+        "gap_sh": 0.22,
+        "anat_hi_w": 0.0,
+        "cep_contrast_w": 0.0,
+        "cep_contrast_cap": 1.0,
+        "jump_smooth_lo": 1.0,
+        "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 1.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.75,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
+    },
+    "manifold_balanced": {
+        "w_lsf_lo": 0.50,
+        "w_lsf_hi": 0.58,
+        "w_res_lo": 0.45,
+        "w_res_hi": 0.52,
+        "gap_sh": 0.22,
+        "anat_hi_w": 0.0,
+        "cep_contrast_w": 0.0,
+        "cep_contrast_cap": 1.0,
+        "jump_smooth_lo": 1.0,
+        "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 1.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.88,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.55,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 2.0,
+    },
+    "manifold_hi": {
+        "w_lsf_lo": 0.50,
+        "w_lsf_hi": 0.58,
+        "w_res_lo": 0.45,
+        "w_res_hi": 0.52,
+        "gap_sh": 0.22,
+        "anat_hi_w": 0.0,
+        "cep_contrast_w": 0.0,
+        "cep_contrast_cap": 1.0,
+        "jump_smooth_lo": 1.0,
+        "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 1.0,
+        "env_w_lo": 0.08,
+        "env_w_hi": 0.94,
+        "env_f_lo": 1000.0,
+        "env_f_hi": 1700.0,
+        "uv_alpha": 0.68,
+        "uv_ltas_3b": 0.0,
+        "bap_w": 0.0,
+        "delta_sigma": 2.0,
+    },
+    "clean_traj": {
+        "w_lsf_lo": 0.50,
+        "w_lsf_hi": 0.58,
+        "w_res_lo": 0.45,
+        "w_res_hi": 0.52,
+        "gap_sh": 0.22,
+        "anat_hi_w": 0.0,
+        "cep_contrast_w": 0.0,
+        "cep_contrast_cap": 1.0,
+        "jump_smooth_lo": 1.0,
+        "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 1.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.0,
+        "env_f_lo": 1050.0,
+        "env_f_hi": 1800.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.80,
+        "bap_w": 0.0,
+        "delta_sigma": 0.0,
+        "uv_traj_alpha": 0.0,
+        "cep_std_w": 0.0,
+        "bap_hi_w": 0.0,
+        "f0_std_w": 0.55,
+        "devoice_tail": 0.0,
+    },
+    "manifold_traj": {
+        "w_lsf_lo": 0.50,
+        "w_lsf_hi": 0.58,
+        "w_res_lo": 0.45,
+        "w_res_hi": 0.52,
+        "gap_sh": 0.22,
+        "anat_hi_w": 0.0,
+        "cep_contrast_w": 0.0,
+        "cep_contrast_cap": 1.0,
+        "jump_smooth_lo": 1.0,
+        "tilt_anchor_3b": 1.0,
+        "aw_energy_norm": 1.0,
+        "env_w_lo": 0.0,
+        "env_w_hi": 0.92,
+        "env_f_lo": 1100.0,
+        "env_f_hi": 1750.0,
+        "uv_alpha": 0.0,
+        "uv_ltas_3b": 0.85,
+        "bap_w": 0.0,
+        "delta_sigma": 1.5,
+        "uv_traj_alpha": 0.28,
+        "cep_std_w": 0.0,
+        "bap_hi_w": 0.0,
+        "f0_std_w": 0.60,
+        "devoice_tail": 0.0,
     },
 }
 
@@ -1118,6 +1544,7 @@ def _apply_3band_tilt_anchor(
     strength: float,
     freqs: np.ndarray = _FREQS,
     hi_lo_bias_np: float = 0.0,
+    max_np: float = 0.9,
 ) -> np.ndarray:
     """Anchor 3-band `[100-1200, 1200-2800, 2800-7500] Hz` spectral tilt onto `tgt_env_mean` smoothly."""
     s = min(1.0, float(np.clip(strength, 0.0, 1.0)) / 0.90)
@@ -1131,7 +1558,8 @@ def _apply_3band_tilt_anchor(
     d_mid = float(np.mean(tgt_env_mean[m_mid]) - np.mean(y_mean[m_mid]))
     d_hi = float(np.mean(tgt_env_mean[m_hi]) - np.mean(y_mean[m_hi])) + 0.5 * float(hi_lo_bias_np)
     knots_hz = np.array([100.0, 650.0, 1900.0, 4800.0, 9500.0], dtype=np.float64)
-    knot_vals = np.clip(np.array([d_lo, d_lo, d_mid, d_hi, d_hi * 0.70], dtype=np.float64), -0.9, 0.9)
+    lim = float(max(0.1, max_np))
+    knot_vals = np.clip(np.array([d_lo, d_lo, d_mid, d_hi, d_hi * 0.70], dtype=np.float64), -lim, lim)
     curve = _piecewise_cosine_curve(freqs, knots_hz, knot_vals)
     return y_re + (s * curve)[None, :]
 
@@ -1160,7 +1588,7 @@ def _compute_bandsplit_weights(
     return w_lsf, w_res, cfg
 
 
-def apply_eigenvtract_spectral(
+def _apply_eigenvtract_spectral_core(
     raw_v_env: np.ndarray,
     events: Sequence[Any],
     v_mask: np.ndarray,
@@ -1169,18 +1597,24 @@ def apply_eigenvtract_spectral(
     *,
     strength: float = 0.90,
     preset: str = "default",
-) -> np.ndarray:
-    """Apply exact `H_voc`-cancelled phone-bucket conditioned Eigen-Vocal-Tract spectral conversion."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """Core Eigen-Vocal-Tract conversion returning `(ctrl_out, idx_sel)`."""
     if preset not in _BANDSPLIT_CFG:
         raise ValueError(f"Unknown Eigen-Vocal-Tract preset {preset!r}; expected one of {EIGEN_PRESETS}")
     arr = np.asarray(raw_v_env, dtype=np.float64)
     s = float(np.clip(strength, 0.0, 1.0))
     if len(arr) == 0 or s <= 1e-4:
-        return arr.copy()
+        return arr.copy(), np.zeros(len(arr), dtype=np.int32)
 
     w_lsf_vec, w_res_vec, bcfg = _compute_bandsplit_weights(preset, s, n_lsf=LSF_DIM, freqs=_FREQS)
+    aw_norm = bcfg.get("aw_energy_norm", 0.0) > 0.0
+    is_manifold = preset.startswith("manifold_")
 
-    pre_pwr = np.sum(np.exp(2.0 * arr), axis=1)
+    pre_pwr = (
+        np.sum(np.exp(2.0 * arr) * _AW2[None, :], axis=1)
+        if aw_norm
+        else np.sum(np.exp(2.0 * arr), axis=1)
+    )
     h_voc = np.asarray(src_stats["h_voc"], dtype=np.float64)
     src_prof = src_stats["prof"]
     tgt_prof = tgt_model["prof"]
@@ -1234,15 +1668,15 @@ def apply_eigenvtract_spectral(
     delta_rel_lsf = np.clip(tgt_rel_lsf - src_rel_lsf, -0.14, 0.14)
     lsf_prior = enforce_lsf_spacing(np.sort(lsf_ot + (0.60 * s) * (soft_w @ delta_rel_lsf), axis=1), min_sep=0.007)
 
-    # Phone-conditioned Viterbi selection within target pool (falls back smoothly to lsf_prior for unseen/sparse phones)
+    # Stage 1: Phone-conditioned Viterbi selection (lsf+mel14) for crisp F1/F2 vowel trajectories
     a_swq, _ = env_to_lpc(s_w, order=LPC_ORDER, n_fft=N_FFT)
     lsf_swq = lpc_to_lsf_fast(a_swq, grid_n=GRID_N)
     mel_swq = log_env_to_mel_dct(s_w, n_dim=48, sr=SR)[:, 1:15]
     k_lf = int(tgt_model["k_lf"])
     q_f_raw = np.hstack([lsf_swq[:, :k_lf] / tgt_model["tgt_lsf_sd"][None, :], (mel_swq / tgt_model["tgt_mel_sd"][None, :]) * 0.65])
     q_f_spec = apply_monge_ot(q_f_raw, *src_tpl["ot_feat_vit"], blend=min(1.0, s))
-
     pool_f = tgt_model["pool_f_spec"]
+
     pool_fn2 = np.sum(pool_f * pool_f, axis=1)
     d2_spec = np.maximum(np.sum(q_f_spec * q_f_spec, axis=1, keepdims=True) + pool_fn2[None, :] - 2.0 * (q_f_spec @ pool_f.T), 0.0)
     # Normalized phone-bucket affinity mask: strongly penalize cross-phoneme pool frames (prevents blurring!)
@@ -1258,7 +1692,9 @@ def apply_eigenvtract_spectral(
         for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
             sl = int(e_i - s_i)
             if sl > 0:
-                idx_sel[pos : pos + sl] = _viterbi_select_pool(d2[pos : pos + sl], pool_f, q_f_spec[pos : pos + sl], pool_next, k_cand=12, lam_slope=0.35, beta_contig=1.5)
+                idx_sel[pos : pos + sl] = _viterbi_select_pool(
+                    d2[pos : pos + sl], pool_f, q_f_spec[pos : pos + sl], pool_next, k_cand=12, lam_slope=0.35, beta_contig=1.5
+                )
             pos += sl
     else:
         idx_sel = _viterbi_select_pool(d2, pool_f, q_f_spec, pool_next, k_cand=12, lam_slope=0.35, beta_contig=1.5)
@@ -1283,18 +1719,65 @@ def apply_eigenvtract_spectral(
             pos += sl
 
     lsf_mix = enforce_lsf_spacing(np.sort(lsf_mix, axis=1), min_sep=0.007)
-    lsf_sharp = sharpen_lsf_formant_gaps_2band(
-        lsf_mix,
-        tgt_model["lsf_pool"],
-        sr=SR,
-        strength=bcfg["gap_sh"] * s,
-        min_sep=0.007,
-        ref_gap_meds=tgt_model["gap_med_2b"],
+    lsf_sharp = (
+        sharpen_lsf_formant_gaps_2band(
+            lsf_mix,
+            tgt_model["lsf_pool"],
+            sr=SR,
+            strength=bcfg["gap_sh"] * s,
+            min_sep=0.007,
+            ref_gap_meds=tgt_model["gap_med_2b"],
+        )
+        if bcfg["gap_sh"] > 0.0
+        else lsf_mix
     )
 
     res_xfer = obs_conf[:, None] * w_res_vec[None, :]
     res_out = (1.0 - res_xfer) * res_q + res_xfer * tgt_model["res_pool"][idx_sel]
-    y_re = lpc_to_log_env(lsf_to_lpc_batch(lsf_sharp), g_q, n_fft=N_FFT) + res_out
+    y_base = lpc_to_log_env(lsf_to_lpc_batch(lsf_sharp), g_q, n_fft=N_FFT) + res_out
+
+    # Stage 2 (manifold_*): smooth-delta high-band manifold polish preserving crisp Stage-1 F1/F2 trajectories
+    if is_manifold:
+        y_base_norm = normalize_env_shared_band(y_base, _FREQS)
+        q_m24 = log_env_to_mel_dct(y_base_norm, n_dim=48, sr=SR)[:, 1:25]
+        q_mu = np.asarray(tgt_model["tgt_mel24_mu"], dtype=np.float64)
+        q_sd = np.maximum(np.asarray(tgt_model["tgt_mel24_sd"], dtype=np.float64), 0.04)
+        q_m24_z = (q_m24 - q_mu[None, :]) / q_sd[None, :]
+        pool_m24 = tgt_model.get("pool_f_mel24")
+        if pool_m24 is None:
+            tm24 = log_env_to_mel_dct(tgt_model["env"], n_dim=48, sr=SR)[:, 1:25]
+            pool_m24 = (tm24 - np.mean(tm24, axis=0)[None, :]) / np.maximum(np.std(tm24, axis=0), 0.04)[None, :]
+        pool_m24_n2 = np.sum(pool_m24 * pool_m24, axis=1)
+        d2_m24 = np.maximum(
+            np.sum(q_m24_z * q_m24_z, axis=1, keepdims=True) + pool_m24_n2[None, :] - 2.0 * (q_m24_z @ pool_m24.T),
+            0.0,
+        )
+        idx_m = np.argmin(d2_m24 + 8.0 * (1.0 - cls_aff_norm), axis=1).astype(np.int32)
+        delta_v = tgt_model["env"][idx_m] - y_base_norm
+        delta_v_sm = delta_v.copy()
+        sigma_v = float(bcfg.get("delta_sigma", 2.0))
+        if sigma_v > 0.0 and len(delta_v_sm) >= 3:
+            if len(vm) > 0 and int(np.count_nonzero(vm)) == len(arr):
+                dv = np.diff(np.pad(vm.astype(np.int8), (1, 1)))
+                pos = 0
+                for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                    sl = int(e_i - s_i)
+                    if sl >= 3:
+                        delta_v_sm[pos : pos + sl] = gaussian_filter1d(
+                            delta_v[pos : pos + sl], sigma=sigma_v, axis=0, mode="nearest"
+                        )
+                    pos += sl
+            else:
+                delta_v_sm = gaussian_filter1d(delta_v, sigma=sigma_v, axis=0, mode="nearest")
+        f_lo = float(bcfg.get("env_f_lo", 1050.0))
+        f_hi = float(bcfg.get("env_f_hi", 1800.0))
+        u_env = np.clip((_FREQS - f_lo) / max(1.0, f_hi - f_lo), 0.0, 1.0)
+        ramp_env = 0.5 * (1.0 - np.cos(math.pi * u_env))
+        w_env = bcfg["env_w_lo"] + (bcfg["env_w_hi"] - bcfg["env_w_lo"]) * ramp_env
+        y_re = y_base_norm + (s * w_env)[None, :] * delta_v_sm
+        idx_sel = idx_m
+    else:
+        y_re = y_base
 
     # Light high-frequency fixed anatomical polish (2.2-8.5 kHz) + bounded c6..28 temporal contrast
     if bcfg["anat_hi_w"] > 0.0 and len(y_re) >= 12:
@@ -1314,16 +1797,423 @@ def apply_eigenvtract_spectral(
         dc[:, 6:28] = (c_rec[:, 6:28] - mu_rec[None, :]) * (g_eff - 1.0)[None, :]
         y_re = y_re + cep_to_log_env(dc, n_bins=N_BINS) * _HI_TAPER[None, :]
 
-    if bcfg.get("tilt_anchor_3b", 0.0) > 0.0:
+    tilt_w = float(bcfg.get("tilt_anchor_3b", 0.0))
+    if tilt_w > 0.0:
         tgt_f0_med = float(getattr(tgt_prof, "f0_median_hz", 200.0) or 200.0)
         voc_bias = -0.22 if tgt_f0_med < 145.0 else 0.0
-        y_re = _apply_3band_tilt_anchor(y_re, tgt_model["env_mean"], strength=s, freqs=_FREQS, hi_lo_bias_np=voc_bias)
+        y_anc = _apply_3band_tilt_anchor(y_re, tgt_model["env_mean"], strength=s, freqs=_FREQS, hi_lo_bias_np=voc_bias)
+        y_re = y_anc if tilt_w >= 0.999 else ((1.0 - tilt_w) * y_re + tilt_w * y_anc)
 
     # 6. Exact H_voc re-insertion & per-frame power preservation
     ctrl_out = y_re + h_voc[None, :]
-    post_pwr = np.sum(np.exp(2.0 * ctrl_out), axis=1)
+    post_pwr = (
+        np.sum(np.exp(2.0 * ctrl_out) * _AW2[None, :], axis=1)
+        if aw_norm
+        else np.sum(np.exp(2.0 * ctrl_out), axis=1)
+    )
     ctrl_out = ctrl_out + (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None]
-    return np.clip(np.nan_to_num(ctrl_out, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0)
+    return np.clip(np.nan_to_num(ctrl_out, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0), idx_sel
+
+
+def apply_eigenvtract_spectral(
+    raw_v_env: np.ndarray,
+    events: Sequence[Any],
+    v_mask: np.ndarray,
+    src_stats: dict[str, Any],
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    preset: str = "default",
+) -> np.ndarray:
+    """Apply exact `H_voc`-cancelled phone-bucket conditioned Eigen-Vocal-Tract spectral conversion."""
+    out, _ = _apply_eigenvtract_spectral_core(
+        raw_v_env,
+        events,
+        v_mask,
+        src_stats,
+        tgt_model,
+        strength=strength,
+        preset=preset,
+    )
+    return out
+
+
+def _select_active_unvoiced_mask(arr: np.ndarray, events: Sequence[Any], v_mask: np.ndarray) -> np.ndarray:
+    """Return boolean mask of active non-pause unvoiced frames above silence threshold."""
+    pause_mask = np.zeros(len(arr), dtype=bool)
+    for ev in events or ():
+        if not bool(getattr(ev, "is_pause", False)):
+            continue
+        sa = max(0, min(len(arr), int(getattr(ev, "start_fr", 0))))
+        sb = max(sa, min(len(arr), int(getattr(ev, "end_fr", 0))))
+        if sb > sa:
+            pause_mask[sa:sb] = True
+
+    vm = np.asarray(v_mask, dtype=bool)
+    if len(vm) != len(arr):
+        vm = np.zeros(len(arr), dtype=bool)
+    peak_env = np.max(arr, axis=1)
+    thr = max(-11.0, float(np.percentile(peak_env, 25)))
+    return (~vm) & (~pause_mask) & (peak_env > thr)
+
+
+def apply_eigenvtract_unvoiced(
+    raw_ctrl_env: np.ndarray,
+    events: Sequence[Any],
+    v_mask: np.ndarray,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    uv_alpha: float = 0.80,
+) -> np.ndarray:
+    """Apply centroid-conditioned unvoiced spectral manifold conversion leaving pauses & silences untouched."""
+    arr = np.asarray(raw_ctrl_env, dtype=np.float64).copy()
+    s = float(np.clip(strength, 0.0, 1.0))
+    alpha = float(np.clip(float(uv_alpha) * s, 0.0, 1.0))
+    uv_pool = tgt_model.get("uv_env_pool")
+    if len(arr) == 0 or alpha <= 1e-4 or uv_pool is None or len(uv_pool) == 0:
+        return arr
+
+    active_uv = _select_active_unvoiced_mask(arr, events, v_mask)
+    if not np.any(active_uv):
+        return arr
+
+    q_raw = arr[active_uv]
+    pre_pwr = np.sum(np.exp(2.0 * q_raw) * _AW2[None, :], axis=1)
+    q_norm = normalize_env_shared_band(q_raw, _FREQS)
+
+    uv_mel16 = np.asarray(tgt_model["uv_mel16"], dtype=np.float64)
+    uv_mu = np.asarray(tgt_model["uv_mel16_mu"], dtype=np.float64)
+    uv_sd = np.maximum(np.asarray(tgt_model["uv_mel16_sd"], dtype=np.float64), 0.05)
+    t_cent = np.asarray(tgt_model["uv_centroid_hz"], dtype=np.float64)
+
+    q_mel16 = log_env_to_mel_dct(q_norm, n_dim=48, sr=SR)[:, 1:17]
+    q_z = (q_mel16 - uv_mu[None, :]) / uv_sd[None, :]
+    t_z = (uv_mel16 - uv_mu[None, :]) / uv_sd[None, :]
+    d2_mel = np.maximum(
+        np.sum(q_z * q_z, axis=1, keepdims=True) + np.sum(t_z * t_z, axis=1)[None, :] - 2.0 * (q_z @ t_z.T),
+        0.0,
+    )
+    q_cent = _uv_centroid_hz(q_norm)
+    d2_cent = ((q_cent[:, None] - t_cent[None, :]) / 800.0) ** 2 * 6.0
+    uv_idx = np.argmin(d2_mel + d2_cent, axis=1)
+
+    delta_uv = np.asarray(uv_pool, dtype=np.float64)[uv_idx] - q_norm
+    delta_uv_sm = delta_uv.copy()
+    dv_uv = np.diff(np.pad(active_uv.astype(np.int8), (1, 1)))
+    pos_uv = 0
+    for s_i, e_i in zip(np.where(dv_uv == 1)[0], np.where(dv_uv == -1)[0]):
+        sl = int(e_i - s_i)
+        if sl >= 3:
+            delta_uv_sm[pos_uv : pos_uv + sl] = gaussian_filter1d(
+                delta_uv[pos_uv : pos_uv + sl], sigma=1.2, axis=0, mode="nearest"
+            )
+        pos_uv += sl
+
+    uv_blend = q_norm + alpha * delta_uv_sm
+    post_pwr = np.sum(np.exp(2.0 * uv_blend) * _AW2[None, :], axis=1)
+    uv_out = uv_blend + (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None]
+    arr[active_uv] = np.clip(np.nan_to_num(uv_out, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0)
+    return arr
+
+
+def apply_eigenvtract_unvoiced_ltas3b(
+    raw_ctrl_env: np.ndarray,
+    events: Sequence[Any],
+    v_mask: np.ndarray,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    uv_ltas_w: float = 0.75,
+) -> np.ndarray:
+    """Apply smooth 3-centroid-bin unvoiced LTAS shift with `_AW2` power norm, leaving pauses/silences untouched."""
+    arr = np.asarray(raw_ctrl_env, dtype=np.float64).copy()
+    s = float(np.clip(strength, 0.0, 1.0))
+    eff_w = float(np.clip(float(uv_ltas_w) * s, 0.0, 1.0))
+    uv_pool_raw = tgt_model.get("uv_env_pool")
+    if len(arr) == 0 or eff_w <= 1e-4 or uv_pool_raw is None or len(uv_pool_raw) == 0:
+        return arr
+
+    active_uv = _select_active_unvoiced_mask(arr, events, v_mask)
+    if not np.any(active_uv):
+        return arr
+
+    q_raw = arr[active_uv]
+    pre_pwr = np.sum(np.exp(2.0 * q_raw) * _AW2[None, :], axis=1)
+    q_norm = normalize_env_shared_band(q_raw, _FREQS)
+    q_cent = _uv_centroid_hz(q_norm)
+
+    uv_pool = np.asarray(uv_pool_raw, dtype=np.float64)
+    t_cent = np.asarray(tgt_model["uv_centroid_hz"], dtype=np.float64)
+    uv_env_mean = np.asarray(tgt_model.get("uv_env_mean", np.mean(uv_pool, axis=0)), dtype=np.float64)
+
+    q_shifted = q_norm.copy()
+    for lo, hi in ((0.0, 3200.0), (3200.0, 5200.0), (5200.0, 12000.0)):
+        mq = (q_cent >= lo) & (q_cent < hi)
+        if not np.any(mq):
+            continue
+        mt = (t_cent >= lo) & (t_cent < hi)
+        if int(np.count_nonzero(mt)) >= 12:
+            sh = np.clip(np.mean(uv_pool[mt], axis=0) - np.mean(q_norm[mq], axis=0), -1.2, 1.2)
+            q_shifted[mq] = q_norm[mq] + eff_w * sh[None, :]
+        else:
+            sh = np.clip(uv_env_mean - np.mean(q_norm[mq], axis=0), -1.2, 1.2)
+            q_shifted[mq] = q_norm[mq] + (0.75 * eff_w) * sh[None, :]
+
+    post_pwr = np.sum(np.exp(2.0 * q_shifted) * _AW2[None, :], axis=1)
+    uv_out = q_shifted + (0.5 * np.log(np.maximum(pre_pwr, 1e-18) / np.maximum(post_pwr, 1e-18)))[:, None]
+    arr[active_uv] = np.clip(np.nan_to_num(uv_out, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0)
+    return arr
+
+
+_SIBILANT_IPAS: frozenset[str] = frozenset({"s", "ʂ", "ɕ", "ts", "tʂ", "tɕ", "tsʰ", "tʂʰ", "tɕʰ"})
+
+
+def apply_eigenvtract_unvoiced_traj(
+    raw_ctrl_env: np.ndarray,
+    events: Sequence[Any],
+    v_mask: np.ndarray,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    uv_alpha: float = 0.90,
+) -> np.ndarray:
+    """Apply smooth 3-bin LTAS shift + non-sibilant pool-richness-gated unvoiced trajectory overlay with `_AW2` power norm."""
+    arr = np.asarray(raw_ctrl_env, dtype=np.float64).copy()
+    s = float(np.clip(strength, 0.0, 1.0))
+    uv_a = float(np.clip(uv_alpha, 0.0, 1.0))
+    n_fr = len(arr)
+    if n_fr == 0 or s <= 1e-4:
+        return arr
+
+    if len(tgt_model.get("uv_env_pool", ())) >= 24:
+        arr = apply_eigenvtract_unvoiced_ltas3b(arr, events, v_mask, tgt_model, strength=s, uv_ltas_w=0.80)
+
+    uv_bank = tgt_model.get("uv_traj_bank")
+    if uv_a <= 1e-4 or not uv_bank or len(uv_bank.get("win_starts", ())) == 0:
+        return arr
+
+    n_uv_frames = int(uv_bank.get("n_uv_frames", len(uv_bank.get("envs", ()))))
+    pool_rich = float(np.clip((float(n_uv_frames) - 450.0) / 1350.0, 0.0, 1.0))
+    if pool_rich <= 1e-4:
+        return arr
+
+    vm = np.asarray(v_mask, dtype=bool)
+    if len(vm) != n_fr:
+        vm = np.zeros(n_fr, dtype=bool)
+
+    pause_mask = np.zeros(n_fr, dtype=bool)
+    for ev in events or ():
+        if bool(getattr(ev, "is_pause", False)):
+            sa = max(0, min(n_fr, int(getattr(ev, "start_fr", 0))))
+            sb = max(sa, min(n_fr, int(getattr(ev, "end_fr", 0))))
+            pause_mask[sa:sb] = True
+
+    pre_aw = np.sum(np.exp(2.0 * arr) * _AW2[None, :], axis=1)
+    x_uv_norm = normalize_env_shared_band(arr, _FREQS)
+    new_uv = x_uv_norm.copy()
+    uv_touched = np.zeros(n_fr, dtype=bool)
+
+    win_starts = np.asarray(uv_bank["win_starts"], dtype=np.int32)
+    win_ends = np.asarray(uv_bank["win_ends"], dtype=np.int32)
+    win_descs = np.asarray(uv_bank["win_descs"], dtype=np.float64)
+    win_n2 = np.asarray(uv_bank["win_n2"], dtype=np.float64)
+    win_cent = np.asarray(uv_bank["win_cent"], dtype=np.float64)
+    uv_mu = np.asarray(uv_bank["mu"], dtype=np.float64)
+    uv_sd = np.maximum(np.asarray(uv_bank["sd"], dtype=np.float64), 0.05)
+    uv_envs = np.asarray(uv_bank["envs"], dtype=np.float64)
+
+    for ev in events or ():
+        if bool(getattr(ev, "is_pause", False)):
+            continue
+        ipa = strip_allophone_suffix(getattr(ev, "ipa", None) or getattr(ev, "allophone", None) or "")
+        if ipa in _SIBILANT_IPAS:
+            continue
+        sa = max(0, min(n_fr, int(getattr(ev, "start_fr", 0))))
+        sb = max(sa, min(n_fr, int(getattr(ev, "end_fr", 0))))
+        cur = sa
+        while cur < sb:
+            if vm[cur] or pause_mask[cur]:
+                cur += 1
+                continue
+            nxt = cur + 1
+            while nxt < sb and (not vm[nxt]) and (not pause_mask[nxt]):
+                nxt += 1
+            span_l = nxt - cur
+            if span_l >= 2 and float(np.max(arr[cur:nxt])) > -10.5:
+                sub_e = x_uv_norm[cur:nxt]
+                sub_m = log_env_to_mel_dct(sub_e, n_dim=48, sr=SR)[:, 1:13]
+                sub_mz = (sub_m - uv_mu[None, :]) / uv_sd[None, :]
+                q_desc = _desc3(sub_mz)
+                d2 = np.maximum(
+                    float(np.sum(q_desc * q_desc)) + win_n2 - 2.0 * (win_descs @ q_desc),
+                    0.0,
+                ) / max(1, len(q_desc))
+                q_cent = float(np.median(_uv_centroid_hz(sub_e)))
+                c_pen = ((q_cent - win_cent) / 650.0) ** 2 * 4.5
+                best = int(np.argmin(d2 + c_pen))
+                cent_diff = abs(q_cent - float(win_cent[best]))
+                if cent_diff <= 650.0:
+                    conf_span = math.exp(-float(d2[best]) / 3.5)
+                    cent_gate = float(np.clip(1.0 - max(0.0, cent_diff - 350.0) / 300.0, 0.0, 1.0))
+                    eff_alpha = float(np.clip(uv_a * s * pool_rich * conf_span * cent_gate, 0.0, 1.0))
+                    if eff_alpha > 1e-4:
+                        ta, tb = int(win_starts[best]), int(win_ends[best])
+                        t_env = _resample_seg(uv_envs[ta:tb], span_l)
+                        new_uv[cur:nxt] = (1.0 - eff_alpha) * sub_e + eff_alpha * t_env
+                        uv_touched[cur:nxt] = True
+            cur = nxt
+
+    if np.any(uv_touched):
+        cu = new_uv[uv_touched]
+        post_aw = np.sum(np.exp(2.0 * cu) * _AW2[None, :], axis=1)
+        cu = cu + (0.5 * np.log(np.maximum(pre_aw[uv_touched], 1e-18) / np.maximum(post_aw, 1e-18)))[:, None]
+        arr[uv_touched] = np.clip(np.nan_to_num(cu, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0)
+    return arr
+
+
+def apply_voiced_cep_std_restore(
+    v_env_ctrl: np.ndarray,
+    h_voc: np.ndarray,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    cep_std_w: float = 0.65,
+) -> np.ndarray:
+    """Restore upward-only `cep[1:24]` temporal contrast in re-analyzed domain with `_AW2` power norm."""
+    arr = np.asarray(v_env_ctrl, dtype=np.float64).copy()
+    s = float(np.clip(strength, 0.0, 1.0))
+    w = float(np.clip(cep_std_w, 0.0, 1.5))
+    sd_ref_raw = tgt_model.get("v_cep32_sd")
+    if len(arr) < 16 or s <= 1e-4 or w <= 1e-4 or sd_ref_raw is None:
+        return arr
+
+    sd_ref = np.maximum(np.asarray(sd_ref_raw, dtype=np.float64), 0.05)
+    hv = np.asarray(h_voc, dtype=np.float64)
+    pre_aw = np.sum(np.exp(2.0 * arr) * _AW2[None, :], axis=1)
+    x_vn = normalize_env_shared_band(normalize_env_shared_band(arr, _FREQS) - hv[None, :], _FREQS)
+    c_v = log_env_to_cep(x_vn, n_cep=32)
+    sd_cur = np.maximum(np.std(c_v[:, 1:24], axis=0), 0.05)
+    ratio = sd_ref / sd_cur
+    deficit = float(np.clip((float(np.mean(ratio)) - 1.05) / 0.18, 0.0, 1.0))
+    if deficit <= 1e-4:
+        return arr
+
+    g = np.clip(ratio, 1.0, 1.38)
+    g_eff = 1.0 + w * s * deficit * (g - 1.0)
+    mu_cur = np.mean(c_v[:, 1:24], axis=0)
+    dc = np.zeros_like(c_v)
+    dc[:, 1:24] = (c_v[:, 1:24] - mu_cur[None, :]) * (g_eff - 1.0)[None, :]
+    x_vn = x_vn + cep_to_log_env(dc, n_bins=N_BINS)
+    cv = x_vn + hv[None, :]
+    post_aw = np.sum(np.exp(2.0 * cv) * _AW2[None, :], axis=1)
+    cv = cv + (0.5 * np.log(np.maximum(pre_aw, 1e-18) / np.maximum(post_aw, 1e-18)))[:, None]
+    return np.clip(np.nan_to_num(cv, nan=0.0, posinf=5.0, neginf=-16.0), -16.0, 5.0)
+
+
+def apply_voiced_bap_hi_transfer(
+    bap_ctrl: np.ndarray,
+    v_env_ctrl: np.ndarray,
+    v_mask: np.ndarray,
+    h_voc: np.ndarray,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    bap_w: float = 0.60,
+) -> np.ndarray:
+    """Transfer dynamic high-band `bap[vm, 1:]` from nearest target frames while keeping `bap[:, 0]` invariant."""
+    bap_out = np.asarray(bap_ctrl, dtype=np.float64).copy()
+    vm = np.asarray(v_mask, dtype=bool)
+    s = float(np.clip(strength, 0.0, 1.0))
+    wb = float(np.clip(bap_w * s, 0.0, 0.85))
+    v_bap_pool = tgt_model.get("v_bap_pool")
+    v_m16_z = tgt_model.get("v_mel16_z")
+    if (
+        wb <= 1e-4
+        or not np.any(vm)
+        or len(v_env_ctrl) == 0
+        or v_bap_pool is None
+        or v_m16_z is None
+        or len(v_bap_pool) == 0
+    ):
+        return bap_out
+
+    hv = np.asarray(h_voc, dtype=np.float64)
+    x_vn = normalize_env_shared_band(normalize_env_shared_band(np.asarray(v_env_ctrl, dtype=np.float64), _FREQS) - hv[None, :], _FREQS)
+    mu = np.asarray(tgt_model["v_mel16_mu"], dtype=np.float64)
+    sd = np.maximum(np.asarray(tgt_model["v_mel16_sd"], dtype=np.float64), 0.05)
+    n2 = np.asarray(tgt_model["v_mel16_n2"], dtype=np.float64)
+    qm = (log_env_to_mel_dct(x_vn, n_dim=48, sr=SR)[:, 1:17] - mu[None, :]) / sd[None, :]
+    d2 = np.maximum(np.sum(qm * qm, axis=1, keepdims=True) + n2[None, :] - 2.0 * (qm @ np.asarray(v_m16_z, dtype=np.float64).T), 0.0)
+    idx = np.argmin(d2, axis=1)
+    tgt_bap = np.asarray(v_bap_pool, dtype=np.float64)[idx, 1:]
+    bap_out[vm, 1:] = np.clip((1.0 - wb) * bap_out[vm, 1:] + wb * tgt_bap, 0.004, 0.985)
+    return bap_out
+
+
+def apply_micro_prosody_and_breathy_tail(
+    ctrl: Any,
+    tgt_model: dict[str, Any],
+    *,
+    strength: float = 0.90,
+    f0_std_w: float = 0.70,
+    devoice_tail: float = 0.22,
+) -> None:
+    """Align voiced F0 dynamic range (median-preserving) and de-voice trailing low-energy frames when duty-cycle excess >= 0.08."""
+    s = float(np.clip(strength, 0.0, 1.0))
+    if s <= 1e-4 or len(ctrl.f0_hz) == 0:
+        return
+
+    voiced = np.asarray(ctrl.voiced, dtype=bool).copy()
+    f0 = np.asarray(ctrl.f0_hz, dtype=np.float64).copy()
+    env = np.asarray(ctrl.log_env, dtype=np.float64).copy()
+    vm = voiced & (f0 > 40.0)
+    n_v = int(np.count_nonzero(vm))
+
+    tgt_f0_std = float(tgt_model.get("f0_std_st", 0.0) or 0.0)
+    fw = float(np.clip(f0_std_w, 0.0, 1.0))
+    if n_v >= 12 and tgt_f0_std > 0.5 and fw > 1e-4:
+        lf0 = 12.0 * np.log2(f0[vm])
+        cur_std = float(np.std(lf0))
+        if cur_std > 0.4:
+            ratio = float(np.clip(tgt_f0_std / cur_std, 0.88, 1.42))
+            eff = 1.0 + fw * s * (ratio - 1.0)
+            med = float(np.median(lf0))
+            f0[vm] = np.clip(2.0 ** ((med + eff * (lf0 - med)) / 12.0), 55.0, 480.0)
+
+    dt = float(np.clip(devoice_tail, 0.0, 0.5))
+    edge_uv = tgt_model.get("edge_uv_mean")
+    tgt_vr = float(tgt_model.get("v_ratio", 0.55) or 0.55)
+    if dt > 1e-4 and n_v >= 14 and edge_uv is not None:
+        cur_vr = float(np.mean(vm))
+        if cur_vr > tgt_vr + 0.08:
+            edge_u = np.asarray(edge_uv, dtype=np.float64)
+            pre_aw = np.sum(np.exp(2.0 * env) * _AW2[None, :], axis=1)
+            aw_db = 10.0 * np.log10(np.maximum(pre_aw, 1e-18))
+            dv = np.diff(np.pad(vm.astype(np.int8), (1, 1)))
+            for s_i, e_i in zip(np.where(dv == 1)[0], np.where(dv == -1)[0]):
+                run_len = int(e_i - s_i)
+                if run_len >= 14:
+                    pk_db = float(np.percentile(aw_db[s_i:e_i], 85))
+                    max_k = min(int(round(dt * s * float(run_len))), 6)
+                    for j in range(e_i - 1, max(s_i + 8, e_i - 1 - max_k), -1):
+                        if aw_db[j] <= pk_db - 4.5:
+                            voiced[j] = False
+                            f0[j] = 0.0
+                            e_u = normalize_env_shared_band(env[j : j + 1], _FREQS)[0]
+                            e_b = 0.35 * e_u + 0.65 * edge_u
+                            p_b = float(np.sum(np.exp(2.0 * e_b) * _AW2))
+                            env[j] = np.clip(
+                                e_b + 0.5 * math.log(max(float(pre_aw[j]), 1e-18) / max(p_b, 1e-18)),
+                                -16.0,
+                                5.0,
+                            )
+                        else:
+                            break
+
+    ctrl.voiced = voiced
+    ctrl.f0_hz = f0
+    ctrl.log_env = env
 
 
 class _P73AEigenPatch:
@@ -1373,40 +2263,124 @@ class _P73AEigenPatch:
             rt_kw["quality_tier"] = "realtime"
             out_ctrl, eff_ph, clone_meta = real_fn(ctrl, *args, **rt_kw)
 
-            if clone_f0 and strength > 1e-4 and np.any(v_mask):
-                new_v_env = apply_eigenvtract_spectral(
-                    raw_env[v_mask],
-                    events,
-                    v_mask,
-                    src_stats,
-                    tgt_model,
-                    strength=strength,
-                    preset=preset,
+            if clone_f0 and strength > 1e-4:
+                is_traj = preset in ("clean_traj", "manifold_traj")
+                is_manifold = preset in ("manifold_balanced", "manifold_hi", "manifold_traj")
+                is_smooth_family = preset in (
+                    "natural_smooth",
+                    "natural_smooth_aw",
+                    "manifold_balanced",
+                    "manifold_hi",
+                    "clean_traj",
+                    "manifold_traj",
                 )
-                out_ctrl.log_env[v_mask] = new_v_env
-                if raw_tilt is not None:
-                    if preset == "natural_smooth":
-                        s_eff = float(np.clip(strength, 0.0, 1.0))
-                        centered_tilt = raw_tilt[v_mask] - float(np.mean(raw_tilt[v_mask]))
-                        adj_tilt = raw_tilt.copy()
-                        adj_tilt[v_mask] = (1.0 - s_eff) * raw_tilt[v_mask] + s_eff * centered_tilt
-                        out_ctrl.glottal_tilt_db_per_oct = adj_tilt
-                    else:
-                        out_ctrl.glottal_tilt_db_per_oct = raw_tilt
-                if blend_bap and "class_bap_med" in tgt_model:
-                    hard_e, _ = align_events_to_buckets(events, len(v_mask))
-                    bap_hi = tgt_model["class_bap_med"][hard_e[v_mask], 1:]
-                    wb = float(np.clip(0.55 * strength, 0.0, 0.85))
-                    out_ctrl.bap[v_mask, 1:] = np.clip(
-                        (1.0 - wb) * out_ctrl.bap[v_mask, 1:] + wb * bap_hi,
-                        0.005,
-                        0.99,
+                bcfg_p = _BANDSPLIT_CFG[preset]
+                bap_w_cfg = float(bcfg_p.get("bap_w", 0.0))
+                if np.any(v_mask):
+                    new_v_env, idx_sel = _apply_eigenvtract_spectral_core(
+                        raw_env[v_mask],
+                        events,
+                        v_mask,
+                        src_stats,
+                        tgt_model,
+                        strength=strength,
+                        preset=preset,
                     )
-                if preset == "natural_smooth":
-                    tgt_f0_med = float(getattr(tgt_model["prof"], "f0_median_hz", 200.0) or 200.0)
-                    if tgt_f0_med < 145.0:
-                        bap_hi_scale = 1.0 - 0.18 * float(np.clip(strength, 0.0, 1.0))
-                        out_ctrl.bap[v_mask, 2:] = np.clip(out_ctrl.bap[v_mask, 2:] * bap_hi_scale, 0.005, 0.99)
+                    if is_traj and float(bcfg_p.get("cep_std_w", 0.0)) > 1e-4:
+                        new_v_env = apply_voiced_cep_std_restore(
+                            new_v_env,
+                            np.asarray(src_stats["h_voc"], dtype=np.float64),
+                            tgt_model,
+                            strength=strength,
+                            cep_std_w=float(bcfg_p["cep_std_w"]),
+                        )
+                    out_ctrl.log_env[v_mask] = new_v_env
+                    if raw_tilt is not None:
+                        if is_smooth_family:
+                            s_eff = float(np.clip(strength, 0.0, 1.0))
+                            centered_tilt = raw_tilt[v_mask] - float(np.mean(raw_tilt[v_mask]))
+                            adj_tilt = raw_tilt.copy()
+                            adj_tilt[v_mask] = (1.0 - s_eff) * raw_tilt[v_mask] + s_eff * centered_tilt
+                            out_ctrl.glottal_tilt_db_per_oct = adj_tilt
+                        else:
+                            out_ctrl.glottal_tilt_db_per_oct = raw_tilt
+                    if is_traj and float(bcfg_p.get("bap_hi_w", 0.0)) > 1e-4:
+                        if blend_bap:
+                            out_ctrl.bap = apply_voiced_bap_hi_transfer(
+                                out_ctrl.bap,
+                                out_ctrl.log_env[v_mask],
+                                v_mask,
+                                np.asarray(src_stats["h_voc"], dtype=np.float64),
+                                tgt_model,
+                                strength=strength,
+                                bap_w=float(bcfg_p["bap_hi_w"]),
+                            )
+                    elif is_manifold and bap_w_cfg > 0.0 and blend_bap and "bap_pool_full" in tgt_model:
+                        wb = float(np.clip(bap_w_cfg * np.clip(strength, 0.0, 1.0), 0.0, 0.85))
+                        out_ctrl.bap[v_mask, 1:] = np.clip(
+                            (1.0 - wb) * out_ctrl.bap[v_mask, 1:] + wb * tgt_model["bap_pool_full"][idx_sel, 1:],
+                            0.004,
+                            0.985,
+                        )
+                    elif blend_bap and "class_bap_med" in tgt_model:
+                        hard_e, _ = align_events_to_buckets(events, len(v_mask))
+                        bap_hi = tgt_model["class_bap_med"][hard_e[v_mask], 1:]
+                        wb = float(np.clip(0.55 * strength, 0.0, 0.85))
+                        out_ctrl.bap[v_mask, 1:] = np.clip(
+                            (1.0 - wb) * out_ctrl.bap[v_mask, 1:] + wb * bap_hi,
+                            0.005,
+                            0.99,
+                        )
+                    if is_smooth_family and float(bcfg_p.get("bap_hi_w", 0.0)) <= 1e-4:
+                        tgt_f0_med = float(getattr(tgt_model["prof"], "f0_median_hz", 200.0) or 200.0)
+                        if tgt_f0_med < 145.0:
+                            bap_hi_scale = 1.0 - 0.18 * float(np.clip(strength, 0.0, 1.0))
+                            out_ctrl.bap[v_mask, 2:] = np.clip(out_ctrl.bap[v_mask, 2:] * bap_hi_scale, 0.005, 0.99)
+                if is_traj:
+                    apply_micro_prosody_and_breathy_tail(
+                        out_ctrl,
+                        tgt_model,
+                        strength=strength,
+                        f0_std_w=float(bcfg_p.get("f0_std_w", 0.0)),
+                        devoice_tail=float(bcfg_p.get("devoice_tail", 0.0)),
+                    )
+                    v_mask_eff = np.asarray(out_ctrl.voiced, dtype=bool) & (np.asarray(out_ctrl.f0_hz, dtype=np.float64) > 40.0)
+                    if float(bcfg_p.get("uv_traj_alpha", 0.0)) > 1e-4:
+                        out_ctrl.log_env = apply_eigenvtract_unvoiced_traj(
+                            out_ctrl.log_env,
+                            events,
+                            v_mask_eff,
+                            tgt_model,
+                            strength=strength,
+                            uv_alpha=float(bcfg_p["uv_traj_alpha"]),
+                        )
+                    elif float(bcfg_p.get("uv_ltas_3b", 0.0)) > 1e-4 and len(tgt_model.get("uv_env_pool", ())) >= 24:
+                        out_ctrl.log_env = apply_eigenvtract_unvoiced_ltas3b(
+                            out_ctrl.log_env,
+                            events,
+                            v_mask_eff,
+                            tgt_model,
+                            strength=strength,
+                            uv_ltas_w=float(bcfg_p["uv_ltas_3b"]),
+                        )
+                elif preset == "natural_smooth_aw" and len(tgt_model.get("uv_env_pool", ())) >= 24:
+                    out_ctrl.log_env = apply_eigenvtract_unvoiced_ltas3b(
+                        out_ctrl.log_env,
+                        events,
+                        v_mask,
+                        tgt_model,
+                        strength=strength,
+                        uv_ltas_w=float(_BANDSPLIT_CFG[preset]["uv_ltas_3b"]),
+                    )
+                elif is_manifold and len(tgt_model.get("uv_env_pool", ())) >= 24:
+                    out_ctrl.log_env = apply_eigenvtract_unvoiced(
+                        out_ctrl.log_env,
+                        events,
+                        v_mask,
+                        tgt_model,
+                        strength=strength,
+                        uv_alpha=float(_BANDSPLIT_CFG[preset]["uv_alpha"]),
+                    )
                 clone_meta = {**clone_meta, "p73a_eigenvtract": True, "p73a_preset": preset}
             return out_ctrl, eff_ph, clone_meta
 

@@ -22,12 +22,22 @@ from tools.naturalness.zh_p7_eigenvtract_prior import (
     EIGEN_PRESETS,
     LSF_DIM,
     N_EIGEN_CLASSES,
+    _AW2,
+    _BANDSPLIT_CFG,
     _P73AEigenPatch,
+    _a_weight_sq,
     _apply_3band_tilt_anchor,
     _compute_bandsplit_weights,
     _solve_eigenvtract_templates,
+    _uv_centroid_hz,
     align_events_to_buckets,
     apply_eigenvtract_spectral,
+    apply_eigenvtract_unvoiced,
+    apply_eigenvtract_unvoiced_ltas3b,
+    apply_eigenvtract_unvoiced_traj,
+    apply_micro_prosody_and_breathy_tail,
+    apply_voiced_bap_hi_transfer,
+    apply_voiced_cep_std_restore,
     classify_frames_acoustic,
     enroll_speaker_eigenvtract,
     fit_eigenvtract_prior_from_features,
@@ -292,7 +302,17 @@ def test_enroll_and_apply_identity_power_and_patch_composition() -> None:
 
 
 def test_bandsplit_presets_weights_identity_and_power() -> None:
-    assert EIGEN_PRESETS == ("default", "bandsplit_crisp", "bandsplit_hi", "natural_smooth")
+    assert EIGEN_PRESETS == (
+        "default",
+        "bandsplit_crisp",
+        "bandsplit_hi",
+        "natural_smooth",
+        "natural_smooth_aw",
+        "manifold_balanced",
+        "manifold_hi",
+        "clean_traj",
+        "manifold_traj",
+    )
     freqs = np.fft.rfftfreq(1024, 1.0 / SR)
     for preset in ("bandsplit_crisp", "bandsplit_hi"):
         w_lsf, w_res, _ = _compute_bandsplit_weights(preset, 0.90, n_lsf=LSF_DIM, freqs=freqs)
@@ -438,3 +458,353 @@ def test_natural_smooth_tilt_anchor_identity_power_and_bap() -> None:
             assert np.allclose(c_ns.bap[v_mask, :2], 0.30, atol=1e-12)
             assert np.allclose(c_ns.bap[v_mask, 2:], 0.30 * 0.82, atol=1e-6)
             assert abs(float(np.mean(c_ns.glottal_tilt_db_per_oct[v_mask]))) < 1e-6
+
+
+def test_a_weighting_manifold_presets_identity_power_bap_and_zero_ml() -> None:
+    from exp_20_pybot_larynx.clone import xling_profile as _xp
+    from exp_20_pybot_larynx.clone.profile import normalize_env_shared_band
+    import tools.naturalness.zh_p7_eigenvtract_prior as _mod_a
+
+    # 1. Zero ML imports check
+    src_txt = Path(_mod_a.__file__).read_text(encoding="utf-8")
+    for line in src_txt.splitlines():
+        st = line.strip()
+        if st.startswith(("import ", "from ")):
+            for ml_mod in ("torch", "torchaudio", "onnxruntime", "transformers", "safetensors", "tensorflow"):
+                assert f" {ml_mod}" not in f" {st}" and f"from {ml_mod}" not in st
+
+    # 2. _AW2 normalized to 1.0 at 1000 Hz
+    assert abs(float(_a_weight_sq(np.array([1000.0]))[0]) - 1.0) < 1e-12
+    assert _AW2.shape == (N_BINS,)
+    assert float(_AW2[0]) == 0.0
+    assert float(np.max(_AW2)) > 1.0
+
+    # 3. manifold_balanced & manifold_hi: strength=0 identity, finite output, A-weighted energy norm, BAP & tilt
+    prior = _make_synthetic_prior()
+    wav_tgt = _synth_voiced_test_wav(110.0, dur_s=1.6)
+    tgt_prof = extract_clone_profile([wav_tgt], name="test_man", profile_id="test_man", orig_sr_hint=SR)
+    tgt_model = enroll_speaker_eigenvtract([wav_tgt], tgt_prof, prior)
+    assert tgt_model["uv_env_pool"].ndim == 2 and tgt_model["uv_env_pool"].shape[1] == N_BINS
+    assert tgt_model["pool_f_mel24"].shape == (len(tgt_model["env"]), 24)
+    assert tgt_model["bap_pool_full"].shape == tgt_model["bap_pool"].shape
+    assert np.allclose(tgt_model["bap_pool"], np.clip(0.50 * tgt_model["bap_pool_full"], 0.004, 0.985))
+
+    # Verify bap_pool_full captures full 1.0-scale high-band aperiodicity (> 0.6 on noisy high-band voiced clip)
+    rng_bap = np.random.default_rng(12)
+    from scipy.signal import butter, sosfilt
+    sos_hi = butter(4, 4200.0 / (0.5 * SR), btype="highpass", output="sos")
+    hf_noise = sosfilt(sos_hi, rng_bap.normal(0.0, 0.08, size=len(wav_tgt)))
+    wav_hf_aper = wav_tgt + hf_noise
+    m_aper = enroll_speaker_eigenvtract([wav_hf_aper], tgt_prof, prior)
+    assert float(np.mean(m_aper["bap_pool_full"][:, 4:])) > 0.60
+
+    fe = MandarinFrontend()
+    evs, f0_hz, voiced = fe.plan_run("今天天气真好，我们散步吧。", base_f0_hz=118.0)
+    n_fr = len(f0_hz)
+    freqs = np.fft.rfftfreq(1024, 1.0 / SR)
+    rng = np.random.default_rng(42)
+    raw_env = normalize_env_shared_band(-0.0004 * freqs[None, :] + rng.normal(0.0, 0.08, size=(n_fr, N_BINS)), freqs) - 3.0
+    v_mask = voiced & (f0_hz > 40.0)
+    raw_v = raw_env[v_mask]
+    src_prof = extract_clone_profile([_synth_voiced_test_wav(125.0, dur_s=1.6)], name="src_man", profile_id="src_man", orig_sr_hint=SR)
+    src_stats = {
+        "bank_name": "test_man_bank",
+        "env": raw_v[:120].copy(),
+        "h_voc": np.zeros(N_BINS, dtype=np.float64),
+        "prof": src_prof,
+        "f0_med_hz": float(src_prof.f0_median_hz),
+        "f1_med_hz": float(src_prof.f1_median_hz),
+        "f2_med_hz": float(src_prof.f2_median_hz),
+        "f3_med_hz": float(src_prof.f3_median_hz),
+    }
+
+    assert _BANDSPLIT_CFG["manifold_balanced"]["env_w_lo"] == 0.0
+    assert _BANDSPLIT_CFG["manifold_balanced"]["bap_w"] == 0.0
+    aw_pre = np.sum(np.exp(2.0 * raw_v) * _AW2[None, :], axis=1)
+    for preset in ("natural_smooth_aw", "manifold_balanced", "manifold_hi"):
+        out_id = apply_eigenvtract_spectral(raw_v, evs, v_mask, src_stats, tgt_model, strength=0.0, preset=preset)
+        assert np.allclose(out_id, raw_v, atol=1e-12)
+        out_m = apply_eigenvtract_spectral(raw_v, evs, v_mask, src_stats, tgt_model, strength=0.90, preset=preset)
+        assert out_m.shape == raw_v.shape
+        assert np.all(np.isfinite(out_m))
+        aw_post = np.sum(np.exp(2.0 * out_m) * _AW2[None, :], axis=1)
+        assert np.allclose(aw_pre, aw_post, rtol=1e-3)
+
+    ctrl = LarynxControl(
+        f0_hz=f0_hz.copy(),
+        voiced=voiced.copy(),
+        log_env=raw_env.copy(),
+        bap=np.full((n_fr, N_BAP), 0.35, dtype=np.float64),
+        glottal_tilt_db_per_oct=np.full(n_fr, 1.15, dtype=np.float64),
+        rd=np.ones(n_fr, dtype=np.float64),
+    )
+    with patch.object(_xp, "apply_xling_clone_to_control", lambda c, *a, **kw: (c.copy(), None, {})):
+        for p_chk in ("natural_smooth_aw", "manifold_balanced"):
+            with _P73AEigenPatch(src_stats, tgt_model, blend_bap=True, preset=p_chk):
+                c_m, _, meta_m = _xp.apply_xling_clone_to_control(ctrl, evs, tgt_prof, clone_f0=True, strength=1.0)
+                assert meta_m.get("p73a_preset") == p_chk
+                assert abs(float(np.mean(c_m.glottal_tilt_db_per_oct[v_mask]))) < 1e-6
+                assert np.allclose(c_m.bap[v_mask, 0], 0.35, atol=1e-12)
+                assert not np.allclose(c_m.bap[v_mask, 1:], 0.35)
+                # Confirm dark low-F0 (<145 Hz) 0.82x damping on bap[v_mask, 2:] relative to blend_bap=False unscaled vs scaled
+        with _P73AEigenPatch(src_stats, tgt_model, blend_bap=False, preset="manifold_balanced"):
+            c_nd, _, _ = _xp.apply_xling_clone_to_control(ctrl, evs, tgt_prof, clone_f0=True, strength=1.0)
+            assert np.allclose(c_nd.bap[v_mask, :2], 0.35, atol=1e-12)
+            assert np.allclose(c_nd.bap[v_mask, 2:], 0.35 * 0.82, atol=1e-6)
+
+
+def test_unvoiced_manifold_centroid_preservation_and_pause_invariance() -> None:
+    from exp_20_pybot_larynx.clone.profile import log_env_to_mel_dct, normalize_env_shared_band
+    from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
+
+    freqs = np.fft.rfftfreq(1024, 1.0 / SR)
+    rng = np.random.default_rng(77)
+
+    # Build target unvoiced pool with distinct /s/ (~6.8 kHz) and /sh/ (~3.2 kHz) spectral clusters
+    s_shape = -5.5 + 3.2 * np.exp(-0.5 * ((freqs - 6800.0) / 1100.0) ** 2)
+    sh_shape = -5.5 + 3.2 * np.exp(-0.5 * ((freqs - 3200.0) / 900.0) ** 2)
+    uv_raw = np.vstack([
+        s_shape[None, :] + rng.normal(0.0, 0.08, size=(20, N_BINS)),
+        sh_shape[None, :] + rng.normal(0.0, 0.08, size=(20, N_BINS)),
+    ])
+    uv_pool = normalize_env_shared_band(uv_raw, freqs)
+    uv_mel16 = log_env_to_mel_dct(uv_pool, n_dim=48, sr=SR)[:, 1:17]
+    tgt_uv_model = {
+        "uv_env_pool": uv_pool,
+        "uv_mel16": uv_mel16,
+        "uv_mel16_mu": np.mean(uv_mel16, axis=0),
+        "uv_mel16_sd": np.maximum(np.std(uv_mel16, axis=0), 0.05),
+        "uv_centroid_hz": _uv_centroid_hz(uv_pool),
+        "uv_env_mean": np.mean(uv_pool, axis=0),
+    }
+
+    # Construct 60 frames: [0:15]=voiced, [15:25]=pause, [25:35]=silence(-15 Np), [35:48]=active /s/, [48:60]=active /sh/
+    n_fr = 60
+    ctrl_env = np.full((n_fr, N_BINS), -15.0, dtype=np.float64)
+    ctrl_env[:15] = -3.0 - 0.0005 * freqs[None, :]
+    ctrl_env[15:25] = -10.5 + rng.normal(0.0, 0.05, size=(10, N_BINS))  # pause frame slightly above -11
+    ctrl_env[35:48] = s_shape[None, :] + 0.5 + rng.normal(0.0, 0.05, size=(13, N_BINS))
+    ctrl_env[48:60] = sh_shape[None, :] + 0.5 + rng.normal(0.0, 0.05, size=(12, N_BINS))
+
+    v_mask = np.zeros(n_fr, dtype=bool)
+    v_mask[:15] = True
+    evs = [
+        PhoneEvent(ipa="a", allophone="a", lang="zh", phone_key="zh:a", prosody_tag=0, start_fr=0, end_fr=15, is_pause=False),
+        PhoneEvent(ipa="sp", allophone="sp", lang="zh", phone_key="zh:sp", prosody_tag=0, start_fr=15, end_fr=25, is_pause=True),
+        PhoneEvent(ipa="s", allophone="s", lang="zh", phone_key="zh:s", prosody_tag=0, start_fr=35, end_fr=48, is_pause=False),
+        PhoneEvent(ipa="ʂ", allophone="ʂ", lang="zh", phone_key="zh:ʂ", prosody_tag=0, start_fr=48, end_fr=60, is_pause=False),
+    ]
+
+    # strength=0 exact identity
+    out_id = apply_eigenvtract_unvoiced(ctrl_env, evs, v_mask, tgt_uv_model, strength=0.0, uv_alpha=0.85)
+    assert np.allclose(out_id, ctrl_env, atol=1e-12)
+
+    out_uv = apply_eigenvtract_unvoiced(ctrl_env, evs, v_mask, tgt_uv_model, strength=0.90, uv_alpha=0.85)
+    assert np.all(np.isfinite(out_uv))
+    # Voiced, pause, and silent frames remain bit-exact untouched
+    assert np.array_equal(out_uv[:15], ctrl_env[:15])
+    assert np.array_equal(out_uv[15:25], ctrl_env[15:25])
+    assert np.array_equal(out_uv[25:35], ctrl_env[25:35])
+    # Active /s/ & /sh/ frames preserve A-weighted power & >= 1800 Hz centroid separation
+    assert np.allclose(
+        np.sum(np.exp(2.0 * ctrl_env[35:]) * _AW2[None, :], axis=1),
+        np.sum(np.exp(2.0 * out_uv[35:]) * _AW2[None, :], axis=1),
+        rtol=1e-3,
+    )
+    s_cent_med = float(np.median(_uv_centroid_hz(out_uv[35:48])))
+    sh_cent_med = float(np.median(_uv_centroid_hz(out_uv[48:60])))
+    assert (s_cent_med - sh_cent_med) >= 1800.0
+
+    # Also verify apply_eigenvtract_unvoiced_ltas3b (natural_smooth_aw)
+    out_l0 = apply_eigenvtract_unvoiced_ltas3b(ctrl_env, evs, v_mask, tgt_uv_model, strength=0.0, uv_ltas_w=0.75)
+    assert np.allclose(out_l0, ctrl_env, atol=1e-12)
+    out_l = apply_eigenvtract_unvoiced_ltas3b(ctrl_env, evs, v_mask, tgt_uv_model, strength=0.90, uv_ltas_w=0.75)
+    assert np.all(np.isfinite(out_l))
+    assert np.array_equal(out_l[:15], ctrl_env[:15])
+    assert np.array_equal(out_l[15:25], ctrl_env[15:25])
+    assert np.array_equal(out_l[25:35], ctrl_env[25:35])
+    assert np.allclose(
+        np.sum(np.exp(2.0 * ctrl_env[35:]) * _AW2[None, :], axis=1),
+        np.sum(np.exp(2.0 * out_l[35:]) * _AW2[None, :], axis=1),
+        rtol=1e-3,
+    )
+    assert (float(np.median(_uv_centroid_hz(out_l[35:48]))) - float(np.median(_uv_centroid_hz(out_l[48:60])))) >= 1800.0
+
+
+def test_phase38_traj_presets_cep_std_bap_uv_and_micro_prosody() -> None:
+    from exp_20_pybot_larynx.clone import xling_profile as _xp
+    from exp_20_pybot_larynx.clone.profile import log_env_to_mel_dct, normalize_env_shared_band
+    from exp_20_pybot_larynx.larynx.synth import cep_to_log_env, log_env_to_cep
+    from exp_20_pybot_larynx.multilingual.schema import PhoneEvent
+    import tools.naturalness.zh_p7_eigenvtract_prior as _mod_a
+
+    # 1. Zero ML imports invariant still holds
+    src_txt = Path(_mod_a.__file__).read_text(encoding="utf-8")
+    for line in src_txt.splitlines():
+        st = line.strip()
+        if st.startswith(("import ", "from ")):
+            for ml_mod in ("torch", "torchaudio", "onnxruntime", "transformers", "safetensors", "tensorflow"):
+                assert f" {ml_mod}" not in f" {st}" and f"from {ml_mod}" not in st
+
+    # 2. Enrollment extracts Phase 3.8 dynamics fields & presets preserve identity/finite/_AW2 power
+    prior = _make_synthetic_prior()
+    wav_tgt = _synth_voiced_test_wav(112.0, dur_s=1.6)
+    tgt_prof = extract_clone_profile([wav_tgt], name="test_p38", profile_id="test_p38", orig_sr_hint=SR)
+    tgt_model = enroll_speaker_eigenvtract([wav_tgt], tgt_prof, prior)
+    for k in ("uv_traj_bank", "edge_uv_mean", "v_ratio", "f0_std_st", "v_cep32_sd", "v_bap_pool", "v_mel16_z"):
+        assert k in tgt_model
+
+    fe = MandarinFrontend()
+    evs, f0_hz, voiced = fe.plan_run("今天天气真好，我们散步吧。", base_f0_hz=118.0)
+    n_fr = len(f0_hz)
+    freqs = np.fft.rfftfreq(1024, 1.0 / SR)
+    rng = np.random.default_rng(101)
+    raw_env = normalize_env_shared_band(-0.0004 * freqs[None, :] + rng.normal(0.0, 0.08, size=(n_fr, N_BINS)), freqs) - 3.0
+    v_mask = voiced & (f0_hz > 40.0)
+    raw_v = raw_env[v_mask]
+    src_prof = extract_clone_profile([_synth_voiced_test_wav(125.0, dur_s=1.6)], name="src_p38", profile_id="src_p38", orig_sr_hint=SR)
+    src_stats = {
+        "bank_name": "test_p38_bank",
+        "env": raw_v[:120].copy(),
+        "h_voc": np.zeros(N_BINS, dtype=np.float64),
+        "prof": src_prof,
+        "f0_med_hz": float(src_prof.f0_median_hz),
+        "f1_med_hz": float(src_prof.f1_median_hz),
+        "f2_med_hz": float(src_prof.f2_median_hz),
+        "f3_med_hz": float(src_prof.f3_median_hz),
+    }
+
+    aw_pre = np.sum(np.exp(2.0 * raw_v) * _AW2[None, :], axis=1)
+    for preset in ("clean_traj", "manifold_traj"):
+        assert preset in EIGEN_PRESETS
+        out_id = apply_eigenvtract_spectral(raw_v, evs, v_mask, src_stats, tgt_model, strength=0.0, preset=preset)
+        assert np.allclose(out_id, raw_v, atol=1e-12)
+        out_p = apply_eigenvtract_spectral(raw_v, evs, v_mask, src_stats, tgt_model, strength=0.90, preset=preset)
+        assert out_p.shape == raw_v.shape
+        assert np.all(np.isfinite(out_p))
+        assert np.allclose(aw_pre, np.sum(np.exp(2.0 * out_p) * _AW2[None, :], axis=1), rtol=1e-3)
+
+    # 3. apply_voiced_bap_hi_transfer leaves bap[:, 0] bit-exact and shifts bap[v_mask, 1:]
+    bap_in = np.full((n_fr, N_BAP), 0.12, dtype=np.float64)
+    bap_in[:, 0] = 0.0375
+    bap_out = apply_voiced_bap_hi_transfer(
+        bap_in, raw_v, v_mask, np.zeros(N_BINS, dtype=np.float64),
+        {**tgt_model, "v_bap_pool": np.full_like(tgt_model["bap_pool_full"], 0.80)},
+        strength=0.90,
+        bap_w=0.60,
+    )
+    assert np.array_equal(bap_out[:, 0], bap_in[:, 0])
+    assert float(np.mean(bap_out[v_mask, 1:])) > float(np.mean(bap_in[v_mask, 1:])) + 0.10
+
+    # 4. apply_voiced_cep_std_restore: upward-only no-op when sd_cur >= sd_ref, boosts when compressed, preserves _AW2
+    c_raw = log_env_to_cep(raw_v, n_cep=32)
+    sd_raw = np.maximum(np.std(c_raw[:, 1:24], axis=0), 0.05)
+    out_noop = apply_voiced_cep_std_restore(raw_v, np.zeros(N_BINS), {"v_cep32_sd": sd_raw * 0.90}, strength=0.90, cep_std_w=0.65)
+    assert np.allclose(out_noop, raw_v, atol=1e-12)
+    out_boost = apply_voiced_cep_std_restore(raw_v, np.zeros(N_BINS), {"v_cep32_sd": sd_raw * 1.45}, strength=0.90, cep_std_w=0.65)
+    assert np.allclose(aw_pre, np.sum(np.exp(2.0 * out_boost) * _AW2[None, :], axis=1), rtol=1e-3)
+    sd_after = np.std(log_env_to_cep(normalize_env_shared_band(out_boost, freqs), n_cep=32)[:, 1:24], axis=0)
+    assert float(np.mean(sd_after)) > float(np.mean(sd_raw))
+
+    # 5. apply_eigenvtract_unvoiced_traj: pause/silence untouched, _AW2 conserved, pool-richness gate, & s-sh preserved
+    s_shape = -5.5 + 3.2 * np.exp(-0.5 * ((freqs - 6800.0) / 1100.0) ** 2)
+    sh_shape = -5.5 + 3.2 * np.exp(-0.5 * ((freqs - 3200.0) / 900.0) ** 2)
+    h_shape = -5.5 + 3.2 * np.exp(-0.5 * ((freqs - 1800.0) / 700.0) ** 2)
+    uv_pool = normalize_env_shared_band(np.vstack([
+        s_shape[None, :] + 0.35 + rng.normal(0.0, 0.05, size=(12, N_BINS)),
+        sh_shape[None, :] + 0.35 + rng.normal(0.0, 0.05, size=(12, N_BINS)),
+        h_shape[None, :] + 0.35 + rng.normal(0.0, 0.05, size=(12, N_BINS)),
+    ]), freqs)
+    uv_m12 = log_env_to_mel_dct(uv_pool, n_dim=48, sr=SR)[:, 1:13]
+    uv_mu = np.mean(uv_m12, axis=0)
+    uv_sd = np.maximum(np.std(uv_m12, axis=0), 0.05)
+    uv_mz = (uv_m12 - uv_mu[None, :]) / uv_sd[None, :]
+    win_descs = np.vstack([np.concatenate([uv_mz[i], uv_mz[i], uv_mz[i]]) for i in range(len(uv_mz))])
+    base_uv_bank = {
+        "envs": uv_pool,
+        "mu": uv_mu,
+        "sd": uv_sd,
+        "win_starts": np.arange(len(uv_mz), dtype=np.int32),
+        "win_ends": np.arange(len(uv_mz), dtype=np.int32) + 1,
+        "win_descs": win_descs,
+        "win_n2": np.sum(win_descs * win_descs, axis=1),
+        "win_cent": _uv_centroid_hz(uv_pool),
+    }
+    ctrl_uv = np.full((72, N_BINS), -15.0, dtype=np.float64)
+    ctrl_uv[:15] = -3.0 - 0.0005 * freqs[None, :]
+    ctrl_uv[15:25] = -10.0 + rng.normal(0.0, 0.05, size=(10, N_BINS))  # pause
+    ctrl_uv[35:48] = s_shape[None, :] - 0.35 + rng.normal(0.0, 0.03, size=(13, N_BINS))
+    ctrl_uv[48:60] = sh_shape[None, :] - 0.35 + rng.normal(0.0, 0.03, size=(12, N_BINS))
+    ctrl_uv[60:72] = h_shape[None, :] - 0.35 + rng.normal(0.0, 0.03, size=(12, N_BINS))
+    vm_uv = np.zeros(72, dtype=bool)
+    vm_uv[:15] = True
+    evs_uv = [
+        PhoneEvent(ipa="a", allophone="a", lang="zh", phone_key="zh:a", prosody_tag=0, start_fr=0, end_fr=15, is_pause=False),
+        PhoneEvent(ipa="sp", allophone="sp", lang="zh", phone_key="zh:sp", prosody_tag=0, start_fr=15, end_fr=25, is_pause=True),
+        PhoneEvent(ipa="s", allophone="s", lang="zh", phone_key="zh:s", prosody_tag=0, start_fr=35, end_fr=48, is_pause=False),
+        PhoneEvent(ipa="ʂ", allophone="ʂ", lang="zh", phone_key="zh:ʂ", prosody_tag=0, start_fr=48, end_fr=60, is_pause=False),
+        PhoneEvent(ipa="h", allophone="h", lang="zh", phone_key="zh:h", prosody_tag=0, start_fr=60, end_fr=72, is_pause=False),
+    ]
+    mdl_sparse = {"uv_traj_bank": {**base_uv_bank, "n_uv_frames": 300}, "uv_env_pool": np.zeros((0, N_BINS))}
+    mdl_rich = {"uv_traj_bank": {**base_uv_bank, "n_uv_frames": 2200}, "uv_env_pool": np.zeros((0, N_BINS))}
+    out_sparse = apply_eigenvtract_unvoiced_traj(ctrl_uv, evs_uv, vm_uv, mdl_sparse, strength=0.90, uv_alpha=0.90)
+    out_rich = apply_eigenvtract_unvoiced_traj(ctrl_uv, evs_uv, vm_uv, mdl_rich, strength=0.90, uv_alpha=0.90)
+    assert np.array_equal(out_sparse, ctrl_uv)  # n_uv_frames < 450 & empty uv_env_pool
+    assert np.array_equal(out_rich[:15], ctrl_uv[:15])
+    assert np.array_equal(out_rich[15:25], ctrl_uv[15:25])
+    assert np.array_equal(out_rich[25:35], ctrl_uv[25:35])
+    # Sibilants untouched by trajectory overlay when uv_env_pool empty, while non-sibilant /h/ shifts under rich pool
+    assert np.array_equal(out_rich[35:60], ctrl_uv[35:60])
+    assert float(np.mean(np.abs(out_rich[60:72] - ctrl_uv[60:72]))) > 1e-3
+    assert (float(np.median(_uv_centroid_hz(out_rich[35:48]))) - float(np.median(_uv_centroid_hz(out_rich[48:60])))) >= 1800.0
+    assert np.allclose(
+        np.sum(np.exp(2.0 * ctrl_uv[60:72]) * _AW2[None, :], axis=1),
+        np.sum(np.exp(2.0 * out_rich[60:72]) * _AW2[None, :], axis=1),
+        rtol=1e-3,
+    )
+
+    # 6. apply_micro_prosody_and_breathy_tail: median F0 invariant & voicing-duty-cycle gate
+    f0_mp = np.concatenate([np.full(24, 110.0) + np.linspace(-8.0, 8.0, 24), np.zeros(16)])
+    vm_mp = f0_mp > 40.0
+    env_mp = np.full((40, N_BINS), -4.0, dtype=np.float64)
+    # Decaying trailing frames 20..23 (>4.5 dB below run peak)
+    env_mp[20:24] -= 0.70
+    ctrl_no_dv = LarynxControl(f0_hz=f0_mp.copy(), voiced=vm_mp.copy(), log_env=env_mp.copy(), bap=np.full((40, N_BAP), 0.25))
+    med_before = float(np.median(ctrl_no_dv.f0_hz[vm_mp]))
+    apply_micro_prosody_and_breathy_tail(
+        ctrl_no_dv,
+        {"f0_std_st": 4.2, "v_ratio": 0.60, "edge_uv_mean": np.zeros(N_BINS)},
+        strength=0.90,
+        f0_std_w=0.70,
+        devoice_tail=0.22,
+    )
+    assert abs(float(np.median(ctrl_no_dv.f0_hz[ctrl_no_dv.voiced])) - med_before) < 0.05
+    assert np.array_equal(ctrl_no_dv.voiced, vm_mp)  # cur_vr=0.60 <= 0.60+0.08 -> no devoicing
+
+    ctrl_dv = LarynxControl(f0_hz=f0_mp.copy(), voiced=vm_mp.copy(), log_env=env_mp.copy(), bap=np.full((40, N_BAP), 0.25))
+    apply_micro_prosody_and_breathy_tail(
+        ctrl_dv,
+        {"f0_std_st": 4.2, "v_ratio": 0.30, "edge_uv_mean": np.zeros(N_BINS)},
+        strength=0.90,
+        f0_std_w=0.70,
+        devoice_tail=0.22,
+    )
+    assert int(np.count_nonzero(ctrl_dv.voiced)) < int(np.count_nonzero(vm_mp))
+    assert float(np.sum(ctrl_dv.f0_hz[~ctrl_dv.voiced])) == 0.0
+
+    # End-to-end _P73AEigenPatch on clean_traj protects bap[:, 0]
+    ctrl_full = LarynxControl(
+        f0_hz=f0_hz.copy(),
+        voiced=voiced.copy(),
+        log_env=raw_env.copy(),
+        bap=np.full((n_fr, N_BAP), 0.30, dtype=np.float64),
+        glottal_tilt_db_per_oct=np.full(n_fr, 1.1, dtype=np.float64),
+        rd=np.ones(n_fr, dtype=np.float64),
+    )
+    ctrl_full.bap[:, 0] = 0.025
+    with patch.object(_xp, "apply_xling_clone_to_control", lambda c, *a, **kw: (c.copy(), None, {})):
+        with _P73AEigenPatch(src_stats, tgt_model, blend_bap=True, preset="clean_traj"):
+            c_ct, _, meta_ct = _xp.apply_xling_clone_to_control(ctrl_full, evs, tgt_prof, clone_f0=True, strength=0.90)
+            assert meta_ct.get("p73a_preset") == "clean_traj"
+            assert np.array_equal(c_ct.bap[:, 0], ctrl_full.bap[:, 0])
+            assert np.all(np.isfinite(c_ct.log_env))

@@ -54,6 +54,22 @@ from .zh_p7_phase2_clone import (
 _DB_PER_NP = 20.0 / math.log(10.0)
 _CTRL_FREQS = rfftfreq(N_FFT, 1.0 / SR)
 _HF_RELEASE_ATTEN_NP = np.where(_CTRL_FREQS > 2400.0, np.clip((_CTRL_FREQS - 2400.0) / 3600.0, 0.0, 1.0) * 1.4, 0.0)
+
+
+def _a_weighting_sq(freqs: np.ndarray) -> np.ndarray:
+    """Compute IEC 61672-1 A-weighting squared-gain curve normalized to 1.0 at 1000 Hz."""
+    f = np.asarray(freqs, dtype=np.float64)
+    def _ra(hz: np.ndarray) -> np.ndarray:
+        f2 = hz * hz
+        num = (12194.0 ** 2) * (f2 * f2)
+        den = (f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2)
+        return np.where(hz > 0.0, num / np.maximum(den, 1e-30), 0.0)
+
+    ra_1k = float(_ra(np.array([1000.0], dtype=np.float64))[0])
+    return (_ra(f) / max(ra_1k, 1e-18)) ** 2
+
+
+_AW2 = _a_weighting_sq(_CTRL_FREQS)
 _STFT_WIN_LEN = 2048
 _STFT_HALF = _STFT_WIN_LEN // 2
 _STFT_HANN = np.hanning(_STFT_WIN_LEN)
@@ -431,7 +447,7 @@ def _frame_rms_db(log_env: np.ndarray) -> np.ndarray:
 def smooth_glottal_boundaries(
     ctrl: LarynxControl,
     *,
-    max_drop_db_per_hop: float = 11.0,
+    max_drop_db_per_hop: float = 10.5,
     release_frames: int = 4,
     onset_frames: int = 2,
     repair_voicing: bool = True,
@@ -534,6 +550,167 @@ def smooth_glottal_boundaries(
     return out
 
 
+def stabilize_syllable_loudness(
+    ctrl: LarynxControl,
+    *,
+    deadzone_db: float = 2.0,
+    comp_ratio: float = 0.35,
+    max_dev_db: float = 4.5,
+    max_adj_jump_db: float = 4.5,
+    min_syllable_frames: int = 4,
+) -> LarynxControl:
+    """Stabilize inter-syllable A-weighted loudness while preserving stress deadzone & pauses."""
+    out = ctrl.copy()
+    n_fr = len(out.f0_hz)
+    if n_fr < max(2, int(min_syllable_frames)):
+        return out
+
+    v_mask = np.asarray(out.voiced, dtype=bool) & (np.asarray(out.f0_hz, dtype=np.float64) > 40.0)
+    if not np.any(v_mask):
+        return out
+
+    aw2 = _AW2 if out.log_env.shape[1] == len(_AW2) and int(out.sr) == SR else _a_weighting_sq(
+        rfftfreq((out.log_env.shape[1] - 1) * 2, 1.0 / max(8000, int(out.sr)))
+    )
+    l_aw = 10.0 * np.log10(
+        np.sum(np.exp(2.0 * np.clip(out.log_env, -16.0, 5.0)) * aw2[None, :], axis=1) + 1e-18
+    )
+    act_thresh = max(float(np.max(l_aw[v_mask])) - 28.0, -90.0)
+
+    dv = np.diff(np.pad(v_mask.astype(np.int8), (1, 1)))
+    starts = np.where(dv == 1)[0]
+    ends = np.where(dv == -1)[0]
+
+    syl_spans: list[tuple[int, int]] = []
+    syl_dbs: list[float] = []
+    for s_i, e_i in zip(starts, ends):
+        if int(e_i - s_i) < int(min_syllable_frames):
+            continue
+        med_db = float(np.median(l_aw[s_i:e_i]))
+        if med_db > act_thresh:
+            syl_spans.append((int(s_i), int(e_i)))
+            syl_dbs.append(med_db)
+
+    n_syl = len(syl_spans)
+    if n_syl < 2:
+        return out
+
+    m_db = float(np.median(syl_dbs))
+    dz = max(0.0, float(deadzone_db))
+    cr = float(np.clip(comp_ratio, 0.0, 1.0))
+    m_dev = max(0.5, float(max_dev_db))
+    m_jump = max(0.5, float(max_adj_jump_db))
+
+    tgt = np.empty(n_syl, dtype=np.float64)
+    for k, lv in enumerate(syl_dbs):
+        dev = lv - m_db
+        if abs(dev) <= dz:
+            tgt[k] = lv
+        else:
+            new_dev = math.copysign(dz + cr * (abs(dev) - dz), dev)
+            tgt[k] = m_db + float(np.clip(new_dev, -m_dev, m_dev))
+
+    # Bidirectional slew clamp on adjacent within-phrase syllables (gap <= 35 frames = 175 ms)
+    for _ in range(48):
+        changed = False
+        for k in range(n_syl - 1):
+            if (syl_spans[k + 1][0] - syl_spans[k][1]) > 35:
+                continue
+            diff = tgt[k + 1] - tgt[k]
+            if abs(diff) > m_jump + 1e-6:
+                half_exc = 0.5 * (abs(diff) - m_jump) * (1.0 if diff > 0.0 else -1.0)
+                tgt[k] = float(np.clip(tgt[k] + half_exc, m_db - m_dev, m_db + m_dev))
+                tgt[k + 1] = float(np.clip(tgt[k + 1] - half_exc, m_db - m_dev, m_db + m_dev))
+                changed = True
+        for k in range(n_syl - 2, -1, -1):
+            if (syl_spans[k + 1][0] - syl_spans[k][1]) > 35:
+                continue
+            diff = tgt[k + 1] - tgt[k]
+            if abs(diff) > m_jump + 1e-6:
+                half_exc = 0.5 * (abs(diff) - m_jump) * (1.0 if diff > 0.0 else -1.0)
+                tgt[k] = float(np.clip(tgt[k] + half_exc, m_db - m_dev, m_db + m_dev))
+                tgt[k + 1] = float(np.clip(tgt[k + 1] - half_exc, m_db - m_dev, m_db + m_dev))
+                changed = True
+        if not changed:
+            break
+
+    # Apply shifts strictly on active syllable spans with smooth 3-frame edge cosine taper
+    for (s_i, e_i), src_db, dst_db in zip(syl_spans, syl_dbs, tgt):
+        delta_np = (dst_db - src_db) / _DB_PER_NP
+        if abs(delta_np) <= 1e-4:
+            continue
+        slen = e_i - s_i
+        w = np.ones(slen, dtype=np.float64)
+        if slen >= 14:
+            edge = np.array([0.70, 0.90, 0.98], dtype=np.float64)
+            w[:3] = edge
+            w[-3:] = edge[::-1]
+        elif slen >= 6:
+            edge2 = np.array([0.76, 0.92], dtype=np.float64)
+            w[:2] = edge2
+            w[-2:] = edge2[::-1]
+        elif slen >= 4:
+            w[0] = 0.80
+            w[-1] = 0.80
+        out.log_env[s_i:e_i] = np.clip(out.log_env[s_i:e_i] + (delta_np * w)[:, None], -16.0, 5.0)
+
+    return out
+
+
+def soft_limit_crest(
+    wav: np.ndarray,
+    *,
+    max_crest_db: float = 14.5,
+    knee_ratio: float = 0.72,
+) -> np.ndarray:
+    """Apply transparent soft-knee tanh crest limiting above knee while preserving active RMS."""
+    x = np.asarray(wav, dtype=np.float64).ravel()
+    if len(x) < 16:
+        return x.copy()
+    peak = float(np.max(np.abs(x)))
+    if peak <= 1e-9:
+        return x.copy()
+
+    global_rms = float(np.sqrt(np.mean(x * x) + 1e-18))
+    win = min(len(x), int(round(0.020 * SR)))
+    hop = max(1, win // 4)
+    act_mask = np.zeros(len(x), dtype=bool)
+    if win >= 16 and len(x) >= win:
+        n_fr = 1 + (len(x) - win) // hop
+        idx = np.arange(n_fr)[:, None] * hop + np.arange(win)[None, :]
+        win_rms = np.sqrt(np.mean(x[idx] ** 2, axis=1) + 1e-18)
+        thr = global_rms * (10.0 ** (-18.0 / 20.0))
+        for fi in np.flatnonzero(win_rms > thr):
+            s0 = int(fi * hop)
+            act_mask[s0 : min(len(x), s0 + win)] = True
+    if not np.any(act_mask):
+        act_mask = np.abs(x) > (0.02 * peak)
+    rms = float(np.sqrt(np.mean(x[act_mask] ** 2) + 1e-18)) if np.any(act_mask) else global_rms
+    if rms <= 1e-12:
+        return x.copy()
+
+    def _soft_clip(sig: np.ndarray, target_crest_db: float) -> np.ndarray:
+        ceil = rms * (10.0 ** (float(target_crest_db) / 20.0))
+        knee = float(np.clip(knee_ratio, 0.10, 0.99)) * ceil
+        ax = np.abs(sig)
+        if float(np.max(ax)) <= knee:
+            return sig.copy()
+        over = ax > knee
+        out_s = sig.copy()
+        head = max(1e-12, ceil - knee)
+        out_s[over] = np.sign(sig[over]) * (knee + head * np.tanh((ax[over] - knee) / head))
+        new_rms = float(np.sqrt(np.mean(out_s[act_mask] ** 2) + 1e-18))
+        if new_rms > 1e-12:
+            out_s *= rms / new_rms
+        return out_s
+
+    y = _soft_clip(x, max_crest_db)
+    final_crest_db = 20.0 * math.log10(max(float(np.max(np.abs(y))), 1e-12) / rms)
+    if final_crest_db > max(float(max_crest_db) + 0.4, 15.0):
+        y = _soft_clip(y, min(float(max_crest_db), 14.2))
+    return y
+
+
 def apply_glottal_dynamics_to_ctrl(
     ctrl: LarynxControl,
     events: Sequence[Any],
@@ -543,6 +720,7 @@ def apply_glottal_dynamics_to_ctrl(
     clone_f0: bool = True,
     apply_f0_declin: bool = False,
     smooth_boundaries: bool = True,
+    stabilize_loudness: bool = True,
 ) -> tuple[LarynxControl, dict[str, Any]]:
     """Apply zero-ML dynamic glottal rules to `ctrl`, preserving Stage B 8/8 controls.
 
@@ -639,8 +817,8 @@ def apply_glottal_dynamics_to_ctrl(
             bap_new[:, 0] = np.minimum(bap_new[:, 0], out.bap[v_mask, 0] + 0.015 * s)
     elif tgt_f0_med < 135.0 and len(bap6_med) == N_BAP and float(bap6_med[0]) >= 0.20:
         # Target-driven husky low-F0 Band-0 warmth (fills >10 ms inter-pulse valleys naturally)
-        tgt_b0_husky = float(np.clip(0.75 * float(bap6_med[0]), 0.16, 0.24))
-        w_b0 = float(np.clip(1.10 * s, 0.0, 1.0))
+        tgt_b0_husky = float(np.clip(0.80 * float(bap6_med[0]), 0.18, 0.25))
+        w_b0 = float(np.clip(1.20 * s, 0.0, 1.0))
         bap_new[:, 0] = np.maximum(bap_new[:, 0], (1.0 - w_b0) * out.bap[v_mask, 0] + w_b0 * tgt_b0_husky)
     out.bap[v_mask] = np.clip(bap_new, 0.004, 0.985)
 
@@ -659,6 +837,9 @@ def apply_glottal_dynamics_to_ctrl(
                 shift_st = np.clip(0.18 * s * declin * dur_s * u, -0.65, 0.65)
                 shift_st -= float(np.median(shift_st))
                 out.f0_hz[v_sub] = np.clip(out.f0_hz[v_sub] * (2.0 ** (shift_st / 12.0)), 55.0, 520.0)
+
+    if stabilize_loudness:
+        out = stabilize_syllable_loudness(out)
 
     if smooth_boundaries:
         out = smooth_glottal_boundaries(out, repair_voicing=bool(clone_f0))
@@ -681,10 +862,14 @@ class _P73CGlottalPatch:
         *,
         strength_scale: float = 1.0,
         apply_f0_declin: bool = False,
+        stabilize_loudness: bool = True,
+        limit_crest: bool = True,
     ) -> None:
         self.tgt_glottal = tgt_glottal
         self.strength_scale = float(np.clip(strength_scale, 0.0, 1.5))
         self.apply_f0_declin = bool(apply_f0_declin)
+        self.stabilize_loudness = bool(stabilize_loudness)
+        self.limit_crest = bool(limit_crest)
         self._stack: ExitStack | None = None
         self._pending_synth_kw: dict[str, float] | None = None
 
@@ -720,6 +905,7 @@ class _P73CGlottalPatch:
                 strength=eff_s,
                 clone_f0=clone_f0,
                 apply_f0_declin=owner.apply_f0_declin,
+                stabilize_loudness=owner.stabilize_loudness,
             )
             owner._pending_synth_kw = synth_kw
             tgt_f0_med = float(eff_glottal.get("f0_med_hz", 160.0) or 160.0)
@@ -755,10 +941,12 @@ class _P73CGlottalPatch:
             return merged
 
         def _wrapped_mr_v2(ctrl: LarynxControl, *args: Any, **kwargs: Any) -> np.ndarray:
-            return real_mr_v2(ctrl, *args, **_merge_synth_kw(kwargs))
+            wav = real_mr_v2(ctrl, *args, **_merge_synth_kw(kwargs))
+            return soft_limit_crest(wav) if owner.limit_crest else wav
 
         def _wrapped_eng_v2(ctrl: LarynxControl, *args: Any, **kwargs: Any) -> np.ndarray:
-            return real_eng_v2(ctrl, *args, **_merge_synth_kw(kwargs))
+            wav = real_eng_v2(ctrl, *args, **_merge_synth_kw(kwargs))
+            return soft_limit_crest(wav) if owner.limit_crest else wav
 
         stack = ExitStack()
         stack.enter_context(patch.object(_xp, "apply_xling_clone_to_control", _wrapped_xling))
