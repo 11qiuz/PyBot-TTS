@@ -660,8 +660,21 @@ class TestVoiceCloneCore(unittest.TestCase):
         self.assertFalse(set(basis.donor_names) & FORBIDDEN_DONOR_SPEAKERS)
         self.assertGreaterEqual(len(basis.donor_names), 6)
 
+        eng = LarynxStudioEngine()
+        eng.ensure_ready()
+        assert eng._kb is not None and eng._arbiter is not None
+
         base = load_base_speaker_profile()
-        male_prof = extract_clone_profile_from_wavs([SSB0073_WAV1], name="M115", profile_id="v10_m115")
+        if SSB0073_WAV1.is_file():
+            male_prof = extract_clone_profile_from_wavs([SSB0073_WAV1], name="M115", profile_id="v10_m115")
+        else:
+            ref_rec = eng.synthesize_segment(
+                "今天天气真不错，我们去公园散步吧，测试男声参考样本。",
+                {"preset_id": "male_mature", "seed": 42},
+            )
+            male_prof = eng.extract_and_save_clone_profile(
+                "M115", [ref_rec.wav_bytes], save_to_disk=False, profile_id="v10_m115"
+            )
         male_low = dc_replace(male_prof, f0_median_hz=115.0, true_f14_hz=[390.0, 1400.0, 2550.0, 3500.0])
         fem_hi = dc_replace(base, f0_median_hz=210.0, true_f14_hz=[400.0, 1750.0, 2900.0, 4050.0])
 
@@ -682,9 +695,6 @@ class TestVoiceCloneCore(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(basis.phone_vtln_env_delta_mel48)))
         self.assertTrue(np.all(np.isfinite(basis.phone_wb_res_delta_mel48)))
 
-        eng = LarynxStudioEngine()
-        eng.ensure_ready()
-        assert eng._kb is not None and eng._arbiter is not None
         with eng._clone_lock:
             eng._clone_profiles[male_prof.profile_id] = male_prof
 

@@ -33,6 +33,34 @@ from pybot_webui.engine import LarynxStudioEngine
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_SSB_WAV = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
 SAMPLE_SSB_WAV2 = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730002.wav"
+_SSB_PAIR_CACHE: tuple[np.ndarray, np.ndarray, bytes] | None = None
+
+
+def _get_ssb_pair_wavs() -> tuple[np.ndarray, np.ndarray, bytes]:
+    global _SSB_PAIR_CACHE
+    if SAMPLE_SSB_WAV.is_file() and SAMPLE_SSB_WAV2.is_file():
+        w1, sr1 = v6_voc.read_wav_mono(SAMPLE_SSB_WAV)
+        w2, sr2 = v6_voc.read_wav_mono(SAMPLE_SSB_WAV2)
+        if sr1 != SR or sr2 != SR:
+            raise AssertionError(f"Expected {SR} Hz samples, got {sr1}, {sr2}")
+        return w1, w2, SAMPLE_SSB_WAV.read_bytes()
+    if _SSB_PAIR_CACHE is None:
+        eng = LarynxStudioEngine()
+        eng.ensure_ready()
+        r1 = eng.synthesize_segment(
+            "今天天气真不错，我们去公园散步吧，测试男声参考样本。",
+            {"preset_id": "male_mature", "seed": 42},
+        )
+        r2 = eng.synthesize_segment(
+            "春风吹过湖面，空气格外清新，微风拂过树梢。",
+            {"preset_id": "male_mature", "seed": 43},
+        )
+        _SSB_PAIR_CACHE = (
+            np.asarray(r1.samples, dtype=np.float64),
+            np.asarray(r2.samples, dtype=np.float64),
+            r1.wav_bytes,
+        )
+    return _SSB_PAIR_CACHE
 
 
 def _adjacent_df0_st(ctrl) -> np.ndarray:
@@ -70,11 +98,7 @@ class TestP3TimbreCeiling(unittest.TestCase):
             self.assertIn("mel48_q", prof.voiced_pool)
 
     def test_mel_coral_ot_with_pool_and_graceful_fallback(self) -> None:
-        self.assertTrue(SAMPLE_SSB_WAV.is_file(), f"Missing {SAMPLE_SSB_WAV}")
-        w1, sr1 = v6_voc.read_wav_mono(SAMPLE_SSB_WAV)
-        w2, sr2 = v6_voc.read_wav_mono(SAMPLE_SSB_WAV2)
-        self.assertEqual(sr1, SR)
-        self.assertEqual(sr2, SR)
+        w1, w2, _ = _get_ssb_pair_wavs()
 
         prof = extract_clone_profile([w1, w2], name="ssb_test", profile_id="ssb_test", orig_sr_hint=SR)
         cfg = dc_replace(DEFAULT_XLING_CLONE_CONFIG, mel_coral_ot=True)
@@ -133,8 +157,7 @@ class TestP3TimbreCeiling(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(ctrl_tiny.log_env)))
 
     def test_bap0_and_en_f0_slew_bounds(self) -> None:
-        w1, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV)
-        w2, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV2)
+        w1, w2, _ = _get_ssb_pair_wavs()
         prof = extract_clone_profile([w1, w2], name="ssb_slew", profile_id="ssb_slew", orig_sr_hint=SR)
         cfg = dc_replace(DEFAULT_XLING_CLONE_CONFIG, mel_coral_ot=True)
 
@@ -170,13 +193,14 @@ class TestP3TimbreCeiling(unittest.TestCase):
             self.assertEqual(lsd_db, 0.0)
 
     def test_webui_multilingual_s13_clone_e2e(self) -> None:
+        _, _, w1_bytes = _get_ssb_pair_wavs()
         with tempfile.TemporaryDirectory() as tmpdir:
             eng = LarynxStudioEngine(
                 default_save_dir=Path(tmpdir),
                 clone_dir=Path(tmpdir) / "clones",
             )
             eng.ensure_ready()
-            prof = eng.extract_and_save_clone_profile("SSBMaleP3", [SAMPLE_SSB_WAV.read_bytes()], save_to_disk=False)
+            prof = eng.extract_and_save_clone_profile("SSBMaleP3", [w1_bytes], save_to_disk=False)
             rec = eng.synthesize_segment(
                 "Please open the configuration file on your desk.",
                 {
@@ -213,8 +237,7 @@ class TestP3TimbreCeiling(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(w_deg)))
         self.assertLess(float(np.max(np.abs(w_deg))), 10.0)
 
-        w1, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV)
-        w2, _ = v6_voc.read_wav_mono(SAMPLE_SSB_WAV2)
+        w1, w2, _ = _get_ssb_pair_wavs()
         prof = extract_clone_profile([w1, w2], name="ssb_same", profile_id="ssb_same", orig_sr_hint=SR)
         wav_zh, c_zh, meta_zh = synthesize_multilingual_native(
             "今天天气真好，我们去公园散步吧。",

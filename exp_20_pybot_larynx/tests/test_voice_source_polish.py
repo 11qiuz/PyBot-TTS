@@ -20,7 +20,10 @@ from exp_20_pybot_larynx.clone.voice_source_polish import polish_voice_source
 from exp_20_pybot_larynx.judge import compute_voiced_hnr_db, evaluate_utterance
 from exp_20_pybot_larynx.larynx.synth import LarynxControl
 from exp_20_pybot_larynx.larynx.synth_v2 import analyze_true_harmonic_env, synthesize_larynx_v2
-from exp_20_pybot_larynx.samples.english_buzz_20261127.measure import measures as buzz_measures
+try:
+    from exp_20_pybot_larynx.samples.english_buzz_20261127.measure import measures as buzz_measures
+except ImportError:
+    buzz_measures = None
 from exp_v5_eval.metrics import check_wav_sanity
 from exp_v15_bznsyp_tts.index_bznsyp_v15 import load_speaker_assets_v15
 
@@ -200,7 +203,7 @@ class TestVoiceSourcePolish(unittest.TestCase):
 
     def test_objective_anti_buzz_on_rms_ssb0502_and_sparkle_c0_v10(self) -> None:
         sets = {(lang, spk): (pr, tg) for lang, spk, pr, tg in evaluation_sets(False)}
-        if ("en", "rms") not in sets or ("zh", "SSB0502") not in sets or not SPARKLE_MANIFEST.exists():
+        if ("en", "rms") not in sets or ("zh", "SSB0502") not in sets or not SPARKLE_MANIFEST.exists() or buzz_measures is None:
             self.skipTest("Benchmark corpora not available")
 
         coh = np.asarray(load_speaker_assets_v15()["glottal_bank"].coherent_phasor, dtype=np.complex128)

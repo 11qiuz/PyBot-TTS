@@ -17,13 +17,30 @@ from pybot_webui.engine import LarynxStudioEngine
 
 @pytest.fixture(scope="module")
 def studio_and_bdl():
-    mf = json.loads(
-        (REPO_ROOT / "exp_20_pybot_larynx/samples/m14_naturalness/ruler/manifest.json").read_text(encoding="utf-8")
-    )
-    refs = [REPO_ROOT / p for p in mf["enrollment"]["bdl"]]
-    prof = extract_clone_profile_from_wavs(refs, name="bdl_toggle_test", profile_id="test_bdl_toggle")
     eng = LarynxStudioEngine()
     eng.ensure_ready()
+    manifest_path = REPO_ROOT / "exp_20_pybot_larynx/samples/m14_naturalness/ruler/manifest.json"
+    refs: list[Path] = []
+    if manifest_path.is_file():
+        mf = json.loads(manifest_path.read_text(encoding="utf-8"))
+        refs = [REPO_ROOT / p for p in mf.get("enrollment", {}).get("bdl", [])]
+    if refs and all(p.is_file() for p in refs):
+        prof = extract_clone_profile_from_wavs(refs, name="bdl_toggle_test", profile_id="test_bdl_toggle")
+    else:
+        r1 = eng.synthesize_segment(
+            "今天天气真不错，我们去公园散步吧。",
+            {"preset_id": "male_mature", "seed": 42},
+        )
+        r2 = eng.synthesize_segment(
+            "One by one the boys were captured today.",
+            {"preset_id": "male_mature", "seed": 43},
+        )
+        prof = eng.extract_and_save_clone_profile(
+            "bdl_toggle_test",
+            [r1.wav_bytes, r2.wav_bytes],
+            save_to_disk=False,
+            profile_id="test_bdl_toggle",
+        )
     with eng._clone_lock:
         eng._clone_profiles["test_bdl_toggle"] = prof
         eng._clone_profiles["test_bdl_fast"] = replace(

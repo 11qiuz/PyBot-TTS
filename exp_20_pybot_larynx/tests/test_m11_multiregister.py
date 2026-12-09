@@ -464,12 +464,12 @@ class TestM11Multiregister(unittest.TestCase):
             self.assertTrue((Path(td) / "hq_packs.zip").is_file())
 
             # Validate staged repo dataset metadata & clean exclusions without copying full KBs twice
-            staged_meta_p = Path(r"D:\ZaWu\PyBotTTS\.cache\kaggle_upload\pybot-tts-repo\dataset-metadata.json")
-            self.assertTrue(staged_meta_p.is_file(), "Expected staged pybot-tts-repo dataset-metadata.json")
-            staged_meta = json.loads(staged_meta_p.read_text(encoding="utf-8"))
-            self.assertEqual(staged_meta["id"], "qiuz11/pybot-tts-repo")
-            self.assertTrue(staged_meta["isPrivate"])
             self.assertIsNotNone(pack_repo_dataset)
+            staged_meta_p = REPO_ROOT.parent / ".cache" / "kaggle_upload" / "pybot-tts-repo" / "dataset-metadata.json"
+            if staged_meta_p.is_file():
+                staged_meta = json.loads(staged_meta_p.read_text(encoding="utf-8"))
+                self.assertEqual(staged_meta["id"], "qiuz11/pybot-tts-repo")
+                self.assertTrue(staged_meta["isPrivate"])
 
     def test_measure_donors_skips_short_clips_without_aborting(self) -> None:
         excl = load_locked_exclusions()

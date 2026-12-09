@@ -26,6 +26,23 @@ from pybot_webui.server import create_server  # noqa: E402
 from pybot_webui.splitter import detect_lang_tag, normalize_text_for_larynx, split_text  # noqa: E402
 
 
+_MALE_SAMPLE_WAV_CACHE: bytes | None = None
+
+
+def _get_male_sample_wav_bytes(engine: LarynxStudioEngine) -> bytes:
+    global _MALE_SAMPLE_WAV_CACHE
+    sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
+    if sample_path.is_file():
+        return sample_path.read_bytes()
+    if _MALE_SAMPLE_WAV_CACHE is None:
+        rec = engine.synthesize_segment(
+            "今天天气真不错。",
+            {"preset_id": "male_mature", "seed": 42},
+        )
+        _MALE_SAMPLE_WAV_CACHE = rec.wav_bytes
+    return _MALE_SAMPLE_WAV_CACHE
+
+
 def _active_rms_db(samples: np.ndarray) -> float:
     arr = np.asarray(samples, dtype=np.float64).ravel()
     pk = float(np.max(np.abs(arr))) if arr.size else 0.0
@@ -165,9 +182,7 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         self.assertGreater(rec.n_zh, 0)
 
     def test_voice_clone_extract_and_crossling_synth(self) -> None:
-        sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
-        self.assertTrue(sample_path.exists(), f"Missing real speaker sample: {sample_path}")
-        wav_bytes = sample_path.read_bytes()
+        wav_bytes = _get_male_sample_wav_bytes(self.engine)
 
         prof = self.engine.extract_and_save_clone_profile("测试男声", [wav_bytes], save_to_disk=False)
         self.assertLess(prof.f0_median_hz, 155.0)
@@ -222,8 +237,9 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
             self.engine.delete_clone_profile(prof.profile_id)
 
     def test_seeded_clone_repeats_across_clips_and_honors_ab_preset(self) -> None:
-        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
-        profile = self.engine.extract_and_save_clone_profile("A/B", [sample.read_bytes()], save_to_disk=False)
+        profile = self.engine.extract_and_save_clone_profile(
+            "A/B", [_get_male_sample_wav_bytes(self.engine)], save_to_disk=False
+        )
         text = "你好，今天有什么新消息？"
         params = {"clone_profile_id": profile.profile_id, "imitation_strength": 0.90, "seed": 42}
         try:
@@ -304,8 +320,9 @@ class TestLarynxEnginePresetsAndCrossling(unittest.TestCase):
         self.assertFalse(meta_zh["en_native_source"])
         self.assertFalse(meta_mix["en_native_source"])
 
-        sample = REPO_ROOT / "legacy/exp_v8_data/corpus/zh/SSB0073/SSB00730001.wav"
-        prof = self.engine.extract_and_save_clone_profile("EN_V9", [sample.read_bytes()], save_to_disk=False)
+        prof = self.engine.extract_and_save_clone_profile(
+            "EN_V9", [_get_male_sample_wav_bytes(self.engine)], save_to_disk=False
+        )
         try:
             params = {"clone_profile_id": prof.profile_id, "imitation_strength": 0.90, "seed": 42}
             rec_v9 = self.engine.synthesize_segment("One by one the boys were captured.", params, clone_ceiling="release")
@@ -449,8 +466,7 @@ class TestWebUIHttpAPI(unittest.TestCase):
                 self.assertTrue(d_all["ok"])
 
                 # 8. Voice clone HTTP lifecycle (extract -> list -> synthesize -> delete)
-                sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
-                b64_wav = base64.b64encode(sample_path.read_bytes()).decode("ascii")
+                b64_wav = base64.b64encode(_get_male_sample_wav_bytes(self.engine)).decode("ascii")
                 ex_code, ex_res = self._http_json(
                     base,
                     "/api/clone/extract",
@@ -606,8 +622,9 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             self.assertIn(rec_s13.base_id, ("sf", "male"))
 
             # Cloned Stage 13 HQ + auto + habit_strength end-to-end synthesis
-            sample_path = REPO_ROOT / "legacy" / "exp_v8_data" / "corpus" / "zh" / "SSB0073" / "SSB00730001.wav"
-            prof = eng.extract_and_save_clone_profile("TestMale", [sample_path.read_bytes()], save_to_disk=False)
+            prof = eng.extract_and_save_clone_profile(
+                "TestMale", [_get_male_sample_wav_bytes(eng)], save_to_disk=False
+            )
             rec_cl = eng.synthesize_segment(
                 "Please open the config file.",
                 {

@@ -15,7 +15,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - `base_voice_policy`（默认 `"auto"`）：`"auto"` 在 `sf_female_s15` 与 `male_s16` 两套清晰主声库间做纯 DSP 路由（确保 M6/M9/M12 默认零回归）；另提供 opt-in `base_policy="auto_multiregister"`（及显式 `"bass" | "baritone" | "alto" | "bright"`）按需启用 `hq_packs/` 中的 Stage 17 四音区 ZH+EN 声库（`zhen_male_{bass,baritone}`, `zhen_female_{alto,bright}`），`ja`/`ko` 始终隔离在 `sf`/`male`。
   - `habit_imitation_strength`（默认 `0.35`，范围 `[0.0, 1.0]`）：透传至 `habit_strength`，调节 `clone/speaking_habit.py`（`SpeakingHabitProfile`）从目标参考抽取的说话习惯迁移强度；`renderer.py` 另提供 opt-in `deep_habit: bool = False`（默认关闭，开启后在 `zh`/`en` 启用 M13 10 分位 F0 CDF、响音/阻塞音时长弹性与动态声门/送气模仿）。
 - **本地克隆档案与外部对标工具链**：`pybot_webui/clone_profiles/*.json` 与 `<stem>_pool.npz`（仅本地，已 `.gitignore`）。`engine.py` 中自动磁盘中文输出校准（`ZhOutputCalibrator`）当前默认关闭，仅显式传入时启用。独立离线外部标尺对标脚本位于 `tools/cloud/`（Kaggle 数据打包与 T4/CPU 云端脚本）与 `tools/bench_external/`（离线裁判评分与无剧透盲听构建，`tools/` 严禁被运行时导入）。
-- **自然度量尺门禁（RULER-R1）**：7 把自动量尺均未通过 C1–C4，新的自然度实验按 [docs/ruler-r1.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/ruler-r1.md) 启用 **20 对盲听 A/B（≥ 15/20 胜）** 为正式门禁；UTMOS22 仅作粗粒度退化参考，Mel-LSD 只衡量原句还原。
+- **自然度量尺门禁（RULER-R1）**：7 把自动量尺均未通过 C1–C4，新的自然度实验按 [docs/ruler-r1.md](docs/ruler-r1.md) 启用 **20 对盲听 A/B（≥ 15/20 胜）** 为正式门禁；UTMOS22 仅作粗粒度退化参考，Mel-LSD 只衡量原句还原。
 
 ## 2. 英文个人档案 CLI（`english_voice.py`）
 
@@ -34,7 +34,10 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - `speaking_habit.py`：`SpeakingHabitProfile`（`v=2` `< 250 B` 紧凑序列化，兼容 `v=1` 档案；默认保留 M7 行为，opt-in `deep_mode=True` 启用 10 分位 F0 CDF、响音/阻塞音时长弹性、`syllable_npvi` 对比与动态声门/送气目标）。
   - `local_expert_field.py` + `hq_packs/local_experts_zhen_200spk.npz`（**M12 默认 `hq` ZH+EN 音色场**）：`280` 位非锁定 ZH+EN 说话人（`aishell3=141`, `vctk=108`, `libritts_r=31`）× `24` 音素/调音状态闭式岭回归专家（`1.72 MB`, `allow_pickle=False`）+ 同音区 `K=12` 对比残差（联合放开清浊清晰度护栏 `Mel[1..7]` + `[8..23]`）。缺失或 `ja`/`ko` 时回退 `scaled_timbre_field.py`（`scaled_timbre_field_m8_n30.npz`，`436.2 KB`）。
   - `hq_refine.py`：`refine_hq_control` 在 `quality_tier="hq"` 下提供闭环 `Mel[1..7]` 清晰度飘移钳位、`2.5–5 kHz` 反蜂鸣 BAP 下限、`en/ja/ko` `F0` 斜率限幅与逐帧线性功率守恒护栏。
-  - **基准对标报告与盲听记录**：[docs/zh-en-ceiling-and-tts-benchmark.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/zh-en-ceiling-and-tts-benchmark.md) 与 [docs/xling-ja-progress.md](file:///d:/ZaWu/PyBotTTS/PyBot-TTS/docs/xling-ja-progress.md)（含 `voice-cue-19` 至 `voice-cue-22` 盲听入口索引）。
+  - **基准对标报告与盲听记录**：[docs/zh-en-ceiling-and-tts-benchmark.md](docs/zh-en-ceiling-and-tts-benchmark.md) 与 [docs/xling-ja-progress.md](docs/xling-ja-progress.md)（含 `voice-cue-19` 至 `voice-cue-22` 盲听入口索引）。
+  - **Stage P4 / P5 纯英底座与 Stage P7 零权重中文声音克隆（已合入生产）**：
+    - `exp_20_pybot_larynx/multilingual/knowledge_{male,sf}_en_p4.npz`：当路由判定为纯英文且未指定多声区包时自动接管英文合成（`0` 回退）。
+    - `exp_20_pybot_larynx/clone/zh_p7_runtime.py` + `exp_20_pybot_larynx/multilingual/zh_p7/`（`allow_pickle=False`、`0.0 MB` ML 权重）：在 `multilingual_s13` 引擎下对纯中文零样本克隆（且目标档案已完成 `<profile_id>_p7.npz` 注册、未启用 M11 多声区包）启用 **Track 3B 三原型路由**（`studio_zh_male_500`、`f5_zh_male_v2_500`、`f5_zh_female_500`）+ **Track 3A 跨音素线性先验 / `LPC-48 + cep64 + Monge-OT` / 清辅音轨迹**（`clean_traj` / `natural_smooth_aw` / `manifold_traj`）+ **Track 3C 动态声门 / A 计权音节响度稳定 / `soft_limit_crest`**；纯英/日/韩/中英混读及旧档案完全隔离不变。
 
 ## 4. 研究脚本与正式库解耦状态
 
@@ -74,7 +77,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 ## 8. 测试与验证
 
 ```bash
-D:\Anaconda\python.exe -B -m pytest exp_20_pybot_larynx/tests exp_20_pybot_larynx/test_exp20.py pybot_webui/test_webui.py -q -p no:cacheprovider
+python -B -m pytest exp_20_pybot_larynx/tests exp_20_pybot_larynx/test_exp20.py pybot_webui/test_webui.py -q -p no:cacheprovider
 ```
 
 - `TestWebUIHttpAPI.test_end_to_end_http_workflow` 需要绑定并访问 `127.0.0.1` 本地端口；在禁止回环套接字的受限沙箱中会报 `WinError 10013`（在允许本地端口的本机环境可正常通过）。
