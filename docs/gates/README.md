@@ -11,8 +11,10 @@
 - `zh_nat_p8/`：
   - `p8_phase3_eval.{json,md}`：Stage P8 v3（`p8_full`）vs `p7_clean_traj` 四目标（`welt`、`ssb0073`、`sparkle`、`ssb0005`）长句物理门禁与相似度/CER 汇总
   - `p8_xling_eval.{json,md}`：Track X1 中英混读（24 句：`welt`、`ssb0073`、`sparkle`）`p8_full_x1` vs 传统 P3c 对比
+  - `p8_v4_ablation_eval.{json,md}`：#12 声门/响度/倾斜消融 5 方案对比（`p7_clean_traj`、`p8_v3_current`、`p8_v4_dedup`、`p8_v4_dedup_raw_rd`、`p8_v4_dedup_tilt_uv`）
+  - `p8_v4_glottal_audit_eval.{json,md}`：Bug A（Track 3C `glot_nosub` + `s_glot`）与单通 `singlepass` `rd_std` 实测审计
 
-## 默认预设说明
+## 默认预设与 #12 消融实测结论
 
-- 虽然 `p8_full` 在 `p8_phase3_eval`（综合分 `0.3888` vs `0.3817`、CER `0.1526` vs `0.1659`、`welt drop18 3→0`）及 `p8_xling_eval`（`sim_target 0.4477→0.5062`、`drop18 51→0`）中多项客观指标更优，但 `p8_phase3_eval` 中 `all_gates_ok` 仍为 `False`（`ssb0005` `sim_target` 从 `0.5516` 降至 `0.5210`），且**尚未完成 20 对人工盲听及声门二次压缩（Track 3C 与 8C 叠加）去重消融**。
-- 因此默认克隆增强预设当前保持保守的 `clean_traj`（P7.3.8），`p8_full` 作为实验选项保留供选用与对比评测。
+- **默认预设暂保持 `clean_traj`（P7.3.8）**：当前生产 `p8_v3_current` 在长故事物理听感上明显优于 `clean_traj`（`welt_story sim 0.5887 vs 0.5592`，`drop18 0 vs 3`；`sparkle_story sim 0.6836 vs 0.6731`），但在 4 说话人短句综合分上仍略低于 `clean_traj`（`0.3780 vs 0.3836`，主因 `ssb0005` `0.5252 vs 0.5516`）。
+- **#12 声门去重实测**：直接捕获 `synthesize_larynx_v2` 的真实 `rd` 序列证实 Track 8C 确将 `rd_std` 压缩了约 47%（`0.1245 → 0.0663`，`rd_p90_p10` `0.3097 → 0.1649`），而 `singlepass`（单通响度/边界 + 保持中位数漂移对齐 `rd`）可将 `rd_std` 100% 恢复至 `0.1245`（`0.3098`）。但各声门去重/高频补偿变体在客观 CER 上均未优于现网 `p8_v3_current`（`0.1659` vs `0.1681–0.1991`），故未盲目改动现网 `zh_p8_*.py`，而是生成 `20 对（p8_full vs clean_traj）+ 4 对（p8_current vs p8_singlepass）` 盲听页交由人工听感最终裁决。
