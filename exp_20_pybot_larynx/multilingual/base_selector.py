@@ -103,6 +103,13 @@ _POLICY_ALIASES: dict[str, str] = {
     "zhen_female_bright": "zhen_female_bright",
 }
 
+_ZHEN_REGISTER_FALLBACK_BASE: dict[str, str] = {
+    "zhen_male_bass": MALE_BASE_ID,
+    "zhen_male_baritone": MALE_BASE_ID,
+    "zhen_female_alto": SF_FEMALE_BASE_ID,
+    "zhen_female_bright": SF_FEMALE_BASE_ID,
+}
+
 
 def _sf_default_kb_path() -> Path:
     for cand in (SF_NATIVE_KO_KB_PATH, SF_NATIVE_JA_KB_PATH, SF_NATIVE_KB_PATH):
@@ -349,18 +356,24 @@ class MultilingualBaseRouter:
 
         if not (is_auto or is_auto_multireg):
             target_id = _POLICY_ALIASES.get(pol_norm, pol_raw)
+            reason = "policy_explicit"
             if target_id not in self._bases:
-                raise ValueError(
-                    f"Unsupported base_policy={base_policy!r}; expected 'sf', 'male', 'auto', "
-                    f"'auto_multiregister', or {list(self._bases.keys())}"
-                )
+                fallback_id = _ZHEN_REGISTER_FALLBACK_BASE.get(target_id)
+                if fallback_id and fallback_id in self._bases:
+                    target_id = fallback_id
+                    reason = "policy_register_fallback"
+                else:
+                    raise ValueError(
+                        f"Unsupported base_policy={base_policy!r}; expected 'sf', 'male', 'auto', "
+                        f"'auto_multiregister', or {list(self._bases.keys())}"
+                    )
             spec = self._bases[target_id]
             if require_available and not spec.is_available():
                 raise FileNotFoundError(f"Requested base {target_id!r} KB not found at {spec.kb_path}")
             return BaseRouteDecision(
                 base_id=spec.base_id,
                 policy=pol_norm,
-                reason="policy_explicit",
+                reason=reason,
                 distance=0.0,
                 distances={},
                 group_distances={},

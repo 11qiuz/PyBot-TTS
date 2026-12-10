@@ -193,6 +193,17 @@ class TestM11Multiregister(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             router = build_default_base_router(hq_packs_dir=Path(td))
             self.assertEqual(router.list_bases(), [SF_FEMALE_BASE_ID, MALE_BASE_ID])
+            for pol, expected_base in (
+                ("baritone", MALE_BASE_ID),
+                ("bass", MALE_BASE_ID),
+                ("alto", SF_FEMALE_BASE_ID),
+                ("bright", SF_FEMALE_BASE_ID),
+            ):
+                dec = router.select(None, base_policy=pol)
+                self.assertEqual(dec.base_id, expected_base)
+                self.assertEqual(dec.reason, "policy_register_fallback")
+            with self.assertRaises(ValueError):
+                router.select(None, base_policy="nonexistent_policy")
 
     def test_router_4_register_zhen_and_jako_isolation(self) -> None:
         reg_profiles = {

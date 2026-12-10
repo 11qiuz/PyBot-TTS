@@ -23,6 +23,7 @@ from exp_20_pybot_larynx.multilingual.renderer import (
     build_multilingual_native_utterance,
     synthesize_multilingual_native,
 )
+from exp_20_pybot_larynx.multilingual.schema import get_language_frontend
 from exp_v5_eval.metrics import check_wav_sanity
 from pybot_webui.engine import LarynxStudioEngine
 
@@ -142,8 +143,13 @@ class TestZhP8XlingBridge(unittest.TestCase):
             self.assertIsNone(m_en.get("zh_p7_bank"))
             self.assertFalse(m_en.get("zh_p8_xling_bridge", False))
 
-            # 5) JA / KO -> bridge inactive
-            for jk_txt in ("こんにちは PyBot。", "안녕하세요 PyBot."):
+            # 5) JA / KO -> bridge inactive (JA synthesis runs when optional pyopenjtalk frontend is installed)
+            self.assertFalse(is_zh_en_codeswitch("こんにちは PyBot。"))
+            self.assertFalse(is_zh_en_codeswitch("안녕하세요 PyBot."))
+            jk_cases: list[str] = ["안녕하세요 PyBot."]
+            if get_language_frontend("ja") is not None:
+                jk_cases.insert(0, "こんにちは PyBot。")
+            for jk_txt in jk_cases:
                 y_jk, _, m_jk = synthesize_multilingual_native(
                     jk_txt,
                     base_policy="auto",
