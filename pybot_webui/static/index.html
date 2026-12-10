@@ -792,7 +792,8 @@
         <label class="chk-label" title="Stage P7 零权重中文克隆模式">
           P7 克隆模式
           <select id="zhP7PresetSelect">
-            <option value="clean_traj">P7.3.8 清晰轨迹（推荐）</option>
+            <option value="p8_full">P8 全栈增强（推荐）</option>
+            <option value="clean_traj">P7.3.8 清晰轨迹</option>
             <option value="natural_smooth_aw">P7.3.7 稳响度经典</option>
             <option value="manifold_traj">P7.3.8 高音色流形</option>
             <option value="off">关闭 P7（传统克隆）</option>
@@ -1078,7 +1079,7 @@
       imitation_strength: 0.95,
       clone_f0: true,
       clone_rate: true,
-      zh_p7_preset: "clean_traj",
+      zh_p7_preset: "p8_full",
     },
     segments: [],
     clips: [], // [{clip, selected}]
@@ -1435,7 +1436,7 @@
         engine_mode: "multilingual_s13",
         clone_rate: false,
         imitation_strength: 0.90,
-        zh_p7_preset: state.params.zh_p7_preset || "clean_traj",
+        zh_p7_preset: state.params.zh_p7_preset || "p8_full",
       } : {}),
       pitch_shift_st: 0.0,
       vtln_scale: 1.0,
@@ -1590,7 +1591,7 @@
       $("cloneF0Chk").checked = state.params.clone_f0 !== false;
       $("cloneRateChk").checked = Boolean(state.params.clone_rate);
       if ($("zhP7PresetSelect")) {
-        $("zhP7PresetSelect").value = state.params.zh_p7_preset || "clean_traj";
+        $("zhP7PresetSelect").value = state.params.zh_p7_preset || "p8_full";
       }
     } else {
       tuningBox.style.display = "none";
@@ -1687,7 +1688,7 @@
     $("qualityTierSelect").value = state.params.quality_tier || "realtime";
     $("baseVoicePolicySelect").value = state.params.base_voice_policy || "auto";
     if ($("zhP7PresetSelect")) {
-      $("zhP7PresetSelect").value = state.params.zh_p7_preset || "clean_traj";
+      $("zhP7PresetSelect").value = state.params.zh_p7_preset || "p8_full";
     }
     const hVal = Number(state.params.habit_imitation_strength ?? 0.35);
     $("habitStrengthSlider").value = hVal.toFixed(2);
@@ -2395,7 +2396,7 @@
           imitation_strength: 0.90,
           clone_f0: true,
           clone_rate: false,
-          zh_p7_preset: "clean_traj",
+          zh_p7_preset: "p8_full",
         };
         syncKnobsFromState();
         renderCloneBar();

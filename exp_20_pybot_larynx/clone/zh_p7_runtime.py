@@ -57,8 +57,8 @@ from exp_20_pybot_larynx.multilingual.schema import strip_allophone_suffix
 
 ZH_P7_DIR = EXP_DIR / "multilingual" / "zh_p7"
 ZH_P7_PRIOR_PATH = ZH_P7_DIR / "p7_eigenvtract_prior.npz"
-ZH_P7_PRESET_CHOICES: tuple[str, ...] = ("clean_traj", "natural_smooth_aw", "manifold_traj", "off")
-ZH_P7_DEFAULT_PRESET = "clean_traj"
+ZH_P7_PRESET_CHOICES: tuple[str, ...] = ("p8_full", "clean_traj", "natural_smooth_aw", "manifold_traj", "off")
+ZH_P7_DEFAULT_PRESET = "p8_full"
 
 ZH_P7_BANKS: dict[str, dict[str, Any]] = {
     "studio_zh_male_500": {
@@ -2746,7 +2746,10 @@ def enroll_zh_p7_speaker(
         ridge_lam=ridge_lam,
         shrink_tau=shrink_tau,
     )
+    from exp_20_pybot_larynx.clone.zh_p8_runtime import extract_zh_p8_prosody
+
     glottal = extract_glottal_dynamics(wavs, tgt_prof)
+    p8_prosody = extract_zh_p8_prosody(wavs, tgt_prof)
 
     return {
         "prof": tgt_prof,
@@ -2793,12 +2796,15 @@ def enroll_zh_p7_speaker(
         "global_cep64_mean": np.mean(cep64, axis=0),
         "global_lsf48_mean": np.mean(lsf48, axis=0),
         "glottal": glottal,
+        "p8_prosody": p8_prosody,
         **solved,
     }
 
 
 def save_zh_p7_sidecar(path: Path | str, p7_data: dict[str, Any]) -> None:
     """Persist Stage P7 enrolled speaker state to `.npz` strictly with `allow_pickle=False`."""
+    from exp_20_pybot_larynx.clone.zh_p8_runtime import p8_prosody_to_json_bytes
+
     out_p = Path(path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     uvb = p7_data.get("uv_traj_bank") or {}
@@ -2807,10 +2813,12 @@ def save_zh_p7_sidecar(path: Path | str, p7_data: dict[str, Any]) -> None:
         json.dumps(p7_data.get("glottal") or {}, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
         dtype=np.uint8,
     )
+    p8_prosody_u8 = p8_prosody_to_json_bytes(p7_data.get("p8_prosody"))
     np.savez_compressed(
         out_p,
         prior_hash_utf8=prior_hash_u8,
         glottal_json_utf8=glottal_u8,
+        p8_prosody_json_utf8=p8_prosody_u8,
         env=np.asarray(p7_data["env"], dtype=np.float32),
         env_mean=np.asarray(p7_data["env_mean"], dtype=np.float32),
         cep64=np.asarray(p7_data["cep64"], dtype=np.float32),
@@ -2880,11 +2888,20 @@ def load_zh_p7_sidecar(
     if not p.is_file():
         return None
     try:
+        from exp_20_pybot_larynx.clone.zh_p8_runtime import (
+            p8_prosody_from_json_bytes,
+            zh_p8_prosody_from_profile,
+        )
+
         eff_prior = prior if prior is not None else load_zh_p7_prior()
         with np.load(p, allow_pickle=False) as d:
             prior_hash = bytes(np.asarray(d["prior_hash_utf8"], dtype=np.uint8).tolist()).decode("utf-8")
             glottal_str = bytes(np.asarray(d["glottal_json_utf8"], dtype=np.uint8).tolist()).decode("utf-8")
             glottal = json.loads(glottal_str) if glottal_str else glottal_dynamics_from_profile(tgt_prof)
+            if "p8_prosody_json_utf8" in d.files:
+                p8_prosody = p8_prosody_from_json_bytes(d["p8_prosody_json_utf8"], tgt_prof)
+            else:
+                p8_prosody = zh_p8_prosody_from_profile(tgt_prof)
             uvb_counts = np.asarray(d["uvb_counts"], dtype=np.int32).ravel()
             uv_traj_bank = {
                 "envs": np.asarray(d["uvb_envs"], dtype=np.float64),
@@ -2953,6 +2970,7 @@ def load_zh_p7_sidecar(
                 "class_lsf48_obs": np.asarray(d["class_lsf48_obs"], dtype=np.float64),
                 "alpha_shrink": np.asarray(d["alpha_shrink"], dtype=np.float64),
                 "glottal": glottal,
+                "p8_prosody": p8_prosody,
             }
     except Exception:
         return None

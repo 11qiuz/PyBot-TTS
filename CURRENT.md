@@ -9,7 +9,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 - **默认 `engine_mode="studio"`（向后兼容不变）**：采用 **Stage 7 中文 + Stage 10 英文 + Stage 14C 零样本克隆**：
   - **中文声学底座**：优先加载 `exp_20_pybot_larynx/acoustics/knowledge_stage7.npz`（回退顺序 Stage 5 → Stage 2）与 `exp_20_pybot_larynx/frontend/prosody_s7_tables.npz`；若存在男声库则同时加载可选男声底座 `knowledge_stage7_male.npz`、`frontend/prosody_s7_male_tables.npz` 与 `clone/base_speaker_profile_male.json`（缺失时自动跳过）。
   - **英文声学底座**：`exp_20_pybot_larynx/crossling/knowledge_en_stage10.npz`、`prosody_en_stage10.npz`、`en_articulation_table.npz`、`en_donor_basis.npz`。
-  - **声带渲染与克隆**：`larynx/synth_v2.py`（`dynamic_coherent`）与 `clone/adapter.py` / `clone/profile.py`；加载 `clone/base_speaker_profile.json`、`crossling_data/en_source_profile.json` 及 `legacy/exp_v15_bznsyp_tts/bznsyp_speaker_assets.pkl`（经 `load_speaker_assets_v15`）。
+  - **声带渲染与克隆**：`larynx/synth_v2.py`（`dynamic_coherent`）与 `clone/adapter.py` / `clone/profile.py`；加载 `clone/base_speaker_profile.json`、`crossling_data/en_source_profile.json` 及 `legacy/exp_v15_bznsyp_tts/bznsyp_speaker_assets.npz`（`8.63 MB`，`allow_pickle=False`，经 `load_speaker_assets_v15` 优先加载；原 `bznsyp_speaker_assets.pkl` 仅作为缺失 `.npz` 时的向后兼容回退保留在磁盘，运行时零 `pickle` 依赖）。
 - **多语种 `engine_mode="multilingual_s13"`（已接入 M5–M13 零权重全栈）**：调用 `synthesize_multilingual_native`，默认策略严格保持 `0.0 MB` ML、且 `JA`/`KO` 较 M8/M9 完全冻结（`0/200` WAV 差异）：
   - `quality_tier`（默认 `"realtime"`，可选 `"hq"`）：`"realtime"` 执行低延迟 P3c/M7 推理（与 M7 位一致）；`"hq"` 启用 M8 目标感知束搜索 DP（`knowledge_ipa_native.py`）、`hq_refine.refine_hq_control` 以及纯 DSP 容量缩放场——当 `hq_packs/local_experts_zhen_200spk.npz`（`1.72 MB`、`280` 非锁定 ZH+EN 说话人 × `24` 局部分段闭式岭专家，`allow_pickle=False`）存在时，`zh`/`en` 自动启用 M12 `PiecewiseTimbreExperts.predict_contrastive`，缺失或 `ja`/`ko` 回退 `ScaledTimbreField`（`scaled_timbre_field_m8_n30.npz`）。
   - `base_voice_policy`（默认 `"auto"`）：`"auto"` 在 `sf_female_s15` 与 `male_s16` 两套清晰主声库间做纯 DSP 路由（确保 M6/M9/M12 默认零回归）；另提供 opt-in `base_policy="auto_multiregister"`（及显式 `"bass" | "baritone" | "alto" | "bright"`）按需启用 `hq_packs/` 中的 Stage 17 四音区 ZH+EN 声库（`zhen_male_{bass,baritone}`, `zhen_female_{alto,bright}`），`ja`/`ko` 始终隔离在 `sf`/`male`。
@@ -37,6 +37,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - **基准对标报告与盲听记录**：[docs/zh-en-ceiling-and-tts-benchmark.md](docs/zh-en-ceiling-and-tts-benchmark.md) 与 [docs/xling-ja-progress.md](docs/xling-ja-progress.md)（含 `voice-cue-19` 至 `voice-cue-22` 盲听入口索引）。
   - **Stage P4 / P5 纯英底座与 Stage P7 零权重中文声音克隆（已合入生产）**：
     - `exp_20_pybot_larynx/multilingual/knowledge_{male,sf}_en_p4.npz`：当路由判定为纯英文且未指定多声区包时自动接管英文合成（`0` 回退）。
+    - **Stage P8 零权重中文克隆默认方案（`p8_full`）**（`exp_20_pybot_larynx/clone/zh_p8_runtime.py`，`0.0 MB` ML 权重、`allow_pickle=False`）：在 Stage P7 底座与三原型路由之上，整合**双带解耦声道转换**（`80 Hz–2.1 kHz` 发音保护 + `2.2–7.8 kHz` 高频声道几何解锁）+ **按声区自适应方差恢复**（男声 `var_w=0.55` / 女声 `var_w=0.25`）+ **零文本声调保序韵律迁移**（10 分位 F0 CDF + 声调拓扑保护）+ **深男声 `< 122 Hz` 防掉音保护**（脉冲间谷值缓冲与目标相干相位混合）；设为推荐默认 `zh_p7_preset="p8_full"`，同时保留 `clean_traj`、`natural_smooth_aw`、`manifold_traj` 与 `off` 预设供切换。
     - `exp_20_pybot_larynx/clone/zh_p7_runtime.py` + `exp_20_pybot_larynx/multilingual/zh_p7/`（`allow_pickle=False`、`0.0 MB` ML 权重）：在 `multilingual_s13` 引擎下对纯中文零样本克隆（且目标档案已完成 `<profile_id>_p7.npz` 注册、未启用 M11 多声区包）启用 **Track 3B 三原型路由**（`studio_zh_male_500`、`f5_zh_male_v2_500`、`f5_zh_female_500`）+ **Track 3A 跨音素线性先验 / `LPC-48 + cep64 + Monge-OT` / 清辅音轨迹**（`clean_traj` / `natural_smooth_aw` / `manifold_traj`）+ **Track 3C 动态声门 / A 计权音节响度稳定 / `soft_limit_crest`**；纯英/日/韩/中英混读及旧档案完全隔离不变。
 
 ## 4. 研究脚本与正式库解耦状态
@@ -75,6 +76,8 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 - **被 `.gitignore` 排除的本地大数据**：`legacy/exp_v15_bznsyp_tts/` 下的 `bznsyp_data/`、`bznsyp_index_v15.pkl` 等原始数据；`exp_20_pybot_larynx/crossling_data/` 下的 `ljspeech_raw/`、`sf_bilingual/`、`zh_*` 与 `*.pkl` 原始语料缓存；`pybot_webui/clone_profiles/` 个人克隆档案。
 
 ## 8. 测试与验证
+
+仓库已配置 GitHub Actions CI（`.github/workflows/ci.yml`，`ubuntu-latest`，Python 3.11），在全新克隆环境下自动运行 `test_runtime_has_no_neural_imports.py`（含 AST 纯 DSP / 零活跃 `pickle` 守卫与 `bznsyp_speaker_assets.npz` vs `.pkl` 等价性校验）、`test_zh_p7_integration.py`、`test_multilingual_clone_toggles.py`、`test_p3_timbre_ceiling.py` 与 `pybot_webui/test_webui.py`。
 
 ```bash
 python -B -m pytest exp_20_pybot_larynx/tests exp_20_pybot_larynx/test_exp20.py pybot_webui/test_webui.py -q -p no:cacheprovider

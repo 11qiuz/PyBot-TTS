@@ -1763,6 +1763,11 @@ def synthesize_multilingual_native(
         select_zh_p7_base,
         soft_limit_crest,
     )
+    from exp_20_pybot_larynx.clone.zh_p8_runtime import (
+        ZH_P8_PRESET_NAME,
+        apply_zh_p8_full_pipeline,
+        smooth_voiced_interpulse_cushion,
+    )
 
     if zh_p7_preset is not None:
         eff_p7_preset = str(zh_p7_preset).strip().lower()
@@ -1929,44 +1934,68 @@ def synthesize_multilingual_native(
             )
             p7_data = target_profile.p7_data
             assert p7_data is not None
-            ctrl, p7a_meta = apply_zh_p7_spectral_to_control(
-                raw_ctrl_pre_clone,
-                ctrl,
-                meta["events"],
-                p7_assets["src_stats"],
-                p7_data,
-                strength=float(clone_strength),
-                clone_f0=eff_clone_f0,
-                preset=eff_p7_preset,
-            )
-            glot_raw = p7_data.get("glottal") or glottal_dynamics_from_profile(target_profile)
-            glot_nosub = {**glot_raw, "subharm_strength": 0.0, "creak_prob": 0.0}
-            glot_strength = float(np.clip(float(clone_strength) * (0.85 / 0.90), 0.0, 1.0))
-            ctrl, p7_synth_kw = apply_glottal_dynamics_to_ctrl(
-                ctrl,
-                meta["events"],
-                glot_nosub,
-                strength=glot_strength,
-                clone_f0=eff_clone_f0,
-                apply_f0_declin=False,
-                smooth_boundaries=True,
-                stabilize_loudness=True,
-            )
-            tgt_f0_med = float(glot_nosub.get("f0_med_hz", getattr(target_profile, "f0_median_hz", 160.0)) or 160.0)
-            sub_cap = 0.08 if tgt_f0_med < 145.0 else 0.25
-            rec_sub = min(
-                sub_cap,
-                max(
-                    float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
-                    float(p7_synth_kw["subharm_strength"]),
-                ),
-            )
-            clone_meta = {
-                **clone_meta,
-                **p7a_meta,
-                "p73c_glottal": p7_synth_kw,
-                "recommended_subharm_strength": round(float(np.clip(rec_sub, 0.0, sub_cap)), 4),
-            }
+            if eff_p7_preset == ZH_P8_PRESET_NAME:
+                ctrl, eff_c_ph, p8_meta, p7_synth_kw = apply_zh_p8_full_pipeline(
+                    raw_ctrl_pre_clone,
+                    ctrl,
+                    meta["events"],
+                    p7_assets["src_stats"],
+                    p7_data,
+                    target_profile,
+                    eff_phasor,
+                    strength=float(clone_strength),
+                    clone_f0=eff_clone_f0,
+                    clone_rate=bool(eff_clone_rate),
+                    base_id=resolved_base,
+                )
+                if p8_meta.get("events") is not None:
+                    meta["events"] = p8_meta["events"]
+                p8_meta_clean = {k: v for k, v in p8_meta.items() if k != "events"}
+                clone_meta = {
+                    **clone_meta,
+                    **p8_meta_clean,
+                    "p73c_glottal": p7_synth_kw,
+                    "recommended_subharm_strength": float(p7_synth_kw.get("subharm_strength", 0.0)),
+                }
+            else:
+                ctrl, p7a_meta = apply_zh_p7_spectral_to_control(
+                    raw_ctrl_pre_clone,
+                    ctrl,
+                    meta["events"],
+                    p7_assets["src_stats"],
+                    p7_data,
+                    strength=float(clone_strength),
+                    clone_f0=eff_clone_f0,
+                    preset=eff_p7_preset,
+                )
+                glot_raw = p7_data.get("glottal") or glottal_dynamics_from_profile(target_profile)
+                glot_nosub = {**glot_raw, "subharm_strength": 0.0, "creak_prob": 0.0}
+                glot_strength = float(np.clip(float(clone_strength) * (0.85 / 0.90), 0.0, 1.0))
+                ctrl, p7_synth_kw = apply_glottal_dynamics_to_ctrl(
+                    ctrl,
+                    meta["events"],
+                    glot_nosub,
+                    strength=glot_strength,
+                    clone_f0=eff_clone_f0,
+                    apply_f0_declin=False,
+                    smooth_boundaries=True,
+                    stabilize_loudness=True,
+                )
+                tgt_f0_med = float(glot_nosub.get("f0_med_hz", getattr(target_profile, "f0_median_hz", 160.0)) or 160.0)
+                sub_cap = 0.08 if tgt_f0_med < 145.0 else 0.25
+                rec_sub = min(
+                    sub_cap,
+                    max(
+                        float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+                        float(p7_synth_kw["subharm_strength"]),
+                    ),
+                )
+                clone_meta = {
+                    **clone_meta,
+                    **p7a_meta,
+                    "p73c_glottal": p7_synth_kw,
+                    "recommended_subharm_strength": round(float(np.clip(rec_sub, 0.0, sub_cap)), 4),
+                }
             if not return_events:
                 meta.pop("events", None)
         elif xling_clone:
@@ -2062,15 +2091,18 @@ def synthesize_multilingual_native(
         meta["clone"] = clone_meta
         if xling_clone or eff_habit_str > 1e-4:
             if use_zh_p7 and p7_assets is not None:
-                tgt_f0_med_c = float(getattr(target_profile, "f0_median_hz", 160.0) or 160.0)
-                sub_cap_c = 0.08 if tgt_f0_med_c < 145.0 else 0.25
-                meta["subharm_strength"] = min(
-                    sub_cap_c,
-                    max(
-                        float(meta.get("subharm_strength", 0.0)),
-                        float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
-                    ),
-                )
+                if eff_p7_preset == ZH_P8_PRESET_NAME and p7_synth_kw is not None:
+                    meta["subharm_strength"] = float(p7_synth_kw.get("subharm_strength", 0.0))
+                else:
+                    tgt_f0_med_c = float(getattr(target_profile, "f0_median_hz", 160.0) or 160.0)
+                    sub_cap_c = 0.08 if tgt_f0_med_c < 145.0 else 0.25
+                    meta["subharm_strength"] = min(
+                        sub_cap_c,
+                        max(
+                            float(meta.get("subharm_strength", 0.0)),
+                            float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
+                        ),
+                    )
             else:
                 meta["subharm_strength"] = max(
                     float(meta.get("subharm_strength", 0.0)),
@@ -2100,6 +2132,8 @@ def synthesize_multilingual_native(
 
     y = synthesize_larynx_v2(ctrl, **v2_kw)
     if use_zh_p7:
+        if eff_p7_preset == ZH_P8_PRESET_NAME and bool((meta.get("clone") or {}).get("p8c_deep_bass")):
+            y = smooth_voiced_interpulse_cushion(y, ctrl)
         y = soft_limit_crest(y)
     arr = np.asarray(y, dtype=np.float64)
     rms = float(np.sqrt(np.mean(arr * arr) + 1e-18))
