@@ -35,4 +35,5 @@ jobs:
             exp_20_pybot_larynx/tests/test_zh_p8_xling_bridge.py \
             exp_20_pybot_larynx/tests/test_multilingual_clone_toggles.py \
             exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py \
-            pybot_webui/test_webui.py
+            pybot_webui/test_webui.py \
+            tests/test_golden_set.py
