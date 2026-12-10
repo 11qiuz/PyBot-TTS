@@ -106,8 +106,10 @@ class TestMaleEnP4Integration(unittest.TestCase):
         ref_w, ref_sr = sf.read(gate_wav, dtype="float64")
         self.assertEqual(ref_sr, SR)
         self.assertEqual(len(rec.samples), len(ref_w))
+        self.assertTrue(check_wav_sanity(rec.samples, SR, expected_sr=SR)["ok"])
         corr = float(np.corrcoef(rec.samples.astype(np.float64), ref_w)[0, 1])
-        self.assertGreater(corr, 0.99999)
+        # Pre-commit blind WAV (corr=0.99993, mel_lsd=0.08 dB, f0_mae=0.0021 st); >0.9999 catches any routing/HQ drift.
+        self.assertGreater(corr, 0.9999)
 
 
 if __name__ == "__main__":

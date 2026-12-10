@@ -48,7 +48,12 @@ from exp_v15_bznsyp_tts import (  # noqa: E402
     SR,
 )
 from exp_v15_bznsyp_tts.fetch_bznsyp import _read_text_graceful  # noqa: E402
+from exp_v6_vocoder.cloner import FewShotProfile  # noqa: E402
+from exp_v9_timbre_v3.timbre_cloner_v3 import TimbreProfileV3  # noqa: E402
+from exp_v10_g2p_and_align.timbre_cloner_v4 import TimbreProfileV4  # noqa: E402
 from pybot_tts_v2_recorded import engine  # noqa: E402
+
+SPEAKER_ASSETS_V15_NPZ = Path(SPEAKER_ASSETS_V15).with_suffix(".npz")
 
 _HANZI_RE = re.compile(r"[\u3400-\u9fff]")
 _PUNCT_KEEP = frozenset("，、。？！；：,?!;:")
@@ -703,7 +708,7 @@ def build_bznsyp_index_v15(
     ]
     assets = _build_speaker_assets_v15(clean_train)
     assets_path.parent.mkdir(parents=True, exist_ok=True)
-    assets_path.write_bytes(pickle.dumps(assets, protocol=pickle.HIGHEST_PROTOCOL))
+    save_speaker_assets_v15_npz(assets, Path(assets_path).with_suffix(".npz"))
 
     index_doc = {
         "version": 1,
@@ -751,8 +756,281 @@ def load_bznsyp_index_v15(index_path: Path = INDEX_V15) -> dict[str, Any]:
     return _CompatIndexUnpickler(io.BytesIO(raw)).load()
 
 
-def load_speaker_assets_v15(assets_path: Path = SPEAKER_ASSETS_V15) -> dict[str, Any]:
-    return pickle.loads(Path(assets_path).read_bytes())
+def save_speaker_assets_v15_npz(
+    assets: dict[str, Any],
+    npz_path: Path = SPEAKER_ASSETS_V15_NPZ,
+) -> Path:
+    """Serialize v15 speaker assets into a dense `allow_pickle=False` `.npz` archive."""
+    pv2 = assets["profile_v2"]
+    pv5 = assets["profile_v5"]
+    v3 = pv5.v3
+    gb = assets["glottal_bank"]
+    bank = assets["fallback_unit_bank"]
+    canon = bank.canonical_profile
+
+    meta: dict[str, Any] = {
+        "schema": 1,
+        "asset_train_ids": [str(x) for x in assets["asset_train_ids"]],
+        "profile_v2": {
+            "name": str(pv2.name),
+            "n_utterances": int(pv2.n_utterances),
+            "total_voiced_s": float(pv2.total_voiced_s),
+            "f0_median_hz": float(pv2.f0_median_hz),
+            "f0_log_std": float(pv2.f0_log_std),
+            "f0_iqr_st": float(pv2.f0_iqr_st),
+            "tilt_db_per_oct": float(pv2.tilt_db_per_oct),
+            "voiced_tilt_hf_db_oct": float(pv2.voiced_tilt_hf_db_oct),
+            "hnr_median_db": float(pv2.hnr_median_db),
+            "f1_median_hz": float(pv2.f1_median_hz),
+            "f2_median_hz": float(pv2.f2_median_hz),
+            "f3_median_hz": float(pv2.f3_median_hz),
+            "n_formant_frames": int(pv2.n_formant_frames),
+            "unvoiced_tilt_slope": float(pv2.unvoiced_tilt_slope),
+            "unvoiced_rel_level_np": float(pv2.unvoiced_rel_level_np),
+            "vtln_anchor_f2_hz": float(pv2.vtln_anchor_f2_hz),
+        },
+        "profile_v5": {
+            "vu_rms_gap_db": float(pv5.vu_rms_gap_db),
+            "hi_band_drop_db": float(pv5.hi_band_drop_db),
+            "v3": {
+                "name": str(v3.name),
+                "corpus": str(v3.corpus),
+                "sr": int(v3.sr),
+                "n_fft": int(v3.n_fft),
+                "total_voiced_s": float(v3.total_voiced_s),
+                "f0_median_hz": float(v3.f0_median_hz),
+                "f0_log_std": float(v3.f0_log_std),
+                "f0_iqr_st": float(v3.f0_iqr_st),
+                "tilt_db_per_oct": float(v3.tilt_db_per_oct),
+                "hnr_median_db": float(v3.hnr_median_db),
+                "f1_median_hz": float(v3.f1_median_hz),
+                "f2_median_hz": float(v3.f2_median_hz),
+                "f3_median_hz": float(v3.f3_median_hz),
+                "n_formant_frames": int(v3.n_formant_frames),
+                "ope_h1_h2_db": float(v3.ope_h1_h2_db),
+                "ope_low_mid_db": float(v3.ope_low_mid_db),
+                "bri_formant_sharp_db": float(v3.bri_formant_sharp_db),
+                "bri_2_6k_db": float(v3.bri_2_6k_db),
+                "bap_voiced_median": [float(x) for x in v3.bap_voiced_median],
+                "voiced_ceps_q32": [float(x) for x in v3.voiced_ceps_q32],
+                "manner_deltas_q14": {
+                    str(k): [float(x) for x in vals] for k, vals in v3.manner_deltas_q14.items()
+                },
+                "manner_counts": {str(k): int(val) for k, val in v3.manner_counts.items()},
+                "unvoiced_tilt_slope": float(v3.unvoiced_tilt_slope),
+                "unvoiced_rel_level_np": float(v3.unvoiced_rel_level_np),
+            },
+        },
+        "glottal_bank": {
+            "speaker": str(gb.speaker),
+            "lpc_order": int(gb.lpc_order),
+            "sr": int(gb.sr),
+            "has_coherent_phasor": gb.coherent_phasor is not None,
+        },
+        "fallback_unit_bank": {
+            "included_ids": [str(x) for x in bank.included_ids],
+            "excluded_ids": [str(x) for x in bank.excluded_ids],
+            "sr": int(bank.sr),
+            "hop_samples": int(bank.hop_samples),
+            "n_fft": int(bank.n_fft),
+            "canonical_profile": None
+            if canon is None
+            else {
+                "name": str(canon.name),
+                "n_utterances": int(canon.n_utterances),
+                "total_voiced_s": float(canon.total_voiced_s),
+                "f0_median_hz": float(canon.f0_median_hz),
+                "f0_log_std": float(canon.f0_log_std),
+                "f0_iqr_st": float(canon.f0_iqr_st),
+                "tilt_db_per_oct": float(canon.tilt_db_per_oct),
+                "hnr_median_db": float(canon.hnr_median_db),
+                "vtln_anchor_f2_hz": float(canon.vtln_anchor_f2_hz),
+            },
+            "groups": {},
+        },
+    }
+
+    arrays: dict[str, np.ndarray] = {
+        "pv2_voiced_env_mean": np.asarray(pv2.voiced_env_mean, dtype=np.float64),
+        "pv2_bap_voiced_median": np.asarray(pv2.bap_voiced_median, dtype=np.float64),
+        "pv2_voiced_ceps_q24": np.asarray(pv2.voiced_ceps_q24, dtype=np.float64),
+        "pv5_voiced_env_raw513": np.asarray(pv5.voiced_env_raw513, dtype=np.float64),
+        "gb_pulses": np.asarray(gb.pulses, dtype=np.float32),
+        "gb_f0_hz": np.asarray(gb.f0_hz, dtype=np.float32),
+    }
+    if gb.coherent_phasor is not None:
+        arrays["gb_coherent_phasor"] = np.asarray(gb.coherent_phasor, dtype=np.complex64)
+    if canon is not None:
+        arrays["ub_canon_voiced_env_mean"] = np.asarray(canon.voiced_env_mean, dtype=np.float64)
+        arrays["ub_canon_bap_voiced_median"] = np.asarray(canon.bap_voiced_median, dtype=np.float64)
+
+    for grp in ("syllables", "onsets", "finals", "ipa_phones"):
+        items = sorted(getattr(bank, grp).items(), key=lambda kv: kv[0])
+        meta["fallback_unit_bank"]["groups"][grp] = [
+            {
+                "key": [str(k[0]), str(k[1])] if grp == "syllables" else str(k),
+                "tmpl_key": str(tmpl.key),
+                "dur_ms": float(tmpl.dur_ms),
+                "count": int(tmpl.count),
+            }
+            for k, tmpl in items
+        ]
+        if items:
+            arrays[f"ub_{grp}_log_env"] = np.stack([np.asarray(t.log_env, dtype=np.float32) for _, t in items], axis=0)
+            arrays[f"ub_{grp}_bap"] = np.stack([np.asarray(t.bap, dtype=np.float32) for _, t in items], axis=0)
+            arrays[f"ub_{grp}_voiced_ratio"] = np.stack(
+                [np.asarray(t.voiced_ratio, dtype=np.float32) for _, t in items], axis=0
+            )
+
+    arrays["meta_json_u8"] = np.frombuffer(json.dumps(meta, ensure_ascii=False).encode("utf-8"), dtype=np.uint8)
+    out = Path(npz_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, **arrays)
+    return out
+
+
+def _load_speaker_assets_v15_npz(npz_path: Path) -> dict[str, Any]:
+    """Load v15 speaker assets strictly from a dense `allow_pickle=False` `.npz` archive."""
+    with np.load(npz_path, allow_pickle=False) as d:
+        meta = json.loads(bytes(d["meta_json_u8"].tolist()).decode("utf-8"))
+        m_pv2 = meta["profile_v2"]
+        pv2 = tc2.TimbreProfileV2(
+            name=str(m_pv2["name"]),
+            n_utterances=int(m_pv2["n_utterances"]),
+            total_voiced_s=float(m_pv2["total_voiced_s"]),
+            f0_median_hz=float(m_pv2["f0_median_hz"]),
+            f0_log_std=float(m_pv2["f0_log_std"]),
+            f0_iqr_st=float(m_pv2["f0_iqr_st"]),
+            tilt_db_per_oct=float(m_pv2["tilt_db_per_oct"]),
+            voiced_tilt_hf_db_oct=float(m_pv2["voiced_tilt_hf_db_oct"]),
+            hnr_median_db=float(m_pv2["hnr_median_db"]),
+            voiced_env_mean=np.array(d["pv2_voiced_env_mean"], dtype=np.float64, copy=True),
+            bap_voiced_median=np.array(d["pv2_bap_voiced_median"], dtype=np.float64, copy=True),
+            f1_median_hz=float(m_pv2["f1_median_hz"]),
+            f2_median_hz=float(m_pv2["f2_median_hz"]),
+            f3_median_hz=float(m_pv2["f3_median_hz"]),
+            n_formant_frames=int(m_pv2["n_formant_frames"]),
+            unvoiced_tilt_slope=float(m_pv2["unvoiced_tilt_slope"]),
+            unvoiced_rel_level_np=float(m_pv2["unvoiced_rel_level_np"]),
+            voiced_ceps_q24=np.array(d["pv2_voiced_ceps_q24"], dtype=np.float64, copy=True),
+            vtln_anchor_f2_hz=float(m_pv2["vtln_anchor_f2_hz"]),
+        )
+
+        m_pv5 = meta["profile_v5"]
+        m_v3 = m_pv5["v3"]
+        v3 = TimbreProfileV3(
+            name=str(m_v3["name"]),
+            corpus=str(m_v3["corpus"]),
+            sr=int(m_v3["sr"]),
+            n_fft=int(m_v3["n_fft"]),
+            total_voiced_s=float(m_v3["total_voiced_s"]),
+            f0_median_hz=float(m_v3["f0_median_hz"]),
+            f0_log_std=float(m_v3["f0_log_std"]),
+            f0_iqr_st=float(m_v3["f0_iqr_st"]),
+            tilt_db_per_oct=float(m_v3["tilt_db_per_oct"]),
+            hnr_median_db=float(m_v3["hnr_median_db"]),
+            f1_median_hz=float(m_v3["f1_median_hz"]),
+            f2_median_hz=float(m_v3["f2_median_hz"]),
+            f3_median_hz=float(m_v3["f3_median_hz"]),
+            n_formant_frames=int(m_v3["n_formant_frames"]),
+            ope_h1_h2_db=float(m_v3["ope_h1_h2_db"]),
+            ope_low_mid_db=float(m_v3["ope_low_mid_db"]),
+            bri_formant_sharp_db=float(m_v3["bri_formant_sharp_db"]),
+            bri_2_6k_db=float(m_v3["bri_2_6k_db"]),
+            bap_voiced_median=[float(x) for x in m_v3["bap_voiced_median"]],
+            voiced_ceps_q32=[float(x) for x in m_v3["voiced_ceps_q32"]],
+            manner_deltas_q14={
+                str(k): [float(x) for x in vals] for k, vals in m_v3["manner_deltas_q14"].items()
+            },
+            manner_counts={str(k): int(val) for k, val in m_v3["manner_counts"].items()},
+            unvoiced_tilt_slope=float(m_v3["unvoiced_tilt_slope"]),
+            unvoiced_rel_level_np=float(m_v3["unvoiced_rel_level_np"]),
+        )
+        pv5 = TimbreProfileV4(
+            v3=v3,
+            vu_rms_gap_db=float(m_pv5["vu_rms_gap_db"]),
+            hi_band_drop_db=float(m_pv5["hi_band_drop_db"]),
+            voiced_env_raw513=np.array(d["pv5_voiced_env_raw513"], dtype=np.float64, copy=True),
+        )
+
+        m_gb = meta["glottal_bank"]
+        gb = GlottalPulseBank(
+            speaker=str(m_gb["speaker"]),
+            pulses=np.array(d["gb_pulses"], dtype=np.float32, copy=True),
+            f0_hz=np.array(d["gb_f0_hz"], dtype=np.float32, copy=True),
+            lpc_order=int(m_gb["lpc_order"]),
+            sr=int(m_gb["sr"]),
+            coherent_phasor=(
+                np.array(d["gb_coherent_phasor"], dtype=np.complex64, copy=True)
+                if m_gb.get("has_coherent_phasor", False)
+                else None
+            ),
+        )
+
+        m_ub = meta["fallback_unit_bank"]
+        m_cp = m_ub["canonical_profile"]
+        canon = None
+        if m_cp is not None:
+            canon = FewShotProfile(
+                name=str(m_cp["name"]),
+                n_utterances=int(m_cp["n_utterances"]),
+                total_voiced_s=float(m_cp["total_voiced_s"]),
+                f0_median_hz=float(m_cp["f0_median_hz"]),
+                f0_log_std=float(m_cp["f0_log_std"]),
+                f0_iqr_st=float(m_cp["f0_iqr_st"]),
+                tilt_db_per_oct=float(m_cp["tilt_db_per_oct"]),
+                hnr_median_db=float(m_cp["hnr_median_db"]),
+                voiced_env_mean=np.array(d["ub_canon_voiced_env_mean"], dtype=np.float64, copy=True),
+                bap_voiced_median=np.array(d["ub_canon_bap_voiced_median"], dtype=np.float64, copy=True),
+                vtln_anchor_f2_hz=float(m_cp["vtln_anchor_f2_hz"]),
+            )
+        bank = ub.UnitBank(
+            canonical_profile=canon,
+            included_ids=[str(x) for x in m_ub["included_ids"]],
+            excluded_ids=[str(x) for x in m_ub["excluded_ids"]],
+            sr=int(m_ub["sr"]),
+            hop_samples=int(m_ub["hop_samples"]),
+            n_fft=int(m_ub["n_fft"]),
+        )
+        for grp in ("syllables", "onsets", "finals", "ipa_phones"):
+            rows = m_ub["groups"].get(grp, [])
+            if not rows:
+                continue
+            envs = np.array(d[f"ub_{grp}_log_env"], dtype=np.float32, copy=True)
+            baps = np.array(d[f"ub_{grp}_bap"], dtype=np.float32, copy=True)
+            vois = np.array(d[f"ub_{grp}_voiced_ratio"], dtype=np.float32, copy=True)
+            grp_dict: dict[Any, ub.UnitTemplate] = {}
+            for idx, row in enumerate(rows):
+                key_obj = (str(row["key"][0]), str(row["key"][1])) if grp == "syllables" else str(row["key"])
+                grp_dict[key_obj] = ub.UnitTemplate(
+                    key=str(row["tmpl_key"]),
+                    log_env=envs[idx],
+                    bap=baps[idx],
+                    voiced_ratio=vois[idx],
+                    dur_ms=float(row["dur_ms"]),
+                    count=int(row["count"]),
+                )
+            setattr(bank, grp, grp_dict)
+
+        return {
+            "profile_v2": pv2,
+            "profile_v5": pv5,
+            "glottal_bank": gb,
+            "fallback_unit_bank": bank,
+            "asset_train_ids": [str(x) for x in meta["asset_train_ids"]],
+        }
+
+
+def load_speaker_assets_v15(assets_path: Path = SPEAKER_ASSETS_V15_NPZ) -> dict[str, Any]:
+    """Load v15 speaker assets, preferring zero-pickle `.npz` with `.pkl` fallback only if absent."""
+    p = Path(assets_path)
+    npz_cand = p if p.suffix == ".npz" else p.with_suffix(".npz")
+    if npz_cand.is_file():
+        return _load_speaker_assets_v15_npz(npz_cand)
+    pkl_cand = p if p.suffix == ".pkl" else p.with_suffix(".pkl")
+    if pkl_cand.is_file():
+        return pickle.loads(pkl_cand.read_bytes())
+    raise FileNotFoundError(f"Speaker assets not found at {npz_cand} or {pkl_cand}")
 
 
 def main() -> int:

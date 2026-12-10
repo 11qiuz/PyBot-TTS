@@ -3,10 +3,20 @@ from __future__ import annotations
 
 import ast
 from collections import deque
+import dataclasses
 from pathlib import Path
+import pickle
+import sys
 import unittest
+from unittest.mock import patch
+
+import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT / "legacy") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "legacy"))
 FORBIDDEN_TOP_LEVEL = frozenset(
     {
         "torch",
@@ -134,6 +144,113 @@ class TestRuntimeHasNoNeuralImports(unittest.TestCase):
                     q.append(d)
 
         self.assertEqual(violations, [], f"Forbidden neural/judge imports found: {violations}")
+
+    def test_active_runtime_has_no_pickle_dependency(self) -> None:
+        from exp_v15_bznsyp_tts import SPEAKER_ASSETS_V15
+        from exp_v15_bznsyp_tts.index_bznsyp_v15 import SPEAKER_ASSETS_V15_NPZ, load_speaker_assets_v15
+
+        runtime_files: list[Path] = [
+            REPO_ROOT / "webui.py",
+            REPO_ROOT / "english_voice.py",
+        ]
+        runtime_files.extend(
+            p for p in sorted((REPO_ROOT / "pybot_webui").glob("*.py")) if not p.name.startswith("test_")
+        )
+        runtime_files.extend(sorted((REPO_ROOT / "exp_20_pybot_larynx" / "larynx").glob("*.py")))
+        runtime_files.extend(
+            p
+            for p in sorted((REPO_ROOT / "exp_20_pybot_larynx" / "multilingual").glob("*.py"))
+            if not p.name.startswith("build_")
+        )
+        offline_prefixes = ("probe_", "verify_", "diag_", "audit_", "build_", "check_", "arctic_", "score_")
+        runtime_files.extend(
+            p
+            for p in sorted((REPO_ROOT / "exp_20_pybot_larynx" / "clone").glob("*.py"))
+            if not p.name.startswith(offline_prefixes) and p.name != "lj_context_templates.py"
+        )
+
+        pickle_violations: list[str] = []
+        for py in runtime_files:
+            if not py.is_file():
+                continue
+            tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"), filename=str(py))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import) and any(a.name.split(".", 1)[0] == "pickle" for a in node.names):
+                    pickle_violations.append(f"{py.relative_to(REPO_ROOT)} imports pickle")
+                elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".", 1)[0] == "pickle":
+                    pickle_violations.append(f"{py.relative_to(REPO_ROOT)} imports from pickle")
+                elif isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        if kw.arg == "allow_pickle" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                            pickle_violations.append(f"{py.relative_to(REPO_ROOT)} passes allow_pickle=True")
+        self.assertEqual(pickle_violations, [], f"Active runtime pickle usages found: {pickle_violations}")
+
+        npz_paths = [SPEAKER_ASSETS_V15_NPZ] + sorted(
+            p
+            for p in (REPO_ROOT / "exp_20_pybot_larynx").rglob("*.npz")
+            if not any(part.startswith("samples") or part == "crossling_data" for part in p.relative_to(REPO_ROOT).parts)
+        )
+        for npz_p in npz_paths:
+            self.assertTrue(npz_p.is_file(), f"Missing expected .npz asset: {npz_p}")
+            with np.load(npz_p, allow_pickle=False) as d:
+                obj_keys = [k for k in d.files if str(d[k].dtype) == "object"]
+                self.assertEqual(obj_keys, [], f"Object dtype found in {npz_p}: {obj_keys}")
+
+        def _forbid_pickle(*_args, **_kwargs):
+            raise AssertionError("pickle must not be invoked when loading runtime speaker assets")
+
+        with (
+            patch.object(pickle, "load", side_effect=_forbid_pickle),
+            patch.object(pickle, "loads", side_effect=_forbid_pickle),
+            patch.object(pickle, "Unpickler", side_effect=_forbid_pickle),
+        ):
+            assets_default = load_speaker_assets_v15()
+            assets_legacy_arg = load_speaker_assets_v15(SPEAKER_ASSETS_V15)
+        self.assertIn("glottal_bank", assets_default)
+        self.assertIn("glottal_bank", assets_legacy_arg)
+
+    def test_bznsyp_speaker_assets_npz_matches_pkl(self) -> None:
+        from exp_v15_bznsyp_tts import SPEAKER_ASSETS_V15
+        from exp_v15_bznsyp_tts.index_bznsyp_v15 import SPEAKER_ASSETS_V15_NPZ, load_speaker_assets_v15
+
+        self.assertTrue(SPEAKER_ASSETS_V15_NPZ.is_file(), f"Missing {SPEAKER_ASSETS_V15_NPZ}")
+        if not SPEAKER_ASSETS_V15.is_file():
+            self.skipTest(f"Legacy pickle not present on disk: {SPEAKER_ASSETS_V15}")
+
+        npz_assets = load_speaker_assets_v15(SPEAKER_ASSETS_V15_NPZ)
+        pkl_assets = pickle.loads(SPEAKER_ASSETS_V15.read_bytes())
+        self.assertEqual(set(npz_assets.keys()), set(pkl_assets.keys()))
+        self.assertEqual(npz_assets["asset_train_ids"], pkl_assets["asset_train_ids"])
+
+        def _assert_dc_eq(a, b, prefix: str) -> None:
+            for f in dataclasses.fields(b):
+                va = getattr(a, f.name)
+                vb = getattr(b, f.name)
+                if isinstance(vb, np.ndarray):
+                    np.testing.assert_array_equal(va, vb, err_msg=f"{prefix}.{f.name}")
+                elif dataclasses.is_dataclass(vb):
+                    _assert_dc_eq(va, vb, f"{prefix}.{f.name}")
+                elif isinstance(vb, float):
+                    self.assertAlmostEqual(va, vb, places=12, msg=f"{prefix}.{f.name}")
+                else:
+                    self.assertEqual(va, vb, msg=f"{prefix}.{f.name}")
+
+        _assert_dc_eq(npz_assets["profile_v2"], pkl_assets["profile_v2"], "profile_v2")
+        _assert_dc_eq(npz_assets["profile_v5"], pkl_assets["profile_v5"], "profile_v5")
+        _assert_dc_eq(npz_assets["glottal_bank"], pkl_assets["glottal_bank"], "glottal_bank")
+
+        ub_n = npz_assets["fallback_unit_bank"]
+        ub_p = pkl_assets["fallback_unit_bank"]
+        self.assertEqual(ub_n.included_ids, ub_p.included_ids)
+        self.assertEqual(ub_n.excluded_ids, ub_p.excluded_ids)
+        self.assertEqual((ub_n.sr, ub_n.hop_samples, ub_n.n_fft), (ub_p.sr, ub_p.hop_samples, ub_p.n_fft))
+        _assert_dc_eq(ub_n.canonical_profile, ub_p.canonical_profile, "fallback_unit_bank.canonical_profile")
+        for grp in ("syllables", "onsets", "finals", "ipa_phones"):
+            gn = getattr(ub_n, grp)
+            gp = getattr(ub_p, grp)
+            self.assertEqual(set(gn.keys()), set(gp.keys()), msg=grp)
+            for k in gp:
+                _assert_dc_eq(gn[k], gp[k], f"{grp}[{k}]")
 
 
 if __name__ == "__main__":

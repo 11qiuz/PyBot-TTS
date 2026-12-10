@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  fresh-clone-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest soundfile scikit-learn psutil
+
+      - name: Run fresh-clone safe test suites
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/legacy
+        run: |
+          pytest -v \
+            exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py \
+            exp_20_pybot_larynx/tests/test_zh_p7_integration.py \
+            exp_20_pybot_larynx/tests/test_zh_p8_integration.py \
+            exp_20_pybot_larynx/tests/test_multilingual_clone_toggles.py \
+            exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py \
+            pybot_webui/test_webui.py

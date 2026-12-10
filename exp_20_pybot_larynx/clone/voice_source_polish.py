@@ -162,6 +162,8 @@ def _polish_rd_and_perturbation(
     strength: float,
     low_f0_w: float,
     hi_f0_w: float,
+    *,
+    is_noisy_c0: bool = False,
 ) -> None:
     """Apply anti-buzzsaw/silky-head-voice LF Rd bounds and clean-HIR jitter/shimmer calibration."""
     tgt_ope = float(getattr(target_profile, "ope_h1_h2_db", 4.0) or 4.0)
@@ -194,13 +196,18 @@ def _polish_rd_and_perturbation(
     shim_tgt = 0.026 - 0.006 * clean_w - 0.009 * hi_f0_w
     jit_cap = 0.0068 - 0.0016 * clean_w - 0.0022 * hi_f0_w
     shim_cap = 0.034 - 0.007 * clean_w - 0.012 * hi_f0_w
-    guard_w = min(1.0, strength / 0.85)
+    # Apply jitter/shimmer clamping aggressively for high sopranos (>230 Hz) or noisy C0
+    # inputs; for mid-F0/low-F0 V10 controls whose HF BAP is already naturalized in adapter.py,
+    # preserve natural frame-level perturbation (only temporal smoothing) so HNR isn't over-cleaned.
+    js_soprano_w = float(np.clip((hi_f0_w - 0.15) / 0.55, 0.0, 1.0))
+    js_strength = strength * max(js_soprano_w, 1.0 if is_noisy_c0 else 0.0)
+    guard_w = min(1.0, js_strength / 0.85)
 
     if out.jitter_frac is not None:
         j_v = np.clip(np.nan_to_num(out.jitter_frac[v_mask], nan=0.0055), 0.0008, 0.03)
         j_pol = 0.25 * j_v + 0.75 * jit_tgt
         j_ceil = (1.0 - guard_w) * 0.03 + guard_w * jit_cap
-        j_blend = np.clip((1.0 - strength) * j_v + strength * j_pol, 0.0008, j_ceil)
+        j_blend = np.clip((1.0 - js_strength) * j_v + js_strength * j_pol, 0.0008, j_ceil)
         out.jitter_frac[v_mask] = np.clip(j_blend, 0.0008, 0.03)
         out.jitter_frac = np.clip(_smooth_voiced_runs(out.jitter_frac, v_mask, w_side=0.18 * strength, passes=1), 0.0008, 0.03)
 
@@ -208,7 +215,7 @@ def _polish_rd_and_perturbation(
         sh_v = np.clip(np.nan_to_num(out.shimmer_frac[v_mask], nan=0.025), 0.004, 0.12)
         sh_pol = 0.25 * sh_v + 0.75 * shim_tgt
         sh_ceil = (1.0 - guard_w) * 0.12 + guard_w * shim_cap
-        sh_blend = np.clip((1.0 - strength) * sh_v + strength * sh_pol, 0.004, sh_ceil)
+        sh_blend = np.clip((1.0 - js_strength) * sh_v + js_strength * sh_pol, 0.004, sh_ceil)
         out.shimmer_frac[v_mask] = np.clip(sh_blend, 0.004, 0.12)
         out.shimmer_frac = np.clip(_smooth_voiced_runs(out.shimmer_frac, v_mask, w_side=0.18 * strength, passes=1), 0.004, 0.12)
 
@@ -265,7 +272,15 @@ def polish_voice_source(
         out.bap, bap_j95_before, bap_j95_after = _polish_bap_voiced(
             out.bap, v_mask, target_profile, s, low_f0_w, hi_f0_w
         )
-        _polish_rd_and_perturbation(out, v_mask, target_profile, s, low_f0_w, hi_f0_w)
+        _polish_rd_and_perturbation(
+            out,
+            v_mask,
+            target_profile,
+            s,
+            low_f0_w,
+            hi_f0_w,
+            is_noisy_c0=(bap_j95_before > 0.075),
+        )
         if out.glottal_tilt_db_per_oct is not None and np.any(np.abs(out.glottal_tilt_db_per_oct[v_mask]) > 1e-6):
             out.glottal_tilt_db_per_oct = np.clip(
                 _smooth_voiced_runs(out.glottal_tilt_db_per_oct, v_mask, w_side=0.15 * s, passes=1),
