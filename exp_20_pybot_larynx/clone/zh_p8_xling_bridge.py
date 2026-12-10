@@ -381,7 +381,7 @@ def apply_xling_zh_en_p8_bridge(
         return (
             xling_ctrl.copy(),
             base_phasor,
-            {"p8_xling_bridge": False, "zh_p7_preset": ZH_P8_PRESET_NAME},
+            {"p8_xling_bridge": False, "clone_preset": ZH_P8_PRESET_NAME, "zh_p7_preset": ZH_P8_PRESET_NAME},
             dict(_DEFAULT_SYNTH_KW),
         )
 
@@ -515,6 +515,7 @@ def apply_xling_zh_en_p8_bridge(
         "p8_xling_bridge": True,
         "p8_full": True,
         "zh_p8": True,
+        "clone_preset": ZH_P8_PRESET_NAME,
         "zh_p7_preset": ZH_P8_PRESET_NAME,
         "p8b_prosody_applied": bool(pros_meta.get("applied", False)),
         "p8b_guardrail_clamped": bool(pros_meta.get("guardrail_clamped", False)),

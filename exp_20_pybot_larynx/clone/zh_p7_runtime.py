@@ -57,8 +57,10 @@ from exp_20_pybot_larynx.multilingual.schema import strip_allophone_suffix
 
 ZH_P7_DIR = EXP_DIR / "multilingual" / "zh_p7"
 ZH_P7_PRIOR_PATH = ZH_P7_DIR / "p7_eigenvtract_prior.npz"
-ZH_P7_PRESET_CHOICES: tuple[str, ...] = ("p8_full", "clean_traj", "natural_smooth_aw", "manifold_traj", "off")
-ZH_P7_DEFAULT_PRESET = "p8_full"
+CLONE_PRESET_CHOICES: tuple[str, ...] = ("clean_traj", "p8_full", "natural_smooth_aw", "manifold_traj", "off")
+CLONE_DEFAULT_PRESET = "clean_traj"
+ZH_P7_PRESET_CHOICES: tuple[str, ...] = CLONE_PRESET_CHOICES
+ZH_P7_DEFAULT_PRESET = CLONE_DEFAULT_PRESET
 
 ZH_P7_BANKS: dict[str, dict[str, Any]] = {
     "studio_zh_male_500": {

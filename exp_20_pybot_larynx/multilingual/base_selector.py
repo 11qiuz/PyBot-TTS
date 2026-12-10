@@ -195,6 +195,7 @@ class BaseRouteDecision:
     group_distances: dict[str, dict[str, float]]
     kb_path: Path
     profile_paths: dict[str, Path]
+    fallback_reason: str | None = None
 
 
 def extract_base_routing_features(profile: VoiceCloneProfile) -> dict[str, np.ndarray]:
@@ -355,8 +356,10 @@ class MultilingualBaseRouter:
         is_auto_multireg = pol_norm == "auto_multiregister"
 
         if not (is_auto or is_auto_multireg):
-            target_id = _POLICY_ALIASES.get(pol_norm, pol_raw)
+            orig_target_id = _POLICY_ALIASES.get(pol_norm, pol_raw)
+            target_id = orig_target_id
             reason = "policy_explicit"
+            fallback_reason: str | None = None
             if target_id not in self._bases:
                 fallback_id = _ZHEN_REGISTER_FALLBACK_BASE.get(target_id)
                 if fallback_id and fallback_id in self._bases:
@@ -370,6 +373,11 @@ class MultilingualBaseRouter:
             spec = self._bases[target_id]
             if require_available and not spec.is_available():
                 raise FileNotFoundError(f"Requested base {target_id!r} KB not found at {spec.kb_path}")
+            if reason == "policy_register_fallback":
+                fallback_reason = (
+                    f"Requested {pol_raw!r} ({orig_target_id}) unavailable (hq_packs missing); "
+                    f"fell back to {spec.base_id!r}"
+                )
             return BaseRouteDecision(
                 base_id=spec.base_id,
                 policy=pol_norm,
@@ -379,6 +387,7 @@ class MultilingualBaseRouter:
                 group_distances={},
                 kb_path=spec.kb_path,
                 profile_paths=dict(spec.profile_paths),
+                fallback_reason=fallback_reason,
             )
 
         policy_out = "auto_multiregister" if is_auto_multireg else "auto"

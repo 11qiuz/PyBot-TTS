@@ -13,6 +13,8 @@ import soundfile as sf
 from exp_20_pybot_larynx import EXP_DIR, REPO_ROOT, SR
 from exp_20_pybot_larynx.clone.profile import VoiceCloneProfile, extract_clone_profile_from_wavs
 from exp_20_pybot_larynx.clone.zh_p7_runtime import (
+    CLONE_DEFAULT_PRESET,
+    CLONE_PRESET_CHOICES,
     ZH_P7_BANKS,
     ZH_P7_DEFAULT_PRESET,
     ZH_P7_DIR,
@@ -75,10 +77,14 @@ class TestZhP8ProductionIntegration(unittest.TestCase):
     def test_zh_p8_assets_zero_pickle_and_presets(self) -> None:
         self.assertTrue(is_zh_p7_ready(), f"Stage P7/P8 production assets missing under {ZH_P7_DIR}")
         self.assertEqual(ZH_P8_PRESET_NAME, "p8_full")
-        self.assertEqual(ZH_P7_DEFAULT_PRESET, "p8_full")
-        self.assertEqual(ZH_P7_PRESET_CHOICES[0], "p8_full")
-        self.assertEqual(VoiceParams().zh_p7_preset, "p8_full")
-        self.assertEqual(VoiceParams.from_dict({"zh_p7_preset": "p8_full"}).zh_p7_preset, "p8_full")
+        self.assertEqual(CLONE_DEFAULT_PRESET, "clean_traj")
+        self.assertEqual(ZH_P7_DEFAULT_PRESET, "clean_traj")
+        self.assertIn("p8_full", CLONE_PRESET_CHOICES)
+        self.assertEqual(CLONE_PRESET_CHOICES[0], "clean_traj")
+        self.assertEqual(VoiceParams().clone_preset, "clean_traj")
+        self.assertEqual(VoiceParams().zh_p7_preset, "clean_traj")
+        self.assertEqual(VoiceParams.from_dict({"clone_preset": "p8_full"}).clone_preset, "p8_full")
+        self.assertEqual(VoiceParams.from_dict({"zh_p7_preset": "p8_full"}).clone_preset, "p8_full")
 
         npz_files = sorted(ZH_P7_DIR.glob("*.npz"))
         self.assertGreaterEqual(len(npz_files), 10)
@@ -96,9 +102,12 @@ class TestZhP8ProductionIntegration(unittest.TestCase):
             eng1 = LarynxStudioEngine(default_save_dir=tmp_path / "out1", clone_dir=clone_dir)
             eng1.ensure_ready()
             st = eng1.status_dict()
+            self.assertTrue(st["clone_ready"])
             self.assertTrue(st["zh_p7_ready"])
-            self.assertIn("p8_full", st["zh_p7_presets"])
-            self.assertEqual(st["zh_p7_presets"][0], "p8_full")
+            self.assertEqual(st["clone_default_preset"], "clean_traj")
+            self.assertIn("p8_full", st["clone_presets"])
+            self.assertEqual(st["clone_presets"][0], "clean_traj")
+            self.assertIsNone(st["clone_last_error"])
 
             ref_bytes = _load_or_synth_ref_wav_bytes(eng1)
             prof = eng1.extract_and_save_clone_profile(
@@ -190,13 +199,17 @@ class TestZhP8ProductionIntegration(unittest.TestCase):
             for rec in (rec_default, rec_p8, rec_clean, rec_off):
                 self.assertTrue(check_wav_sanity(rec.samples, SR, expected_sr=SR)["ok"])
 
-            self.assertEqual(rec_default.zh_p7_preset, "p8_full")
-            self.assertEqual(rec_default.wav_bytes, rec_p8.wav_bytes)
-            self.assertEqual(rec_p8.zh_p7_preset, "p8_full")
-            self.assertIn(rec_p8.zh_p7_bank, set(ZH_P7_BANKS))
+            self.assertEqual(rec_default.clone_preset, "clean_traj")
+            self.assertEqual(rec_default.clone_stage, "p7")
+            self.assertEqual(rec_default.wav_bytes, rec_clean.wav_bytes)
+            self.assertEqual(rec_p8.clone_preset, "p8_full")
+            self.assertEqual(rec_p8.clone_stage, "p8")
+            self.assertIn(rec_p8.clone_bank, set(ZH_P7_BANKS))
+            self.assertEqual(rec_p8.zh_p7_bank, rec_p8.clone_bank)
             self.assertNotEqual(rec_p8.wav_bytes, rec_clean.wav_bytes)
             self.assertNotEqual(rec_p8.wav_bytes, rec_off.wav_bytes)
-            self.assertIsNone(rec_off.zh_p7_bank)
+            self.assertIsNone(rec_off.clone_bank)
+            self.assertEqual(rec_off.clone_stage, "legacy")
 
             # Backward-compatibility: load legacy P7 sidecar stripped of `p8_prosody_json_utf8`.
             legacy_sp = tmp_path / "legacy_p7.npz"

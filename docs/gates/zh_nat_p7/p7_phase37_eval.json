@@ -1,0 +1,1419 @@
+{
+  "schema": "zh-nat-p7-phase37-v1",
+  "generated_at": "2026-12-09T02:57:20.675341+00:00",
+  "runtime_neural_weights_mb": 0.0,
+  "audit": {
+    "s_sh": {
+      "bases": {
+        "male_v2": {
+          "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\f5_zh_male_v2_500\\knowledge_f5_zh_male_v2_500.npz",
+          "min_delta_hz": 1800.0,
+          "s_centroid_hz": 7279.9,
+          "sh_centroid_hz": 4931.5,
+          "delta_s_minus_sh_hz": 2348.4,
+          "passed": true,
+          "phones": {
+            "s": {
+              "k": 6,
+              "centroid_med_hz": 7279.9,
+              "hi_4k5_ratio": 1.19
+            },
+            "ʂ": {
+              "k": 6,
+              "centroid_med_hz": 4931.5,
+              "hi_4k5_ratio": 0.597
+            },
+            "ts": {
+              "k": 6,
+              "centroid_med_hz": 7854.9,
+              "hi_4k5_ratio": 1.409
+            },
+            "ʈʂ": {
+              "k": 6,
+              "centroid_med_hz": 3798.6,
+              "hi_4k5_ratio": 0.36
+            },
+            "tsʰ": {
+              "k": 6,
+              "centroid_med_hz": 7593.5,
+              "hi_4k5_ratio": 1.147
+            },
+            "ʈʂʰ": {
+              "k": 6,
+              "centroid_med_hz": 3621.1,
+              "hi_4k5_ratio": 0.322
+            }
+          }
+        },
+        "studio_male": {
+          "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\studio_zh_male_500\\knowledge_studio_zh_male_500.npz",
+          "min_delta_hz": 1800.0,
+          "s_centroid_hz": 7784.9,
+          "sh_centroid_hz": 4210.7,
+          "delta_s_minus_sh_hz": 3574.2,
+          "passed": true,
+          "phones": {
+            "s": {
+              "k": 6,
+              "centroid_med_hz": 7784.9,
+              "hi_4k5_ratio": 2.068
+            },
+            "ʂ": {
+              "k": 6,
+              "centroid_med_hz": 4210.7,
+              "hi_4k5_ratio": 0.302
+            },
+            "ts": {
+              "k": 6,
+              "centroid_med_hz": 7834.7,
+              "hi_4k5_ratio": 1.64
+            },
+            "ʈʂ": {
+              "k": 6,
+              "centroid_med_hz": 3493.2,
+              "hi_4k5_ratio": 0.19
+            },
+            "tsʰ": {
+              "k": 6,
+              "centroid_med_hz": 7391.1,
+              "hi_4k5_ratio": 1.14
+            },
+            "ʈʂʰ": {
+              "k": 6,
+              "centroid_med_hz": 3596.2,
+              "hi_4k5_ratio": 0.288
+            }
+          }
+        },
+        "female_p6": {
+          "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\f5_zh_female_500\\knowledge_f5_zh_female_500.npz",
+          "min_delta_hz": 1800.0,
+          "s_centroid_hz": 8954.2,
+          "sh_centroid_hz": 4276.4,
+          "delta_s_minus_sh_hz": 4677.8,
+          "passed": true,
+          "phones": {
+            "s": {
+              "k": 6,
+              "centroid_med_hz": 8954.2,
+              "hi_4k5_ratio": 1.992
+            },
+            "ʂ": {
+              "k": 6,
+              "centroid_med_hz": 4276.4,
+              "hi_4k5_ratio": 0.352
+            },
+            "ts": {
+              "k": 6,
+              "centroid_med_hz": 8736.6,
+              "hi_4k5_ratio": 1.879
+            },
+            "ʈʂ": {
+              "k": 6,
+              "centroid_med_hz": 4367.0,
+              "hi_4k5_ratio": 0.366
+            },
+            "tsʰ": {
+              "k": 6,
+              "centroid_med_hz": 7992.5,
+              "hi_4k5_ratio": 1.303
+            },
+            "ʈʂʰ": {
+              "k": 6,
+              "centroid_med_hz": 3220.5,
+              "hi_4k5_ratio": 0.186
+            }
+          }
+        }
+      },
+      "min_delta_hz": 1800.0,
+      "all_ok": true
+    },
+    "zero_ml_imports": {
+      "checked": [
+        "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\tools\\naturalness\\zh_p7_eigenvtract_prior.py",
+        "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\tools\\naturalness\\zh_p7_multiprototype_router.py",
+        "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\tools\\naturalness\\zh_p7_glottal_rules.py"
+      ],
+      "violations": {},
+      "ok": true
+    },
+    "prior_audit": {
+      "exists": true,
+      "path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p7\\p7_eigenvtract_prior.npz",
+      "size_mb": 0.1473,
+      "max_mb": 3.0,
+      "n_keys": 13,
+      "keys": [
+        "schema",
+        "prior_hash",
+        "class_names",
+        "speaker_ids",
+        "mu_0",
+        "u_basis",
+        "eig_var",
+        "cep_scale",
+        "lsf_scale",
+        "class_feat_mu",
+        "class_feat_var",
+        "class_log_prior",
+        "speaker_obs_counts"
+      ],
+      "has_object_dtype": false,
+      "ok": true,
+      "n_speakers_recorded": 51,
+      "leaked_items": [],
+      "leakage_ok": true
+    }
+  },
+  "best_arm": "p736_smooth_no_subharm",
+  "ranking": [
+    {
+      "arm": "p736_smooth_no_subharm",
+      "score": 0.4126,
+      "mean_sim": 0.4882,
+      "mean_src": 0.3819,
+      "mean_margin_src": 0.1063,
+      "mean_cer": 0.1328,
+      "mean_abs_f0_st": 0.125
+    },
+    {
+      "arm": "p737_clean_loud",
+      "score": 0.4057,
+      "mean_sim": 0.4866,
+      "mean_src": 0.3792,
+      "mean_margin_src": 0.1073,
+      "mean_cer": 0.1394,
+      "mean_abs_f0_st": 0.125
+    },
+    {
+      "arm": "p737_timbre_hi",
+      "score": 0.3688,
+      "mean_sim": 0.4895,
+      "mean_src": 0.3562,
+      "mean_margin_src": 0.1333,
+      "mean_cer": 0.1969,
+      "mean_abs_f0_st": 0.125
+    }
+  ],
+  "controls": {
+    "welt": {
+      "speed_ok": true,
+      "pitch_ok": true,
+      "range_ok": true,
+      "pause_ok": true,
+      "clone_f0_off_ok": true,
+      "clone_f0_on_ok": true,
+      "clone_rate_off_ok": true,
+      "clone_rate_on_ok": true,
+      "all_ok": true,
+      "arm_tested": "welt/p737_clean_loud",
+      "policy": "male_s16",
+      "src_bank": "studio_zh_male_500"
+    },
+    "ssb0073": {
+      "speed_ok": true,
+      "pitch_ok": true,
+      "range_ok": true,
+      "pause_ok": true,
+      "clone_f0_off_ok": true,
+      "clone_f0_on_ok": true,
+      "clone_rate_off_ok": true,
+      "clone_rate_on_ok": true,
+      "all_ok": true,
+      "arm_tested": "ssb0073/p737_clean_loud",
+      "policy": "male_s16",
+      "src_bank": "f5_zh_male_v2_500"
+    },
+    "sparkle": {
+      "speed_ok": true,
+      "pitch_ok": true,
+      "range_ok": true,
+      "pause_ok": true,
+      "clone_f0_off_ok": true,
+      "clone_f0_on_ok": true,
+      "clone_rate_off_ok": true,
+      "clone_rate_on_ok": true,
+      "all_ok": true,
+      "arm_tested": "sparkle/p737_clean_loud",
+      "policy": "female_sf",
+      "src_bank": "f5_zh_female_500"
+    },
+    "all_ok": true
+  },
+  "base_s_sh_audit": {
+    "bases": {
+      "male_v2": {
+        "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\f5_zh_male_v2_500\\knowledge_f5_zh_male_v2_500.npz",
+        "min_delta_hz": 1800.0,
+        "s_centroid_hz": 7279.9,
+        "sh_centroid_hz": 4931.5,
+        "delta_s_minus_sh_hz": 2348.4,
+        "passed": true,
+        "phones": {
+          "s": {
+            "k": 6,
+            "centroid_med_hz": 7279.9,
+            "hi_4k5_ratio": 1.19
+          },
+          "ʂ": {
+            "k": 6,
+            "centroid_med_hz": 4931.5,
+            "hi_4k5_ratio": 0.597
+          },
+          "ts": {
+            "k": 6,
+            "centroid_med_hz": 7854.9,
+            "hi_4k5_ratio": 1.409
+          },
+          "ʈʂ": {
+            "k": 6,
+            "centroid_med_hz": 3798.6,
+            "hi_4k5_ratio": 0.36
+          },
+          "tsʰ": {
+            "k": 6,
+            "centroid_med_hz": 7593.5,
+            "hi_4k5_ratio": 1.147
+          },
+          "ʈʂʰ": {
+            "k": 6,
+            "centroid_med_hz": 3621.1,
+            "hi_4k5_ratio": 0.322
+          }
+        }
+      },
+      "studio_male": {
+        "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\studio_zh_male_500\\knowledge_studio_zh_male_500.npz",
+        "min_delta_hz": 1800.0,
+        "s_centroid_hz": 7784.9,
+        "sh_centroid_hz": 4210.7,
+        "delta_s_minus_sh_hz": 3574.2,
+        "passed": true,
+        "phones": {
+          "s": {
+            "k": 6,
+            "centroid_med_hz": 7784.9,
+            "hi_4k5_ratio": 2.068
+          },
+          "ʂ": {
+            "k": 6,
+            "centroid_med_hz": 4210.7,
+            "hi_4k5_ratio": 0.302
+          },
+          "ts": {
+            "k": 6,
+            "centroid_med_hz": 7834.7,
+            "hi_4k5_ratio": 1.64
+          },
+          "ʈʂ": {
+            "k": 6,
+            "centroid_med_hz": 3493.2,
+            "hi_4k5_ratio": 0.19
+          },
+          "tsʰ": {
+            "k": 6,
+            "centroid_med_hz": 7391.1,
+            "hi_4k5_ratio": 1.14
+          },
+          "ʈʂʰ": {
+            "k": 6,
+            "centroid_med_hz": 3596.2,
+            "hi_4k5_ratio": 0.288
+          }
+        }
+      },
+      "female_p6": {
+        "kb_path": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p6\\f5_zh_female_500\\knowledge_f5_zh_female_500.npz",
+        "min_delta_hz": 1800.0,
+        "s_centroid_hz": 8954.2,
+        "sh_centroid_hz": 4276.4,
+        "delta_s_minus_sh_hz": 4677.8,
+        "passed": true,
+        "phones": {
+          "s": {
+            "k": 6,
+            "centroid_med_hz": 8954.2,
+            "hi_4k5_ratio": 1.992
+          },
+          "ʂ": {
+            "k": 6,
+            "centroid_med_hz": 4276.4,
+            "hi_4k5_ratio": 0.352
+          },
+          "ts": {
+            "k": 6,
+            "centroid_med_hz": 8736.6,
+            "hi_4k5_ratio": 1.879
+          },
+          "ʈʂ": {
+            "k": 6,
+            "centroid_med_hz": 4367.0,
+            "hi_4k5_ratio": 0.366
+          },
+          "tsʰ": {
+            "k": 6,
+            "centroid_med_hz": 7992.5,
+            "hi_4k5_ratio": 1.303
+          },
+          "ʈʂʰ": {
+            "k": 6,
+            "centroid_med_hz": 3220.5,
+            "hi_4k5_ratio": 0.186
+          }
+        }
+      }
+    },
+    "min_delta_hz": 1800.0,
+    "all_ok": true
+  },
+  "human_reference": {
+    "welt": {
+      "n_clips": 8,
+      "f0_med_hz": 103.97,
+      "q8_24": 11.46,
+      "c1_7": {
+        "temporal_std_db": 6.88,
+        "frame_flux_db": 2.504
+      },
+      "c8_23": {
+        "temporal_std_db": 4.143,
+        "frame_flux_db": 2.809
+      },
+      "sim_target": 0.7739,
+      "sim_foil": 0.1349,
+      "margin": 0.639
+    },
+    "ssb0073": {
+      "n_clips": 8,
+      "f0_med_hz": 134.71,
+      "q8_24": 17.504,
+      "c1_7": {
+        "temporal_std_db": 7.665,
+        "frame_flux_db": 2.326
+      },
+      "c8_23": {
+        "temporal_std_db": 5.904,
+        "frame_flux_db": 2.602
+      },
+      "sim_target": 0.7695,
+      "sim_foil": 0.1341,
+      "margin": 0.6354
+    },
+    "sparkle": {
+      "n_clips": 12,
+      "f0_med_hz": 280.59,
+      "q8_24": 11.046,
+      "c1_7": {
+        "temporal_std_db": 8.029,
+        "frame_flux_db": 2.56
+      },
+      "c8_23": {
+        "temporal_std_db": 3.943,
+        "frame_flux_db": 2.775
+      },
+      "sim_target": 0.7396,
+      "sim_foil": 0.0768,
+      "margin": 0.6628
+    },
+    "ssb0005": {
+      "n_clips": 10,
+      "f0_med_hz": 245.9,
+      "q8_24": 16.106,
+      "c1_7": {
+        "temporal_std_db": 9.339,
+        "frame_flux_db": 2.478
+      },
+      "c8_23": {
+        "temporal_std_db": 5.385,
+        "frame_flux_db": 2.728
+      },
+      "sim_target": 0.8732,
+      "sim_foil": 0.037,
+      "margin": 0.8362
+    }
+  },
+  "arms": {
+    "welt/p736_smooth_no_subharm": {
+      "speaker": "welt",
+      "foil": "ssb0073",
+      "arm": "p736_smooth_no_subharm",
+      "mode": "s13",
+      "pid": "hsr_welt_zh",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "studio_zh_male_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 105.5,
+      "delta_f0_st": 0.25,
+      "q8_24": 9.835,
+      "c1_7": {
+        "temporal_std_db": 6.019,
+        "frame_flux_db": 1.897
+      },
+      "c8_23": {
+        "temporal_std_db": 3.504,
+        "frame_flux_db": 2.261
+      },
+      "cer": 0.1947,
+      "total_edits": 22,
+      "total_ref_chars": 113,
+      "raw_cer": 0.3162,
+      "raw_edits": 37,
+      "raw_ref_chars": 117,
+      "sim_target": 0.4418,
+      "sim_foil": 0.1648,
+      "margin": 0.277,
+      "samples": [
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大志和阿斯达克通圈社6月18日圈。",
+          "edits": 6,
+          "raw_edits": 8
+        },
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "普普通话管用什么?",
+          "edits": 6,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那万人均,投资回报将达到一千对。",
+          "edits": 5,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940005",
+          "ref": "你现在想试试吗。",
+          "hyp": "你现在想吃是吗?",
+          "edits": 2,
+          "raw_edits": 2
+        }
+      ],
+      "sim_src_base": 0.3133,
+      "margin_src": 0.1285
+    },
+    "welt/p737_clean_loud": {
+      "speaker": "welt",
+      "foil": "ssb0073",
+      "arm": "p737_clean_loud",
+      "mode": "s13",
+      "pid": "hsr_welt_zh",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "studio_zh_male_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 105.5,
+      "delta_f0_st": 0.25,
+      "q8_24": 9.877,
+      "c1_7": {
+        "temporal_std_db": 5.774,
+        "frame_flux_db": 1.879
+      },
+      "c8_23": {
+        "temporal_std_db": 3.439,
+        "frame_flux_db": 2.24
+      },
+      "cer": 0.2212,
+      "total_edits": 25,
+      "total_ref_chars": 113,
+      "raw_cer": 0.3419,
+      "raw_edits": 40,
+      "raw_ref_chars": 117,
+      "sim_target": 0.4339,
+      "sim_foil": 0.1476,
+      "margin": 0.2863,
+      "samples": [
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "不可以得罗款用什么?",
+          "edits": 7,
+          "raw_edits": 7
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大志和阿斯达克通圈社6月18日圈。",
+          "edits": 6,
+          "raw_edits": 8
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息称,部分程序出现高端二手防御,集中抛售。",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那万雷军,投资回报将达到一千对。",
+          "edits": 3,
+          "raw_edits": 3
+        }
+      ],
+      "sim_src_base": 0.3193,
+      "margin_src": 0.1146
+    },
+    "welt/p737_timbre_hi": {
+      "speaker": "welt",
+      "foil": "ssb0073",
+      "arm": "p737_timbre_hi",
+      "mode": "s13",
+      "pid": "hsr_welt_zh",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "studio_zh_male_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 105.5,
+      "delta_f0_st": 0.25,
+      "q8_24": 9.697,
+      "c1_7": {
+        "temporal_std_db": 6.012,
+        "frame_flux_db": 1.913
+      },
+      "c8_23": {
+        "temporal_std_db": 3.443,
+        "frame_flux_db": 2.224
+      },
+      "cer": 0.2566,
+      "total_edits": 29,
+      "total_ref_chars": 113,
+      "raw_cer": 0.3761,
+      "raw_edits": 44,
+      "raw_ref_chars": 117,
+      "sim_target": 0.4531,
+      "sim_foil": 0.1413,
+      "margin": 0.3118,
+      "samples": [
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大志和阿斯达克通圈社6月18日圈。",
+          "edits": 6,
+          "raw_edits": 8
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息称,部分程序抽现到关二省房源,集中抛售。",
+          "edits": 6,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "可贵德罗帕用什么?",
+          "edits": 6,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB03940203",
+          "ref": "我不会给你们开派对庆祝。",
+          "hyp": "我不会给你们嗨嗨对信主。",
+          "edits": 4,
+          "raw_edits": 4
+        }
+      ],
+      "sim_src_base": 0.3135,
+      "margin_src": 0.1396
+    },
+    "ssb0073/p736_smooth_no_subharm": {
+      "speaker": "ssb0073",
+      "foil": "welt",
+      "arm": "p736_smooth_no_subharm",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0073",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_male_v2_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 134.63,
+      "delta_f0_st": -0.01,
+      "q8_24": 11.879,
+      "c1_7": {
+        "temporal_std_db": 5.656,
+        "frame_flux_db": 1.755
+      },
+      "c8_23": {
+        "temporal_std_db": 3.766,
+        "frame_flux_db": 2.199
+      },
+      "cer": 0.1593,
+      "total_edits": 18,
+      "total_ref_chars": 113,
+      "raw_cer": 0.2564,
+      "raw_edits": 30,
+      "raw_ref_chars": 117,
+      "sim_target": 0.3782,
+      "sim_foil": 0.1389,
+      "margin": 0.2393,
+      "samples": [
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧阿斯坦克通讯社6月10日讯。",
+          "edits": 4,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "胡腿的龙还有什么?",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息上,部分城市出现高官二手房员,集中抛售。",
+          "edits": 3,
+          "raw_edits": 3
+        },
+        {
+          "id": "SSB02730128",
+          "ref": "九百九十三万三千七百，八十三。",
+          "hyp": "酒排933783。",
+          "edits": 2,
+          "raw_edits": 13
+        }
+      ],
+      "sim_src_base": 0.3717,
+      "margin_src": 0.0065
+    },
+    "ssb0073/p737_clean_loud": {
+      "speaker": "ssb0073",
+      "foil": "welt",
+      "arm": "p737_clean_loud",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0073",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_male_v2_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 134.63,
+      "delta_f0_st": -0.01,
+      "q8_24": 11.638,
+      "c1_7": {
+        "temporal_std_db": 5.538,
+        "frame_flux_db": 1.771
+      },
+      "c8_23": {
+        "temporal_std_db": 3.706,
+        "frame_flux_db": 2.131
+      },
+      "cer": 0.1681,
+      "total_edits": 19,
+      "total_ref_chars": 113,
+      "raw_cer": 0.1709,
+      "raw_edits": 20,
+      "raw_ref_chars": 117,
+      "sim_target": 0.3797,
+      "sim_foil": 0.13,
+      "margin": 0.2497,
+      "samples": [
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "虎腿的猫还有人呢?",
+          "edits": 6,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息上,部份城市出现高官二手藏员,集中抛售。",
+          "edits": 5,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧阿斯坦克通讯社6月18日讯。",
+          "edits": 3,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB02730128",
+          "ref": "九百九十三万三千七百，八十三。",
+          "hyp": "九排九十三万三千七百八十三。",
+          "edits": 2,
+          "raw_edits": 1
+        }
+      ],
+      "sim_src_base": 0.3692,
+      "margin_src": 0.0105
+    },
+    "ssb0073/p737_timbre_hi": {
+      "speaker": "ssb0073",
+      "foil": "welt",
+      "arm": "p737_timbre_hi",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0073",
+      "policy": "male_s16",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_male_v2_500",
+      "base_ids_used": [
+        "male"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 134.63,
+      "delta_f0_st": -0.01,
+      "q8_24": 13.012,
+      "c1_7": {
+        "temporal_std_db": 5.871,
+        "frame_flux_db": 1.875
+      },
+      "c8_23": {
+        "temporal_std_db": 4.161,
+        "frame_flux_db": 2.185
+      },
+      "cer": 0.2035,
+      "total_edits": 23,
+      "total_ref_chars": 113,
+      "raw_cer": 0.1966,
+      "raw_edits": 23,
+      "raw_ref_chars": 117,
+      "sim_target": 0.3676,
+      "sim_foil": 0.1098,
+      "margin": 0.2578,
+      "samples": [
+        {
+          "id": "SSB03940162",
+          "ref": "湖北的楼盘有什么。",
+          "hyp": "不认识,不认识。",
+          "edits": 8,
+          "raw_edits": 8
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧阿斯坦克风讯社6月13日讯。",
+          "edits": 5,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息看,部分城市出现高官二手藏员,集中抛售。",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那让雷军的投资回报将抬到一千倍。",
+          "edits": 2,
+          "raw_edits": 2
+        }
+      ],
+      "sim_src_base": 0.3367,
+      "margin_src": 0.0309
+    },
+    "sparkle/p736_smooth_no_subharm": {
+      "speaker": "sparkle",
+      "foil": "ssb0005",
+      "arm": "p736_smooth_no_subharm",
+      "mode": "s13",
+      "pid": "hsr_sparkle_zh",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 283.77,
+      "delta_f0_st": 0.19,
+      "q8_24": 9.401,
+      "c1_7": {
+        "temporal_std_db": 7.08,
+        "frame_flux_db": 2.195
+      },
+      "c8_23": {
+        "temporal_std_db": 3.407,
+        "frame_flux_db": 2.505
+      },
+      "cer": 0.1062,
+      "total_edits": 12,
+      "total_ref_chars": 113,
+      "raw_cer": 0.2564,
+      "raw_edits": 30,
+      "raw_ref_chars": 117,
+      "sim_target": 0.5902,
+      "sim_foil": 0.2637,
+      "margin": 0.3265,
+      "samples": [
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息看,不看城市出现高端二手房源,其中抛售。",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧拉斯达克通讯社6月18日讯。",
+          "edits": 3,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那样没均的,投资回报将达到1000倍。",
+          "edits": 2,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730124",
+          "ref": "这世上还有什么不可能呢。",
+          "hyp": "在世上还有什么不可能呢?",
+          "edits": 1,
+          "raw_edits": 1
+        }
+      ],
+      "sim_src_base": 0.4119,
+      "margin_src": 0.1783
+    },
+    "sparkle/p737_clean_loud": {
+      "speaker": "sparkle",
+      "foil": "ssb0005",
+      "arm": "p737_clean_loud",
+      "mode": "s13",
+      "pid": "hsr_sparkle_zh",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 283.77,
+      "delta_f0_st": 0.19,
+      "q8_24": 9.373,
+      "c1_7": {
+        "temporal_std_db": 7.07,
+        "frame_flux_db": 2.191
+      },
+      "c8_23": {
+        "temporal_std_db": 3.404,
+        "frame_flux_db": 2.502
+      },
+      "cer": 0.0885,
+      "total_edits": 10,
+      "total_ref_chars": 113,
+      "raw_cer": 0.1368,
+      "raw_edits": 16,
+      "raw_ref_chars": 117,
+      "sim_target": 0.5783,
+      "sim_foil": 0.2565,
+      "margin": 0.3218,
+      "samples": [
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息刊,不看城市出现高端二手房源,其中抛售。",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那样没均的,投资回报将达到1000倍。",
+          "edits": 2,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧阿斯达克通讯社6月18日讯。",
+          "edits": 2,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB03940203",
+          "ref": "我不会给你们开派对庆祝。",
+          "hyp": "我不会给你们开派费庆祝。",
+          "edits": 1,
+          "raw_edits": 1
+        }
+      ],
+      "sim_src_base": 0.4017,
+      "margin_src": 0.1766
+    },
+    "sparkle/p737_timbre_hi": {
+      "speaker": "sparkle",
+      "foil": "ssb0005",
+      "arm": "p737_timbre_hi",
+      "mode": "s13",
+      "pid": "hsr_sparkle_zh",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 283.77,
+      "delta_f0_st": 0.19,
+      "q8_24": 9.047,
+      "c1_7": {
+        "temporal_std_db": 7.288,
+        "frame_flux_db": 2.248
+      },
+      "c8_23": {
+        "temporal_std_db": 3.385,
+        "frame_flux_db": 2.49
+      },
+      "cer": 0.1593,
+      "total_edits": 18,
+      "total_ref_chars": 113,
+      "raw_cer": 0.2051,
+      "raw_edits": 24,
+      "raw_ref_chars": 117,
+      "sim_target": 0.5784,
+      "sim_foil": 0.2669,
+      "margin": 0.3115,
+      "samples": [
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息刊,不看城市出现高端二手房员,其中抛售。",
+          "edits": 5,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大致魂阿斯达克通讯社6月18日讯。",
+          "edits": 4,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730217",
+          "ref": "给我放龙梅子的歌。",
+          "hyp": "嘿,我放红梅子哒哒。",
+          "edits": 4,
+          "raw_edits": 4
+        },
+        {
+          "id": "SSB02730280",
+          "ref": "那样雷军的，投资回报将达到一千倍。",
+          "hyp": "那样没均的,投资回报将达到1000倍。",
+          "edits": 2,
+          "raw_edits": 6
+        }
+      ],
+      "sim_src_base": 0.3768,
+      "margin_src": 0.2016
+    },
+    "ssb0005/p736_smooth_no_subharm": {
+      "speaker": "ssb0005",
+      "foil": "sparkle",
+      "arm": "p736_smooth_no_subharm",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0005",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 246.58,
+      "delta_f0_st": 0.05,
+      "q8_24": 10.848,
+      "c1_7": {
+        "temporal_std_db": 7.248,
+        "frame_flux_db": 2.251
+      },
+      "c8_23": {
+        "temporal_std_db": 3.461,
+        "frame_flux_db": 2.469
+      },
+      "cer": 0.0708,
+      "total_edits": 8,
+      "total_ref_chars": 113,
+      "raw_cer": 0.188,
+      "raw_edits": 22,
+      "raw_ref_chars": 117,
+      "sim_target": 0.5427,
+      "sim_foil": 0.3263,
+      "margin": 0.2164,
+      "samples": [
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧拉斯达克通讯社6月18日去。",
+          "edits": 4,
+          "raw_edits": 6
+        },
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息称,多半城市出现高端二手房源,其中抛售。",
+          "edits": 3,
+          "raw_edits": 3
+        },
+        {
+          "id": "SSB03940206",
+          "ref": "说服自己她已经离去。",
+          "hyp": "说服自己他已经离去。",
+          "edits": 1,
+          "raw_edits": 1
+        },
+        {
+          "id": "SSB02730128",
+          "ref": "九百九十三万三千七百，八十三。",
+          "hyp": "993万3783",
+          "edits": 0,
+          "raw_edits": 12
+        }
+      ],
+      "sim_src_base": 0.4308,
+      "margin_src": 0.1119
+    },
+    "ssb0005/p737_clean_loud": {
+      "speaker": "ssb0005",
+      "foil": "sparkle",
+      "arm": "p737_clean_loud",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0005",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 246.58,
+      "delta_f0_st": 0.05,
+      "q8_24": 10.827,
+      "c1_7": {
+        "temporal_std_db": 7.258,
+        "frame_flux_db": 2.26
+      },
+      "c8_23": {
+        "temporal_std_db": 3.469,
+        "frame_flux_db": 2.462
+      },
+      "cer": 0.0796,
+      "total_edits": 9,
+      "total_ref_chars": 113,
+      "raw_cer": 0.094,
+      "raw_edits": 11,
+      "raw_ref_chars": 117,
+      "sim_target": 0.5544,
+      "sim_foil": 0.3164,
+      "margin": 0.238,
+      "samples": [
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息参,波犯城市出现高端二手房员,其中抛售。",
+          "edits": 5,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大智慧阿斯达克通讯社6月18日序。",
+          "edits": 3,
+          "raw_edits": 5
+        },
+        {
+          "id": "SSB03940206",
+          "ref": "说服自己她已经离去。",
+          "hyp": "说服自己他已经离去。",
+          "edits": 1,
+          "raw_edits": 1
+        },
+        {
+          "id": "SSB02730124",
+          "ref": "这世上还有什么不可能呢。",
+          "hyp": "这世上还有什么不可能呢?",
+          "edits": 0,
+          "raw_edits": 0
+        }
+      ],
+      "sim_src_base": 0.4268,
+      "margin_src": 0.1276
+    },
+    "ssb0005/p737_timbre_hi": {
+      "speaker": "ssb0005",
+      "foil": "sparkle",
+      "arm": "p737_timbre_hi",
+      "mode": "s13",
+      "pid": "p7_eval_ssb0005",
+      "policy": "female_sf",
+      "quality_tier": "realtime",
+      "src_bank": "f5_zh_female_500",
+      "base_ids_used": [
+        "sf"
+      ],
+      "dp_fallbacks": 0,
+      "f0_med_hz": 246.58,
+      "delta_f0_st": 0.05,
+      "q8_24": 11.5,
+      "c1_7": {
+        "temporal_std_db": 7.631,
+        "frame_flux_db": 2.406
+      },
+      "c8_23": {
+        "temporal_std_db": 3.711,
+        "frame_flux_db": 2.526
+      },
+      "cer": 0.1681,
+      "total_edits": 19,
+      "total_ref_chars": 113,
+      "raw_cer": 0.3162,
+      "raw_edits": 37,
+      "raw_ref_chars": 117,
+      "sim_target": 0.559,
+      "sim_foil": 0.3505,
+      "margin": 0.2086,
+      "samples": [
+        {
+          "id": "SSB02730289",
+          "ref": "消息称，部分城市出现高端二手房源，集中抛售。",
+          "hyp": "消息参,播放堂尸出现高端暗守房源,启动抛售。",
+          "edits": 9,
+          "raw_edits": 9
+        },
+        {
+          "id": "SSB03940170",
+          "ref": "大智慧阿思达克通讯社六月十八日讯。",
+          "hyp": "大致会阿苏达克通讯社6月18日去。",
+          "edits": 5,
+          "raw_edits": 7
+        },
+        {
+          "id": "SSB02730217",
+          "ref": "给我放龙梅子的歌。",
+          "hyp": "给我放龙每次的歌。",
+          "edits": 2,
+          "raw_edits": 2
+        },
+        {
+          "id": "SSB02730128",
+          "ref": "九百九十三万三千七百，八十三。",
+          "hyp": "993,783",
+          "edits": 1,
+          "raw_edits": 13
+        }
+      ],
+      "sim_src_base": 0.3979,
+      "margin_src": 0.1611
+    }
+  },
+  "preview_html": "D:\\ZaWu\\PyBotTTS\\PyBot-TTS\\exp_20_pybot_larynx\\samples\\zh_nat_p7\\p7_phase37_preview.html",
+  "realism_audit": {
+    "welt_ref": {
+      "dur": 7.36,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.082,
+      "mid_np": -4.271,
+      "hi_np": -5.553,
+      "hi_lo_db": -30.15,
+      "ref_hi_lo_db": -30.15,
+      "hi_lo_err_db": 0.0,
+      "realism_ok": true,
+      "crest_db": 14.65,
+      "para_aw_rng_db": 2.54,
+      "j6_aw": 0,
+      "syl_aw_sd_db": 2.04,
+      "loudness_ok": false
+    },
+    "sparkle_ref": {
+      "dur": 8.02,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.228,
+      "mid_np": -4.339,
+      "hi_np": -5.204,
+      "hi_lo_db": -25.85,
+      "ref_hi_lo_db": -25.85,
+      "hi_lo_err_db": 0.0,
+      "realism_ok": true,
+      "crest_db": 15.93,
+      "para_aw_rng_db": 0.0,
+      "j6_aw": 5,
+      "syl_aw_sd_db": 4.92,
+      "loudness_ok": true
+    },
+    "welt_f5_ceiling": {
+      "dur": 36.32,
+      "sim_tgt": 0.8318,
+      "sim_src": 0.2609,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.481,
+      "mid_np": -4.248,
+      "hi_np": -6.19,
+      "hi_lo_db": -32.22,
+      "ref_hi_lo_db": -30.15,
+      "hi_lo_err_db": -2.07,
+      "realism_ok": false,
+      "crest_db": 17.96,
+      "para_aw_rng_db": 4.09,
+      "j6_aw": 12,
+      "syl_aw_sd_db": 4.99,
+      "loudness_ok": false
+    },
+    "welt_p736_nosub": {
+      "dur": 36.91,
+      "sim_tgt": 0.5696,
+      "sim_src": 0.3785,
+      "drop18": 2,
+      "drop24": 0,
+      "lo_np": -2.333,
+      "mid_np": -4.186,
+      "hi_np": -5.693,
+      "hi_lo_db": -29.18,
+      "ref_hi_lo_db": -30.15,
+      "hi_lo_err_db": 0.97,
+      "realism_ok": true,
+      "crest_db": 18.71,
+      "para_aw_rng_db": 4.13,
+      "j6_aw": 3,
+      "syl_aw_sd_db": 2.29,
+      "loudness_ok": false
+    },
+    "welt_p737_clean": {
+      "dur": 36.91,
+      "sim_tgt": 0.5562,
+      "sim_src": 0.3967,
+      "drop18": 2,
+      "drop24": 0,
+      "lo_np": -2.288,
+      "mid_np": -4.135,
+      "hi_np": -5.64,
+      "hi_lo_db": -29.11,
+      "ref_hi_lo_db": -30.15,
+      "hi_lo_err_db": 1.04,
+      "realism_ok": true,
+      "crest_db": 14.76,
+      "para_aw_rng_db": 1.84,
+      "j6_aw": 0,
+      "syl_aw_sd_db": 1.21,
+      "loudness_ok": true
+    },
+    "welt_p737_timbre": {
+      "dur": 36.91,
+      "sim_tgt": 0.6124,
+      "sim_src": 0.3685,
+      "drop18": 3,
+      "drop24": 0,
+      "lo_np": -2.297,
+      "mid_np": -4.152,
+      "hi_np": -5.617,
+      "hi_lo_db": -28.84,
+      "ref_hi_lo_db": -30.15,
+      "hi_lo_err_db": 1.31,
+      "realism_ok": true,
+      "crest_db": 14.76,
+      "para_aw_rng_db": 1.66,
+      "j6_aw": 0,
+      "syl_aw_sd_db": 1.19,
+      "loudness_ok": true
+    },
+    "sparkle_f5_ceiling": {
+      "dur": 37.41,
+      "sim_tgt": 0.7591,
+      "sim_src": 0.4658,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.577,
+      "mid_np": -4.106,
+      "hi_np": -5.395,
+      "hi_lo_db": -24.48,
+      "ref_hi_lo_db": -25.85,
+      "hi_lo_err_db": 1.37,
+      "realism_ok": true,
+      "crest_db": 18.26,
+      "para_aw_rng_db": 4.97,
+      "j6_aw": 22,
+      "syl_aw_sd_db": 5.09,
+      "loudness_ok": false
+    },
+    "sparkle_p736_nosub": {
+      "dur": 37.87,
+      "sim_tgt": 0.6896,
+      "sim_src": 0.4767,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.185,
+      "mid_np": -3.992,
+      "hi_np": -5.066,
+      "hi_lo_db": -25.02,
+      "ref_hi_lo_db": -25.85,
+      "hi_lo_err_db": 0.83,
+      "realism_ok": true,
+      "crest_db": 18.51,
+      "para_aw_rng_db": 1.74,
+      "j6_aw": 10,
+      "syl_aw_sd_db": 3.26,
+      "loudness_ok": false
+    },
+    "sparkle_p737_clean": {
+      "dur": 37.87,
+      "sim_tgt": 0.677,
+      "sim_src": 0.4579,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.126,
+      "mid_np": -3.954,
+      "hi_np": -5.017,
+      "hi_lo_db": -25.12,
+      "ref_hi_lo_db": -25.85,
+      "hi_lo_err_db": 0.74,
+      "realism_ok": true,
+      "crest_db": 14.53,
+      "para_aw_rng_db": 1.27,
+      "j6_aw": 6,
+      "syl_aw_sd_db": 2.36,
+      "loudness_ok": true
+    },
+    "sparkle_p737_timbre": {
+      "dur": 37.87,
+      "sim_tgt": 0.69,
+      "sim_src": 0.4398,
+      "drop18": 0,
+      "drop24": 0,
+      "lo_np": -2.126,
+      "mid_np": -3.968,
+      "hi_np": -5.006,
+      "hi_lo_db": -25.01,
+      "ref_hi_lo_db": -25.85,
+      "hi_lo_err_db": 0.84,
+      "realism_ok": true,
+      "crest_db": 14.54,
+      "para_aw_rng_db": 1.25,
+      "j6_aw": 6,
+      "syl_aw_sd_db": 2.4,
+      "loudness_ok": true
+    }
+  }
+}

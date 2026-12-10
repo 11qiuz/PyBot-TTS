@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 import io
 import json
+import logging
 import math
 from pathlib import Path
 import re
@@ -74,6 +75,9 @@ from pybot_webui.crossling import EnglishPhoneSpan, build_utterance_control, sof
 from pybot_webui.presets import (
     BASE_VOICE_POLICY_CHOICES,
     BASE_VOICE_POLICY_METADATA,
+    CLONE_DEFAULT_PRESET,
+    CLONE_PRESET_CHOICES,
+    CLONE_PRESET_METADATA,
     EMOTION_METADATA,
     INLINE_TAG_CHIPS,
     KNOB_SCHEMA,
@@ -86,10 +90,10 @@ from pybot_webui.presets import (
     TIMBRE_PATCHES,
     VOICE_PRESETS,
     VoiceParams,
-    ZH_P7_PRESET_CHOICES,
-    ZH_P7_PRESET_METADATA,
 )
 from pybot_webui.splitter import detect_lang_tag
+
+logger = logging.getLogger(__name__)
 
 _FREQS = rfftfreq(N_FFT, 1.0 / SR)
 _NYQ = 0.5 * SR
@@ -324,10 +328,23 @@ class ClipRecord:
     detected_emotions: list[str] = field(default_factory=list)
     spectral_preview: dict[str, Any] = field(default_factory=dict)
     base_id: str | None = None
+    base_fallback_reason: str | None = None
     quality_tier: str | None = None
+    quality_tier_forced: str | None = None
     deep_habit: bool = False
-    zh_p7_bank: str | None = None
-    zh_p7_preset: str | None = None
+    clone_bank: str | None = None
+    clone_preset: str | None = None
+    clone_stage: str | None = None
+
+    @property
+    def zh_p7_bank(self) -> str | None:
+        """Backward-compatible alias for `clone_bank`."""
+        return self.clone_bank
+
+    @property
+    def zh_p7_preset(self) -> str | None:
+        """Backward-compatible alias for `clone_preset`."""
+        return self.clone_preset
 
     def to_meta_dict(self) -> dict[str, Any]:
         """Return JSON-serializable metadata (excluding raw audio buffers)."""
@@ -350,10 +367,15 @@ class ClipRecord:
             "detected_emotions": self.detected_emotions,
             "spectral_preview": self.spectral_preview,
             "base_id": self.base_id,
+            "base_fallback_reason": self.base_fallback_reason,
             "quality_tier": self.quality_tier,
+            "quality_tier_forced": self.quality_tier_forced,
             "deep_habit": self.deep_habit,
-            "zh_p7_bank": self.zh_p7_bank,
-            "zh_p7_preset": self.zh_p7_preset,
+            "clone_bank": self.clone_bank,
+            "clone_preset": self.clone_preset,
+            "clone_stage": self.clone_stage,
+            "zh_p7_bank": self.clone_bank,
+            "zh_p7_preset": self.clone_preset,
         }
 
 
@@ -385,6 +407,7 @@ class LarynxStudioEngine:
         self._ready = False
         self._loading = False
         self._loading_error: str | None = None
+        self._clone_last_error: str | None = None
         self._kb: AcousticKnowledgeStage2 | AcousticKnowledgeStage5 | AcousticKnowledgeStage7 | None = None
         self._coh_phasor: np.ndarray | None = None
         self._kb_male: AcousticKnowledgeStage7 | None = None
@@ -531,7 +554,9 @@ class LarynxStudioEngine:
                 prof.voiced_pool = load_voiced_pool(voiced_pool_path_for(path))
                 prof.p7_data = load_zh_p7_sidecar(p7_sidecar_path_for(path), prof)
                 loaded.append(prof)
-            except Exception:
+            except Exception as exc:
+                logger.warning("Failed to load clone profile %s: %s: %s", path.name, type(exc).__name__, exc)
+                self._clone_last_error = f"load:{path.name}: {type(exc).__name__}: {exc}"
                 continue
         with self._clone_lock:
             for prof in loaded:
@@ -581,10 +606,13 @@ class LarynxStudioEngine:
             profile_id=profile_id,
             orig_sr_hint=min(orig_srs) if orig_srs else SR,
         )
+        self._clone_last_error = None
         if is_zh_p7_ready():
             try:
                 prof.p7_data = enroll_zh_p7_speaker(waves, prof)
-            except Exception:
+            except Exception as exc:
+                logger.warning("Stage P7/P8 clone enrollment failed for %s: %s: %s", prof.profile_id, type(exc).__name__, exc)
+                self._clone_last_error = f"enroll:{prof.profile_id}: {type(exc).__name__}: {exc}"
                 prof.p7_data = None
 
         if save_to_disk:
@@ -645,9 +673,14 @@ class LarynxStudioEngine:
             "engine_stage": "stage8" if isinstance(self._kb, AcousticKnowledgeStage7) else ("stage5" if isinstance(self._kb, AcousticKnowledgeStage5) else "stage4"),
             "crossling_engine": "stage9_donor_transfer",
             "multilingual_s13_ready": bool(SF_NATIVE_KB_PATH.is_file()),
+            "clone_ready": bool(is_zh_p7_ready()),
+            "clone_default_preset": CLONE_DEFAULT_PRESET,
+            "clone_presets": list(CLONE_PRESET_CHOICES),
+            "clone_preset_metadata": CLONE_PRESET_METADATA,
+            "clone_last_error": self._clone_last_error,
             "zh_p7_ready": bool(is_zh_p7_ready()),
-            "zh_p7_presets": list(ZH_P7_PRESET_CHOICES),
-            "zh_p7_preset_metadata": ZH_P7_PRESET_METADATA,
+            "zh_p7_presets": list(CLONE_PRESET_CHOICES),
+            "zh_p7_preset_metadata": CLONE_PRESET_METADATA,
             "engine_modes": ["studio", "multilingual_s13"],
             "primary_langs": ["auto", "zh", "en", "ja", "ko"],
             "quality_tiers": list(QUALITY_TIER_CHOICES),
@@ -742,7 +775,7 @@ class LarynxStudioEngine:
                     rms_target_db=vp.target_dbfs,
                     clone_f0=bool(vp.clone_f0),
                     clone_rate=bool(vp.clone_rate),
-                    zh_p7_preset=str(vp.zh_p7_preset),
+                    clone_preset=str(vp.clone_preset),
                 )
                 spectral_preview = extract_spectral_profile_preview(mod_ctrl, max_frames=16)
             elapsed = time.perf_counter() - t0
@@ -781,10 +814,13 @@ class LarynxStudioEngine:
                     detected_emotions=list(meta.get("detected_emotions", ["neutral"])),
                     spectral_preview=spectral_preview,
                     base_id=applied_base_id,
+                    base_fallback_reason=meta.get("base_fallback_reason"),
                     quality_tier=applied_quality_tier,
+                    quality_tier_forced=meta.get("quality_tier_forced"),
                     deep_habit=applied_deep_habit,
-                    zh_p7_bank=meta.get("zh_p7_bank"),
-                    zh_p7_preset=meta.get("zh_p7_preset"),
+                    clone_bank=meta.get("clone_bank") or meta.get("zh_p7_bank"),
+                    clone_preset=meta.get("clone_preset") or meta.get("zh_p7_preset"),
+                    clone_stage=meta.get("clone_stage"),
                 )
                 if cid in self._clips:
                     self._clips.move_to_end(cid)

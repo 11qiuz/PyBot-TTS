@@ -274,6 +274,55 @@ def _is_multiregister_policy(pol_low: str) -> bool:
     )
 
 
+def _is_pure_zh_utterance(
+    raw_txt: str,
+    r_ov: Sequence[Any] | None = None,
+    r_lang: str | None = None,
+) -> bool:
+    """Return True if the utterance contains only Mandarin speech (ignoring inline bracket tags)."""
+    if r_ov is not None:
+        return bool(r_ov) and all(str(lg).strip().lower() == "zh" for lg, _ in r_ov)
+    eff_lang = str(r_lang if r_lang is not None else _infer_route_lang(raw_txt, runs_override=r_ov)).strip().lower()
+    if eff_lang != "zh":
+        return False
+    stripped = re.sub(r"\[[^\]]*\]", "", str(raw_txt or ""))
+    if re.search(r"[A-Za-z]", stripped) or _KANA_RE.search(stripped) or _HANGUL_RE.search(stripped):
+        return False
+    return True
+
+
+def _unpack_base_choice(
+    choice: tuple[Any, ...],
+) -> tuple[str, str, str, dict[str, float], dict[str, dict[str, float]], MultilingualIPAKnowledge, str | None]:
+    """Accept both 7-tuple (`..., fallback_reason`) and legacy 6-tuple monkeypatched `_resolve_base_choice`."""
+    if len(choice) == 6:
+        b, sp, rsn, d, gd, kb_obj = choice
+        return b, sp, rsn, d, gd, kb_obj, None
+    b, sp, rsn, d, gd, kb_obj, fb = choice[:7]
+    return b, sp, rsn, d, gd, kb_obj, fb
+
+
+def _apply_base_meta(
+    meta: dict[str, Any],
+    *,
+    base_id: str,
+    base_spec_id: str,
+    base_policy: str,
+    route_reason: str,
+    route_dists: dict[str, float],
+    route_gdists: dict[str, dict[str, float]],
+    fallback_reason: str | None = None,
+) -> None:
+    """Populate canonical base routing metadata fields in-place."""
+    meta["base_id"] = base_id
+    meta["base_spec_id"] = base_spec_id
+    meta["base_policy"] = str(base_policy)
+    meta["base_route_reason"] = route_reason
+    meta["base_distances"] = route_dists
+    meta["base_group_distances"] = route_gdists
+    meta["base_fallback_reason"] = fallback_reason
+
+
 def _resolve_base_choice(
     *,
     base_policy: str = "sf",
@@ -282,8 +331,8 @@ def _resolve_base_choice(
     kb_path: Path | str | None = None,
     route_lang: str = "zh",
     hq_packs_dir: Path | str | None = None,
-) -> tuple[str, str, str, dict[str, float], dict[str, dict[str, float]], MultilingualIPAKnowledge]:
-    """Resolve active base ID, router diagnostics, and `MultilingualIPAKnowledge`."""
+) -> tuple[str, str, str, dict[str, float], dict[str, dict[str, float]], MultilingualIPAKnowledge, str | None]:
+    """Resolve active base ID, router diagnostics, `MultilingualIPAKnowledge`, and optional fallback reason."""
     pol_raw = str(base_policy or "sf").strip()
     pol_low = pol_raw.lower()
 
@@ -294,10 +343,10 @@ def _resolve_base_choice(
         if pol_low in ("male", "male_s16") or (
             pol_low == "auto" and abs(float(kb.speaker_f0_med_hz) - 141.9) < 25.0
         ):
-            return "male", "male_s16", "explicit_knowledge", {}, {}, kb
+            return "male", "male_s16", "explicit_knowledge", {}, {}, kb, None
         if pol_low in ("", "sf", "sf_female", "sf_female_s15", "female", "auto"):
-            return "sf", "sf_female_s15", "explicit_knowledge", {}, {}, kb
-        return pol_raw, pol_raw, "explicit_knowledge", {}, {}, kb
+            return "sf", "sf_female_s15", "explicit_knowledge", {}, {}, kb, None
+        return pol_raw, pol_raw, "explicit_knowledge", {}, {}, kb, None
 
     if pol_low in ("", "sf", "sf_female", "sf_female_s15", "female"):
         if route_lang == "en" and SF_EN_P4_KB_PATH.is_file():
@@ -306,7 +355,7 @@ def _resolve_base_choice(
             kb = get_default_multilingual_kb()
         if kb is None:
             raise FileNotFoundError(f"Native multilingual KB not found at {SF_NATIVE_KB_PATH}")
-        return "sf", "sf_female_s15", "policy_explicit", {}, {}, kb
+        return "sf", "sf_female_s15", "policy_explicit", {}, {}, kb, None
 
     from exp_20_pybot_larynx.multilingual.base_selector import canonical_base_id, get_default_base_router
 
@@ -334,6 +383,7 @@ def _resolve_base_choice(
         dict(decision.distances),
         dict(decision.group_distances),
         kb,
+        decision.fallback_reason,
     )
 
 
@@ -1311,13 +1361,15 @@ def build_multilingual_native_utterance(
         raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     register_default_frontends()
     route_lang = _infer_route_lang(text, runs_override=runs_override)
-    resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
-        base_policy=base_policy,
-        target_profile=target_profile,
-        knowledge=knowledge,
-        kb_path=kb_path,
-        route_lang=route_lang,
-        hq_packs_dir=hq_packs_dir,
+    resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb, base_fallback_reason = _unpack_base_choice(
+        _resolve_base_choice(
+            base_policy=base_policy,
+            target_profile=target_profile,
+            knowledge=knowledge,
+            kb_path=kb_path,
+            route_lang=route_lang,
+            hq_packs_dir=hq_packs_dir,
+        )
     )
 
     tgt_timbre_prior = (
@@ -1662,12 +1714,6 @@ def build_multilingual_native_utterance(
     out_meta: dict[str, Any] = {
         "mode": "stage13_native_zero_mapping",
         "projections": 0,
-        "base_id": resolved_base,
-        "base_spec_id": base_spec_id,
-        "base_policy": str(base_policy),
-        "base_route_reason": route_reason,
-        "base_distances": route_dists,
-        "base_group_distances": route_gdists,
         "speaker_f0_med_hz": base_f0,
         "n_phones_by_lang": n_by_lang,
         "n_events": len(all_events_log),
@@ -1681,6 +1727,16 @@ def build_multilingual_native_utterance(
         "dp_stats": fallback_stats,
         "rule_stats": rule_stats,
     }
+    _apply_base_meta(
+        out_meta,
+        base_id=resolved_base,
+        base_spec_id=base_spec_id,
+        base_policy=str(base_policy),
+        route_reason=route_reason,
+        route_dists=route_dists,
+        route_gdists=route_gdists,
+        fallback_reason=base_fallback_reason,
+    )
     if return_events:
         from dataclasses import replace as dc_replace
 
@@ -1729,6 +1785,7 @@ def synthesize_multilingual_native(
     rms_target_db: float = -19.5,
     clone_f0: bool | None = None,
     clone_rate: bool | None = None,
+    clone_preset: str | None = None,
     zh_p7_preset: str | None = None,
 ) -> tuple[np.ndarray, LarynxControl, dict[str, Any]]:
     """Synthesize native speech. With xling_clone, protect_english_hiatus opts into
@@ -1741,19 +1798,9 @@ def synthesize_multilingual_native(
         raise ValueError(f"Unsupported quality_tier={quality_tier!r}; expected 'realtime' or 'hq'.")
     route_lang = _infer_route_lang(text, runs_override=runs_override)
 
-    def _is_pure_zh_utterance(raw_txt: str, r_ov: Sequence[Any] | None, r_lang: str) -> bool:
-        if r_ov is not None:
-            return bool(r_ov) and all(str(lg).strip().lower() == "zh" for lg, _ in r_ov)
-        if r_lang != "zh":
-            return False
-        stripped = re.sub(r"\[[^\]]*\]", "", str(raw_txt or ""))
-        if re.search(r"[A-Za-z]", stripped) or _KANA_RE.search(stripped) or _HANGUL_RE.search(stripped):
-            return False
-        return True
-
     from exp_20_pybot_larynx.clone.zh_p7_runtime import (
-        ZH_P7_DEFAULT_PRESET,
-        ZH_P7_PRESET_CHOICES,
+        CLONE_DEFAULT_PRESET,
+        CLONE_PRESET_CHOICES,
         apply_glottal_dynamics_to_ctrl,
         apply_zh_p7_spectral_to_control,
         apply_zh_p7_uv_crisp,
@@ -1773,14 +1820,18 @@ def synthesize_multilingual_native(
         is_zh_en_codeswitch,
     )
 
-    if zh_p7_preset is not None:
+    if clone_preset is not None:
+        eff_p7_preset = str(clone_preset).strip().lower()
+    elif zh_p7_preset is not None:
         eff_p7_preset = str(zh_p7_preset).strip().lower()
+    elif params is not None and hasattr(params, "clone_preset"):
+        eff_p7_preset = str(getattr(params, "clone_preset") or CLONE_DEFAULT_PRESET).strip().lower()
     elif params is not None and hasattr(params, "zh_p7_preset"):
-        eff_p7_preset = str(getattr(params, "zh_p7_preset") or ZH_P7_DEFAULT_PRESET).strip().lower()
+        eff_p7_preset = str(getattr(params, "zh_p7_preset") or CLONE_DEFAULT_PRESET).strip().lower()
     else:
-        eff_p7_preset = ZH_P7_DEFAULT_PRESET
-    if eff_p7_preset not in ZH_P7_PRESET_CHOICES:
-        eff_p7_preset = ZH_P7_DEFAULT_PRESET
+        eff_p7_preset = CLONE_DEFAULT_PRESET
+    if eff_p7_preset not in CLONE_PRESET_CHOICES:
+        eff_p7_preset = CLONE_DEFAULT_PRESET
 
     use_zh_p7 = bool(
         target_profile is not None
@@ -1855,24 +1906,37 @@ def synthesize_multilingual_native(
         )
         use_male_en_p4 = False
         use_sf_en_p4 = False
-        meta["base_id"] = resolved_base
-        meta["base_spec_id"] = base_spec_id
-        meta["base_policy"] = str(base_policy)
-        meta["base_route_reason"] = route_reason
-        meta["base_distances"] = route_dists
-        meta["base_group_distances"] = route_gdists
-        meta["kb_variant"] = f"zh_p7_{p7_route['bank_name']}"
-        meta["zh_p7_bank"] = str(p7_route["bank_name"])
+        _apply_base_meta(
+            meta,
+            base_id=resolved_base,
+            base_spec_id=base_spec_id,
+            base_policy=str(base_policy),
+            route_reason=route_reason,
+            route_dists=route_dists,
+            route_gdists=route_gdists,
+            fallback_reason=None,
+        )
+        bank_name_str = str(p7_route["bank_name"])
+        clone_stage_str = "p8" if eff_p7_preset == ZH_P8_PRESET_NAME else "p7"
+        meta["kb_variant"] = f"zh_p7_{bank_name_str}"
+        meta["clone_bank"] = bank_name_str
+        meta["clone_preset"] = eff_p7_preset
+        meta["clone_stage"] = clone_stage_str
+        meta["zh_p7_bank"] = bank_name_str
         meta["zh_p7_preset"] = eff_p7_preset
+        meta["quality_tier_requested"] = eff_tier
+        meta["quality_tier_forced"] = "realtime" if eff_tier != "realtime" else None
         eff_phasor = p7_assets["base_phasor"]
     else:
-        resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb = _resolve_base_choice(
-            base_policy=base_policy,
-            target_profile=target_profile,
-            knowledge=knowledge,
-            kb_path=kb_path,
-            route_lang=route_lang,
-            hq_packs_dir=hq_packs_dir,
+        resolved_base, base_spec_id, route_reason, route_dists, route_gdists, kb, base_fallback_reason = _unpack_base_choice(
+            _resolve_base_choice(
+                base_policy=base_policy,
+                target_profile=target_profile,
+                knowledge=knowledge,
+                kb_path=kb_path,
+                route_lang=route_lang,
+                hq_packs_dir=hq_packs_dir,
+            )
         )
 
         need_events = bool(return_events or (target_profile is not None and (xling_clone or eff_habit_str > 1e-4)))
@@ -1897,13 +1961,24 @@ def synthesize_multilingual_native(
         )
         use_male_en_p4 = bool(resolved_base == "male" and route_lang == "en" and _is_male_en_p4_kb(kb))
         use_sf_en_p4 = bool(resolved_base == "sf" and route_lang == "en" and _is_sf_en_p4_kb(kb))
-        meta["base_id"] = resolved_base
-        meta["base_spec_id"] = base_spec_id
-        meta["base_policy"] = str(base_policy)
-        meta["base_route_reason"] = route_reason
-        meta["base_distances"] = route_dists
-        meta["base_group_distances"] = route_gdists
+        _apply_base_meta(
+            meta,
+            base_id=resolved_base,
+            base_spec_id=base_spec_id,
+            base_policy=str(base_policy),
+            route_reason=route_reason,
+            route_dists=route_dists,
+            route_gdists=route_gdists,
+            fallback_reason=base_fallback_reason,
+        )
         meta["kb_variant"] = "male_en_p4" if use_male_en_p4 else ("sf_en_p4" if use_sf_en_p4 else "default")
+        meta["clone_bank"] = None
+        meta["clone_preset"] = eff_p7_preset if target_profile is not None else None
+        meta["clone_stage"] = "legacy" if target_profile is not None else None
+        meta["zh_p7_bank"] = None
+        meta["zh_p7_preset"] = None
+        meta["quality_tier_requested"] = eff_tier
+        meta["quality_tier_forced"] = None
 
         eff_phasor = (
             get_coherent_phasor_for_base(
@@ -2063,7 +2138,10 @@ def synthesize_multilingual_native(
                     base_id=resolved_base,
                 )
                 meta["zh_p8_xling_bridge"] = bool(x1_meta.get("p8_xling_bridge", False))
+                meta["clone_preset"] = eff_p7_preset
                 meta["zh_p7_preset"] = eff_p7_preset
+                if meta["zh_p8_xling_bridge"]:
+                    meta["clone_stage"] = "p8_xling_bridge"
                 clone_meta = {
                     **clone_meta,
                     **x1_meta,

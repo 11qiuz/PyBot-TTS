@@ -21,7 +21,14 @@ if str(REPO_ROOT) not in sys.path:
 
 from pybot_webui import SR  # noqa: E402
 from pybot_webui.engine import LarynxStudioEngine  # noqa: E402
-from pybot_webui.presets import VOICE_PRESETS, VoiceParams  # noqa: E402
+from pybot_webui.presets import (
+    BASE_VOICE_POLICY_CHOICES,
+    CLONE_DEFAULT_PRESET,
+    CLONE_PRESET_CHOICES,
+    CLONE_PRESET_METADATA,
+    VOICE_PRESETS,
+    VoiceParams,
+)  # noqa: E402
 from pybot_webui.server import create_server  # noqa: E402
 from pybot_webui.splitter import detect_lang_tag, normalize_text_for_larynx, split_text  # noqa: E402
 
@@ -554,6 +561,14 @@ class TestWebUIMultilingualS13(unittest.TestCase):
         vp_s13 = VoiceParams.from_dict({"engine_mode": "multilingual_s13", "primary_lang": "en"})
         self.assertEqual(vp_s13.engine_mode, "multilingual_s13")
         self.assertEqual(vp_s13.primary_lang, "en")
+        self.assertEqual(vp_s13.clone_preset, CLONE_DEFAULT_PRESET)
+        self.assertEqual(vp_s13.zh_p7_preset, CLONE_DEFAULT_PRESET)
+
+        # Legacy zh_p7_preset migration into clone_preset
+        self.assertEqual(VoiceParams.from_dict({"zh_p7_preset": "p8_full"}).clone_preset, "p8_full")
+        self.assertEqual(VoiceParams.from_dict({"clone_preset": "manifold_traj"}).clone_preset, "manifold_traj")
+        self.assertEqual(VoiceParams.from_dict({"clone_preset": "off", "zh_p7_preset": "p8_full"}).clone_preset, "off")
+        self.assertEqual(VoiceParams.from_dict({"clone_preset": "unknown"}).clone_preset, CLONE_DEFAULT_PRESET)
 
     def test_engine_multilingual_s13_native_clone_and_studio_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -592,15 +607,14 @@ class TestWebUIMultilingualS13(unittest.TestCase):
             self.assertEqual(missing_hq["registers"], [])
             self.assertFalse(missing_hq["multiregister_ready"])
 
-            # Static HTML exposes M9b & M11/M13 opt-in controls + HQ Packs badge
+            # Static HTML exposes M9b & M11/M13 & clonePreset controls with accurate "off" copy
             index_html = (REPO_ROOT / "pybot_webui" / "static" / "index.html").read_text(encoding="utf-8")
             self.assertIn('id="qualityTierSelect"', index_html)
             self.assertIn('id="baseVoicePolicySelect"', index_html)
-            self.assertIn('id="habitStrengthSlider"', index_html)
-            self.assertIn('id="deepHabitChk"', index_html)
-            self.assertIn('id="hqPacksBadge"', index_html)
-            self.assertIn('value="auto_multiregister"', index_html)
-            self.assertIn('value="baritone"', index_html)
+            self.assertIn('id="clonePresetSelect"', index_html)
+            self.assertIn("关闭零权重克隆增强", index_html)
+            off_meta = next(m for m in CLONE_PRESET_METADATA if m["id"] == "off")
+            self.assertEqual(off_meta["label"], "关闭零权重克隆增强")
 
             # Default studio engine unchanged
             rec_st = eng.synthesize_segment("你好世界。", {"preset_id": "female_std", "seed": 77})
@@ -727,6 +741,84 @@ class TestWebUIMultilingualS13(unittest.TestCase):
                         "こんにちは",
                         {"engine_mode": "multilingual_s13", "primary_lang": "ja"},
                     )
+
+            # Behavioral matrix: EVERY BASE_VOICE_POLICY_CHOICES and CLONE_PRESET_CHOICES option executes cleanly
+            for policy in BASE_VOICE_POLICY_CHOICES:
+                rec_pol = eng.synthesize_segment(
+                    "测试音区策略行为。",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "base_voice_policy": policy,
+                        "quality_tier": "realtime",
+                        "seed": 91,
+                    },
+                )
+                _check_wav_bytes(rec_pol.wav_bytes)
+
+            for preset in CLONE_PRESET_CHOICES:
+                rec_cp = eng.synthesize_segment(
+                    "测试零权重克隆增强预设。",
+                    {
+                        "engine_mode": "multilingual_s13",
+                        "clone_profile_id": prof.profile_id,
+                        "clone_preset": preset,
+                        "quality_tier": "hq",
+                        "seed": 92,
+                    },
+                )
+                _check_wav_bytes(rec_cp.wav_bytes)
+                self.assertEqual(rec_cp.clone_preset, preset)
+                if preset != "off" and prof.p7_data is not None:
+                    self.assertEqual(rec_cp.quality_tier, "realtime")
+                    self.assertEqual(rec_cp.quality_tier_forced, "realtime")
+                    self.assertEqual(rec_cp.clone_stage, "p8" if preset == "p8_full" else "p7")
+                else:
+                    self.assertIsNone(rec_cp.quality_tier_forced)
+                    self.assertEqual(rec_cp.clone_stage, "legacy")
+
+            # Missing hq_packs/ fallback populates base_fallback_reason in clip meta
+            import exp_20_pybot_larynx.multilingual.base_selector as bs_mod
+
+            bs_mod.clear_base_router_cache()
+            try:
+                with patch.object(bs_mod, "HQ_PACKS_DIR", Path(tmpdir) / "empty_hq_packs"):
+                    rec_fb = eng.synthesize_segment(
+                        "Check fallback.",
+                        {
+                            "engine_mode": "multilingual_s13",
+                            "primary_lang": "en",
+                            "base_voice_policy": "baritone",
+                            "seed": 93,
+                        },
+                    )
+                    _check_wav_bytes(rec_fb.wav_bytes)
+                    self.assertEqual(rec_fb.base_id, "male")
+                    self.assertIsNotNone(rec_fb.base_fallback_reason)
+                    self.assertIn("baritone", str(rec_fb.base_fallback_reason))
+            finally:
+                bs_mod.clear_base_router_cache()
+
+            # Clone/sidecar errors are logged & surfaced via status_dict()["clone_last_error"]
+            with patch(
+                "pybot_webui.engine.enroll_zh_p7_speaker",
+                side_effect=RuntimeError("synthetic enroll boom"),
+            ):
+                prof_err = eng.extract_and_save_clone_profile(
+                    "ErrCase", [_get_male_sample_wav_bytes(eng)], save_to_disk=False
+                )
+                self.assertIsNone(prof_err.p7_data)
+                st_err = eng.status_dict()
+                self.assertIsNotNone(st_err["clone_last_error"])
+                self.assertIn("synthetic enroll boom", str(st_err["clone_last_error"]))
+
+            corrupt_dir = Path(tmpdir) / "corrupt_clones"
+            corrupt_dir.mkdir(parents=True, exist_ok=True)
+            (corrupt_dir / "broken.json").write_text("{bad json", encoding="utf-8")
+            eng_corrupt = LarynxStudioEngine(default_save_dir=Path(tmpdir) / "out_c", clone_dir=corrupt_dir)
+            eng_corrupt.ensure_ready()
+            st_corrupt = eng_corrupt.status_dict()
+            self.assertIsNotNone(st_corrupt["clone_last_error"])
+            self.assertIn("broken.json", str(st_corrupt["clone_last_error"]))
 
 
 if __name__ == "__main__":

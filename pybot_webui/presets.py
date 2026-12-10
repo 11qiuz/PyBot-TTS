@@ -142,23 +142,24 @@ BASE_VOICE_POLICY_METADATA: list[dict[str, str]] = [
     },
 ]
 
-ZH_P7_PRESET_CHOICES: tuple[str, ...] = (
-    "p8_full",
+CLONE_DEFAULT_PRESET = "clean_traj"
+CLONE_PRESET_CHOICES: tuple[str, ...] = (
     "clean_traj",
+    "p8_full",
     "natural_smooth_aw",
     "manifold_traj",
     "off",
 )
-ZH_P7_PRESET_METADATA: list[dict[str, str]] = [
-    {
-        "id": "p8_full",
-        "label": "P8 全栈增强（推荐）",
-        "desc": "0.0 MB Stage P8 双带解耦声道 + 按声区自适应方差恢复 + 零文本声调保序韵律 + 深男声防掉音",
-    },
+CLONE_PRESET_METADATA: list[dict[str, str]] = [
     {
         "id": "clean_traj",
-        "label": "P7.3.8 清晰轨迹",
+        "label": "P7.3.8 清晰轨迹（默认）",
         "desc": "0.0 MB 线性声道先验 + LPC-48/cep64 + 微韵律动态 + A计权稳响度",
+    },
+    {
+        "id": "p8_full",
+        "label": "P8 全栈增强（实验）",
+        "desc": "0.0 MB Stage P8 双带解耦声道 + 按声区自适应方差恢复 + 零文本声调保序韵律 + 深男声防掉音（双语ZH+EN同步生效）",
     },
     {
         "id": "natural_smooth_aw",
@@ -172,10 +173,12 @@ ZH_P7_PRESET_METADATA: list[dict[str, str]] = [
     },
     {
         "id": "off",
-        "label": "关闭 P7（传统克隆）",
-        "desc": "回退到传统 Stage 13/16 零权重克隆路径",
+        "label": "关闭零权重克隆增强",
+        "desc": "关闭 Stage P7/P8 零权重克隆增强，回退到传统 Stage 13/16 克隆路径",
     },
 ]
+ZH_P7_PRESET_CHOICES: tuple[str, ...] = CLONE_PRESET_CHOICES
+ZH_P7_PRESET_METADATA: list[dict[str, str]] = CLONE_PRESET_METADATA
 
 
 def _clamp(val: Any, key: str, default: float) -> float:
@@ -222,7 +225,7 @@ class VoiceParams:
     imitation_strength: float = 0.85
     clone_f0: bool = True
     clone_rate: bool = False
-    zh_p7_preset: str = "p8_full"
+    clone_preset: str = CLONE_DEFAULT_PRESET
     emotion_mode: str = "auto"
     emotion_intensity: float = 0.75
     stability: float = 0.55
@@ -277,9 +280,12 @@ class VoiceParams:
         if base_voice_policy not in BASE_VOICE_POLICY_CHOICES:
             base_voice_policy = "auto"
 
-        zh_p7_preset = str(merged.get("zh_p7_preset") or "p8_full").strip().lower()
-        if zh_p7_preset not in ZH_P7_PRESET_CHOICES:
-            zh_p7_preset = "p8_full"
+        raw_clone_preset = merged.get("clone_preset")
+        if raw_clone_preset is None or not str(raw_clone_preset).strip():
+            raw_clone_preset = merged.get("zh_p7_preset")
+        clone_preset = str(raw_clone_preset or CLONE_DEFAULT_PRESET).strip().lower()
+        if clone_preset not in CLONE_PRESET_CHOICES:
+            clone_preset = CLONE_DEFAULT_PRESET
 
         emo_mode = str(merged.get("emotion_mode") or "auto").strip().lower()
         if emo_mode not in EMOTION_MODE_NAMES:
@@ -334,7 +340,7 @@ class VoiceParams:
             imitation_strength=_clamp(merged.get("imitation_strength", 0.85), "imitation_strength", 0.85),
             clone_f0=bool(merged.get("clone_f0", True)),
             clone_rate=bool(merged.get("clone_rate", False)),
-            zh_p7_preset=zh_p7_preset,
+            clone_preset=clone_preset,
             emotion_mode=emo_mode,
             emotion_intensity=_clamp(merged.get("emotion_intensity", 0.75), "emotion_intensity", 0.75),
             stability=_clamp(merged.get("stability", 0.55), "stability", 0.55),
@@ -357,6 +363,15 @@ class VoiceParams:
     def to_dict(self) -> dict[str, Any]:
         """Serialize parameters to JSON-friendly dict."""
         return asdict(self)
+
+    @property
+    def zh_p7_preset(self) -> str:
+        """Backward-compatible alias for `clone_preset`."""
+        return self.clone_preset
+
+    @zh_p7_preset.setter
+    def zh_p7_preset(self, value: str) -> None:
+        self.clone_preset = str(value or CLONE_DEFAULT_PRESET).strip().lower()
 
 
 VOICE_PRESETS: list[dict[str, Any]] = [

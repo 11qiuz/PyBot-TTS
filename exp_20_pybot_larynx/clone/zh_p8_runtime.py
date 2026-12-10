@@ -1766,6 +1766,7 @@ def apply_zh_p8_full_pipeline(
         return cloned_ctrl.copy(), base_phasor, {
             "p8_full": False,
             "zh_p8": False,
+            "clone_preset": ZH_P8_PRESET_NAME,
             "zh_p7_preset": ZH_P8_PRESET_NAME,
         }, dict(_DEFAULT_SYNTH_KW)
 
@@ -1836,6 +1837,7 @@ def apply_zh_p8_full_pipeline(
         **spec_meta,
         "p8_full": True,
         "zh_p8": True,
+        "clone_preset": ZH_P8_PRESET_NAME,
         "zh_p7_preset": ZH_P8_PRESET_NAME,
         "p8b_prosody_applied": bool(pros_meta.get("applied", False)),
         "p8b_guardrail_clamped": bool(pros_meta.get("guardrail_clamped", False)),

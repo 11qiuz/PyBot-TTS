@@ -202,6 +202,8 @@ class TestM11Multiregister(unittest.TestCase):
                 dec = router.select(None, base_policy=pol)
                 self.assertEqual(dec.base_id, expected_base)
                 self.assertEqual(dec.reason, "policy_register_fallback")
+                self.assertIsNotNone(dec.fallback_reason)
+                self.assertIn(pol, str(dec.fallback_reason))
             with self.assertRaises(ValueError):
                 router.select(None, base_policy="nonexistent_policy")
 

@@ -37,8 +37,14 @@ legacy/exp_v8_data/corpus/
 legacy/pybot_tts_v2_recorded/bank/
 legacy/pybot_tts_v2_recorded/source/
 
-# Generated audition WAV samples & audio artifacts
-**/samples/
+# Generated audition WAV samples & binary/HTML artifacts (text/JSON gate reports stay allowlisted via docs/gates/)
+**/samples/**/*.wav
+**/samples/**/*.mp3
+**/samples/**/*.html
+**/samples/**/*.npz
+**/samples/**/*.pkl
+**/samples/**/*.png
+**/samples/**/*.zip
 **/samples_*/
 **/*.wav
 **/*.mp3
