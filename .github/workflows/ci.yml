@@ -32,6 +32,7 @@ jobs:
             exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py \
             exp_20_pybot_larynx/tests/test_zh_p7_integration.py \
             exp_20_pybot_larynx/tests/test_zh_p8_integration.py \
+            exp_20_pybot_larynx/tests/test_zh_p8_xling_bridge.py \
             exp_20_pybot_larynx/tests/test_multilingual_clone_toggles.py \
             exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py \
             pybot_webui/test_webui.py

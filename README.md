@@ -14,6 +14,7 @@
   - 所有 Stage 13–16 多语种库、Stage P4/P5 纯英音库、Stage P7/P8 中文克隆底座及旧版 `studio` 声门相位资产（`legacy/exp_v15_bznsyp_tts/bznsyp_speaker_assets.npz`，`8.63 MB`）均为纯数值 NumPy 压缩档案（`allow_pickle=False`），搭配 **513-bin TrueHarmEnv 谐波包络** + **6 频带周期/非周期（BAP）`dynamic_coherent` 动态声门声码器**（`larynx_v2`）。
 - **Stage P8 / P7 零权重高精度中文声音克隆（`exp_20_pybot_larynx/clone/zh_p8_runtime.py` & `zh_p7_runtime.py`）**：
   - **Stage P8 默认方案（`p8_full`，推荐默认）**：在 Stage P7 三原型路由与线性声道先验基础上，整合**双带解耦声道转换（`80 Hz–2.1 kHz` 发音保护 + `2.2–7.8 kHz` 高频音色解锁）**、**按声区自适应方差恢复（男声 `0.55` / 女声 `0.25`）**、**零文本声调保序韵律迁移（10 分位 F0 CDF + 声调拓扑保护）**与**深男声 `< 122 Hz` 防掉音保护（`drop18/drop24` 抑制与目标相干相位混合）**。
+  - **Track X1（Stage P8 中英混读零权重克隆桥接，`exp_20_pybot_larynx/clone/zh_p8_xling_bridge.py`）**：在 `zh_p7_preset="p8_full"` 下对 `zh+en` 混读启用同域双语 P8 转换——跨性别/男声中文段走 Track 8A（同性别女声 `female_sf` 保留 P3c `< 2.1 kHz` 中文音色），英文段保留 `< 2.1 kHz` F1/F2 发音清晰度并对齐 `>= 2.35 kHz` 说话人几何特征与 `>= 1.8 kHz` LTAS，配合 `10–15 ms` 有声接缝平滑、`|\Delta F0|` 与 `|\Delta AW|` 对齐以及 Track 3C/8C 声门与目标相干相位（纯中文、纯英文、日/韩语及非 `p8_full` 预设严格隔离）。
   - **Track 3B 多原型智能路由**：按参考人声基频（F0）、F1–F3 共振峰与长期平均谱（LTAS），在 `studio_zh_male_500`（低沉男声）、`f5_zh_male_v2_500`（标准男声）与 `f5_zh_female_500`（女声）三套 `0.0 MB` 中文底座间自动匹配最近起点。
   - **保留 Stage P7 与传统克隆预设可按需切换**：除默认 `p8_full` 外，仍保留 `clean_traj`（P7.3.8 清晰轨迹）、`natural_smooth_aw`（P7.3.7 稳响度经典）、`manifold_traj`（P7.3.8 高音色流形）与 `off`（关闭 P7/P8，回退传统 Stage 13/16 克隆）。
   - 提取参考音频时自动生成零 `pickle` sidecar（`<profile_id>_p7.npz`，`allow_pickle=False`），JSON 档案仍保持轻量化（`< 16 KB`）。
@@ -52,6 +53,8 @@
 | `p738_timbre_traj`（`manifold_traj`） | `0.4834` | `0.1836` | `0.6055` | **`0.6819`** | **全部通过** |
 
 > 评测门禁：`Stage B 8/8` 音高/语速/克隆开关控制全部通过；三套底库平翘舌 `s - ʂ >= +1800 Hz` 全部通过；长句响度一致性与真实感物理审计全部 `True`（其中 `p8_v3_full` 将 `welt` 6 段故事掉音帧 `drop18` 从 `3` 降至 **`0`**、`drop24=0`，并在同套 P8 v3 口径下将 `mean_cer` 从 `p7_clean_traj` 的 `0.1659` 降至 **`0.1526`**）。
+>
+> **Track X1（Stage P8 中英混读零权重克隆桥接）24 句三目标实测**：对比传统 `off`（P3c 跨语种），`p8_full` 将 `mean sim_target` 从 `0.4477` 提升至 **`0.5062`**、中英跨语种音色一致性 `sim(ZH,EN)` 从 `0.4357` 提升至 **`0.4866`**，中英响度差 `|\Delta AW|` 从 `1.42` 降至 **`0.53 dB`**、基频差 `|\Delta F0|` 从 `0.54` 降至 **`0.13 st`**，且 `drop18` 从 `51` 降至 **`0`**。
 
 ---
 
@@ -142,7 +145,7 @@ PyBot-TTS/
 ├── pybot_webui/                    # 零外部框架 WebUI（标准库 HTTP 服务、切句、预设、前端页面）
 ├── exp_20_pybot_larynx/            # 核心 PyBot-Larynx DSP 引擎
 │   ├── acoustics/                  # Stage 7 中文本地声库与校准工具
-│   ├── clone/                      # 零样本克隆（Stage P8 zh_p8_runtime、P7 zh_p7_runtime、V9/Xling、LSF/OT）
+│   ├── clone/                      # 零样本克隆（Stage P8 zh_p8_runtime、Track X1 zh_p8_xling_bridge、P7 zh_p7_runtime、V9/Xling、LSF/OT）
 │   ├── crossling/                  # Stage 10-12 英文前端与声学底座
 │   ├── expressive/                 # 情绪解析、副语言标签与物理张力控制
 │   ├── larynx/                     # 物理电子声带声码器（synth_v2、LSF-22 音色合成器）
@@ -162,7 +165,7 @@ PyBot-TTS/
 
 ```bash
 # 1. CI 全新克隆安全测试集（与 .github/workflows/ci.yml 同步）
-python -B -m pytest exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py exp_20_pybot_larynx/tests/test_zh_p7_integration.py exp_20_pybot_larynx/tests/test_multilingual_clone_toggles.py exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py pybot_webui/test_webui.py -q -p no:cacheprovider
+python -B -m pytest exp_20_pybot_larynx/tests/test_runtime_has_no_neural_imports.py exp_20_pybot_larynx/tests/test_zh_p7_integration.py exp_20_pybot_larynx/tests/test_zh_p8_integration.py exp_20_pybot_larynx/tests/test_zh_p8_xling_bridge.py exp_20_pybot_larynx/tests/test_multilingual_clone_toggles.py exp_20_pybot_larynx/tests/test_p3_timbre_ceiling.py pybot_webui/test_webui.py -q -p no:cacheprovider
 
 # 2. 多底库、P4/P5 纯英路由与声音源润色回归测试
 python -B -m pytest exp_20_pybot_larynx/tests/test_male_en_p4_integration.py exp_20_pybot_larynx/tests/test_sf_en_p4_integration.py exp_20_pybot_larynx/tests/test_voice_source_polish.py exp_20_pybot_larynx/tests/test_m6_multibase.py exp_20_pybot_larynx/tests/test_m11_multiregister.py exp_20_pybot_larynx/tests/test_m13_deep_imitation.py -q -p no:cacheprovider

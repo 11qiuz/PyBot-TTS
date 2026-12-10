@@ -1768,6 +1768,10 @@ def synthesize_multilingual_native(
         apply_zh_p8_full_pipeline,
         smooth_voiced_interpulse_cushion,
     )
+    from exp_20_pybot_larynx.clone.zh_p8_xling_bridge import (
+        apply_xling_zh_en_p8_bridge,
+        is_zh_en_codeswitch,
+    )
 
     if zh_p7_preset is not None:
         eff_p7_preset = str(zh_p7_preset).strip().lower()
@@ -1805,6 +1809,7 @@ def synthesize_multilingual_native(
     p7_route: dict[str, Any] | None = None
     p7_assets: dict[str, Any] | None = None
     p7_synth_kw: dict[str, float] | None = None
+    use_zh_p8_xling_bridge = False
     if use_zh_p7:
         assert target_profile is not None
         p7_route = select_zh_p7_base(target_profile, base_policy=base_policy)
@@ -2001,6 +2006,17 @@ def synthesize_multilingual_native(
         elif xling_clone:
             from exp_20_pybot_larynx.clone.xling_profile import apply_xling_clone_to_control
 
+            use_zh_p8_xling_bridge = bool(
+                getattr(target_profile, "p7_data", None) is not None
+                and eff_p7_preset == ZH_P8_PRESET_NAME
+                and knowledge is None
+                and kb_path is None
+                and (not _is_multiregister_policy(str(base_policy or "sf").strip().lower()))
+                and is_zh_en_codeswitch(text, runs_override, route_lang)
+                and is_zh_p7_ready()
+            )
+            raw_ctrl_pre_xling = ctrl.copy() if use_zh_p8_xling_bridge else None
+
             # The audition and default clone use strength 0.90. Fade the repair at lower strengths.
             use_hiatus = bool(protect_english_hiatus or getattr(xling_cfg, "protect_vowel_hiatus", False))
             hiatus_mix = float(np.clip(clone_strength / 0.90, 0.0, 1.0)) if use_hiatus else 0.0
@@ -2032,6 +2048,27 @@ def synthesize_multilingual_native(
             )
             if hiatus_mix:
                 ctrl = preserve_english_hiatus(source, ctrl, meta["events"], mix=hiatus_mix, generalize=True)
+            if use_zh_p8_xling_bridge:
+                assert raw_ctrl_pre_xling is not None and target_profile.p7_data is not None
+                ctrl, eff_c_ph, x1_meta, p7_synth_kw = apply_xling_zh_en_p8_bridge(
+                    raw_ctrl_pre_xling,
+                    ctrl,
+                    meta["events"],
+                    target_profile.p7_data,
+                    target_profile,
+                    eff_c_ph,
+                    strength=float(clone_strength),
+                    clone_f0=eff_clone_f0,
+                    clone_rate=bool(eff_clone_rate),
+                    base_id=resolved_base,
+                )
+                meta["zh_p8_xling_bridge"] = bool(x1_meta.get("p8_xling_bridge", False))
+                meta["zh_p7_preset"] = eff_p7_preset
+                clone_meta = {
+                    **clone_meta,
+                    **x1_meta,
+                    "recommended_subharm_strength": float(p7_synth_kw.get("subharm_strength", 0.0)),
+                }
             if not return_events:
                 meta.pop("events", None)
         else:
@@ -2103,6 +2140,8 @@ def synthesize_multilingual_native(
                             float(clone_meta.get("recommended_subharm_strength", 0.0) or 0.0),
                         ),
                     )
+            elif use_zh_p8_xling_bridge and bool(meta.get("zh_p8_xling_bridge")) and p7_synth_kw is not None:
+                meta["subharm_strength"] = float(p7_synth_kw.get("subharm_strength", 0.0))
             else:
                 meta["subharm_strength"] = max(
                     float(meta.get("subharm_strength", 0.0)),
@@ -2126,13 +2165,14 @@ def synthesize_multilingual_native(
         "subharm_strength": float(meta.get("subharm_strength", 0.0)),
         "seed": seed,
     }
-    if use_zh_p7 and p7_synth_kw is not None:
+    x1_active = bool(use_zh_p8_xling_bridge and meta.get("zh_p8_xling_bridge"))
+    if (use_zh_p7 or x1_active) and p7_synth_kw is not None:
         v2_kw["ap_glottal_mod"] = float(p7_synth_kw["ap_glottal_mod"])
         v2_kw["coh_mix"] = float(p7_synth_kw["coh_mix"])
 
     y = synthesize_larynx_v2(ctrl, **v2_kw)
-    if use_zh_p7:
-        if eff_p7_preset == ZH_P8_PRESET_NAME and bool((meta.get("clone") or {}).get("p8c_deep_bass")):
+    if use_zh_p7 or x1_active:
+        if (x1_active or eff_p7_preset == ZH_P8_PRESET_NAME) and bool((meta.get("clone") or {}).get("p8c_deep_bass")):
             y = smooth_voiced_interpulse_cushion(y, ctrl)
         y = soft_limit_crest(y)
     arr = np.asarray(y, dtype=np.float64)

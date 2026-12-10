@@ -38,6 +38,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
   - **Stage P4 / P5 纯英底座与 Stage P7 零权重中文声音克隆（已合入生产）**：
     - `exp_20_pybot_larynx/multilingual/knowledge_{male,sf}_en_p4.npz`：当路由判定为纯英文且未指定多声区包时自动接管英文合成（`0` 回退）。
     - **Stage P8 零权重中文克隆默认方案（`p8_full`）**（`exp_20_pybot_larynx/clone/zh_p8_runtime.py`，`0.0 MB` ML 权重、`allow_pickle=False`）：在 Stage P7 底座与三原型路由之上，整合**双带解耦声道转换**（`80 Hz–2.1 kHz` 发音保护 + `2.2–7.8 kHz` 高频声道几何解锁）+ **按声区自适应方差恢复**（男声 `var_w=0.55` / 女声 `var_w=0.25`）+ **零文本声调保序韵律迁移**（10 分位 F0 CDF + 声调拓扑保护）+ **深男声 `< 122 Hz` 防掉音保护**（脉冲间谷值缓冲与目标相干相位混合）；设为推荐默认 `zh_p7_preset="p8_full"`，同时保留 `clean_traj`、`natural_smooth_aw`、`manifold_traj` 与 `off` 预设供切换。
+    - **Track X1（Stage P8 中英混读零权重克隆桥接）**（`exp_20_pybot_larynx/clone/zh_p8_xling_bridge.py` + `exp_20_pybot_larynx/multilingual/renderer.py`）：在 `zh_p7_preset="p8_full"` 下对 `zh+en` 混读启用同域双语 P8 转换——跨性别/男声中文段走 Track 8A（同性别 `female_sf` 保留 P3c `< 2.1 kHz` 中文音色），英文段保留 `< 2.1 kHz` F1/F2 发音清晰度并对齐 `>= 2.35 kHz` 说话人几何特征与 `>= 1.8 kHz` LTAS，配合 `10–15 ms` 有声接缝平滑、`|\Delta F0|` 与 `|\Delta AW|` 对齐以及 Track 3C/8C 声门与目标相干相位（纯中文、纯英文、日/韩语及非 `p8_full` 预设严格隔离；24 句评测 `mean sim_target 0.4477 -> 0.5062`、`sim(ZH,EN) 0.4357 -> 0.4866`、`|\Delta AW| 1.42 -> 0.53 dB`、`|\Delta F0| 0.54 -> 0.13 st`、`drop18 51 -> 0`）。
     - `exp_20_pybot_larynx/clone/zh_p7_runtime.py` + `exp_20_pybot_larynx/multilingual/zh_p7/`（`allow_pickle=False`、`0.0 MB` ML 权重）：在 `multilingual_s13` 引擎下对纯中文零样本克隆（且目标档案已完成 `<profile_id>_p7.npz` 注册、未启用 M11 多声区包）启用 **Track 3B 三原型路由**（`studio_zh_male_500`、`f5_zh_male_v2_500`、`f5_zh_female_500`）+ **Track 3A 跨音素线性先验 / `LPC-48 + cep64 + Monge-OT` / 清辅音轨迹**（`clean_traj` / `natural_smooth_aw` / `manifold_traj`）+ **Track 3C 动态声门 / A 计权音节响度稳定 / `soft_limit_crest`**；纯英/日/韩/中英混读及旧档案完全隔离不变。
 
 ## 4. 研究脚本与正式库解耦状态
@@ -77,7 +78,7 @@ WebUI 支持两条零神经权重（`0.0 MB` ML）合成引擎路径（由 `Voic
 
 ## 8. 测试与验证
 
-仓库已配置 GitHub Actions CI（`.github/workflows/ci.yml`，`ubuntu-latest`，Python 3.11），在全新克隆环境下自动运行 `test_runtime_has_no_neural_imports.py`（含 AST 纯 DSP / 零活跃 `pickle` 守卫与 `bznsyp_speaker_assets.npz` vs `.pkl` 等价性校验）、`test_zh_p7_integration.py`、`test_multilingual_clone_toggles.py`、`test_p3_timbre_ceiling.py` 与 `pybot_webui/test_webui.py`。
+仓库已配置 GitHub Actions CI（`.github/workflows/ci.yml`，`ubuntu-latest`，Python 3.11），在全新克隆环境下自动运行 `test_runtime_has_no_neural_imports.py`（含 AST 纯 DSP / 零活跃 `pickle` 守卫与 `bznsyp_speaker_assets.npz` vs `.pkl` 等价性校验）、`test_zh_p7_integration.py`、`test_zh_p8_integration.py`、`test_zh_p8_xling_bridge.py`、`test_multilingual_clone_toggles.py`、`test_p3_timbre_ceiling.py` 与 `pybot_webui/test_webui.py`。
 
 ```bash
 python -B -m pytest exp_20_pybot_larynx/tests exp_20_pybot_larynx/test_exp20.py pybot_webui/test_webui.py -q -p no:cacheprovider
