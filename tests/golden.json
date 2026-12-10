@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "generated_platform": "win32",
   "sample_rate": 24000,
   "reference_synth": {
     "text": "今天天气真不错，欢迎使用赛博声带测试零权重语音克隆系统。",
@@ -38,6 +39,7 @@
       "id": "zh_sf_01",
       "text": "今天天气真不错，适合去公园散步。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "female_sf",
@@ -46,6 +48,9 @@
       },
       "n_samples": 75360,
       "wav_sha256": "5852b1c899a2b6d56bf0b83f12093dbe38926f7e4f8b14ae88d8e22fd153789b",
+      "wav_sha256_by_platform": {
+        "win32": "5852b1c899a2b6d56bf0b83f12093dbe38926f7e4f8b14ae88d8e22fd153789b"
+      },
       "rms_db": -17.3813,
       "f0_median_hz": 249.621,
       "band_energy_db": [
@@ -61,6 +66,7 @@
       "id": "zh_male_02",
       "text": "声学参数建模不依赖任何神经网络权重。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "male_s16",
@@ -69,6 +75,9 @@
       },
       "n_samples": 92400,
       "wav_sha256": "f3652d3856175b8069f8a9ce3150485950a49fa5d7dd28d3bc06845312a8f94d",
+      "wav_sha256_by_platform": {
+        "win32": "f3652d3856175b8069f8a9ce3150485950a49fa5d7dd28d3bc06845312a8f94d"
+      },
       "rms_db": -17.7718,
       "f0_median_hz": 142.423,
       "band_energy_db": [
@@ -84,6 +93,7 @@
       "id": "zh_emo_03",
       "text": "[warm]晚上好，祝你今天有个愉快的夜晚。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "female_sf",
@@ -92,6 +102,9 @@
       },
       "n_samples": 79560,
       "wav_sha256": "b6b91a7875b2801bcc6e700b23d592bdf9eea9e35a6b37816e347cd0da06d99a",
+      "wav_sha256_by_platform": {
+        "win32": "b6b91a7875b2801bcc6e700b23d592bdf9eea9e35a6b37816e347cd0da06d99a"
+      },
       "rms_db": -17.2955,
       "f0_median_hz": 230.629,
       "band_energy_db": [
@@ -107,6 +120,7 @@
       "id": "zh_num_04",
       "text": "测试编号 2026，准确率提升 12.5%！",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "male_s16",
@@ -115,6 +129,9 @@
       },
       "n_samples": 120480,
       "wav_sha256": "27ee727deebb2fd750e0d52cdc258bef5751a6310e36792db6c31ecf594e7549",
+      "wav_sha256_by_platform": {
+        "win32": "27ee727deebb2fd750e0d52cdc258bef5751a6310e36792db6c31ecf594e7549"
+      },
       "rms_db": -17.2994,
       "f0_median_hz": 154.452,
       "band_energy_db": [
@@ -130,6 +147,7 @@
       "id": "en_sf_05",
       "text": "Good morning everyone, please proceed with the test.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "en",
@@ -139,6 +157,9 @@
       },
       "n_samples": 61680,
       "wav_sha256": "9d0d25709de2a264379f4166d4210b139bcf8326b3500de089f62d5e6dc1cdb1",
+      "wav_sha256_by_platform": {
+        "win32": "9d0d25709de2a264379f4166d4210b139bcf8326b3500de089f62d5e6dc1cdb1"
+      },
       "rms_db": -17.1791,
       "f0_median_hz": 189.187,
       "band_energy_db": [
@@ -154,6 +175,7 @@
       "id": "en_male_06",
       "text": "Zero neural weights keep every synthesis step explainable.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "en",
@@ -163,6 +185,9 @@
       },
       "n_samples": 76560,
       "wav_sha256": "ea154e77623f78176aed081500d47709b007d4e4725bfbca979ab984280adbbb",
+      "wav_sha256_by_platform": {
+        "win32": "ea154e77623f78176aed081500d47709b007d4e4725bfbca979ab984280adbbb"
+      },
       "rms_db": -17.5491,
       "f0_median_hz": 112.63,
       "band_energy_db": [
@@ -178,6 +203,7 @@
       "id": "en_dec_07",
       "text": "Version 3.14 reduces latency to 12.5 ms via API.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "en",
@@ -187,6 +213,9 @@
       },
       "n_samples": 105720,
       "wav_sha256": "39beaa765f9c31e045302a6fbce949e190d9ccf2a389557d0c012d422efe1677",
+      "wav_sha256_by_platform": {
+        "win32": "39beaa765f9c31e045302a6fbce949e190d9ccf2a389557d0c012d422efe1677"
+      },
       "rms_db": -17.652,
       "f0_median_hz": 187.909,
       "band_energy_db": [
@@ -202,6 +231,7 @@
       "id": "en_clause_08",
       "text": "Before deploying the release, verify pitch, timbre, and duration.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "en",
@@ -211,6 +241,9 @@
       },
       "n_samples": 87000,
       "wav_sha256": "e5cca7a0e311783bf43c22f7dcfc01c64720d6f2cfa75450e5d92e4e677f35e7",
+      "wav_sha256_by_platform": {
+        "win32": "e5cca7a0e311783bf43c22f7dcfc01c64720d6f2cfa75450e5d92e4e677f35e7"
+      },
       "rms_db": -17.4759,
       "f0_median_hz": 114.832,
       "band_energy_db": [
@@ -226,6 +259,7 @@
       "id": "mix_sf_09",
       "text": "我今天用 PyBot 测试 welcome to Shanghai。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "female_sf",
@@ -234,6 +268,9 @@
       },
       "n_samples": 76800,
       "wav_sha256": "cc872c65890e54e0c461fd08225039bb5b5d18d5ec48270ec70f2789d1a8b43d",
+      "wav_sha256_by_platform": {
+        "win32": "cc872c65890e54e0c461fd08225039bb5b5d18d5ec48270ec70f2789d1a8b43d"
+      },
       "rms_db": -17.2958,
       "f0_median_hz": 217.892,
       "band_energy_db": [
@@ -249,6 +286,7 @@
       "id": "mix_male_10",
       "text": "这个 API 的 latency 比昨天低了不少。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "male_s16",
@@ -257,6 +295,9 @@
       },
       "n_samples": 74880,
       "wav_sha256": "01c01a83d8c1504ec8511b80a6a2a6becd49b1d2b96ec15e58a95209f5d4e499",
+      "wav_sha256_by_platform": {
+        "win32": "01c01a83d8c1504ec8511b80a6a2a6becd49b1d2b96ec15e58a95209f5d4e499"
+      },
       "rms_db": -17.3713,
       "f0_median_hz": 141.715,
       "band_energy_db": [
@@ -272,6 +313,7 @@
       "id": "mix_tech_11",
       "text": "先运行 pytest 检查 zero-ML pipeline 是否通过。",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "female_sf",
@@ -280,6 +322,9 @@
       },
       "n_samples": 96840,
       "wav_sha256": "eaf3c5edb7c3aacc630bb6276687fab208202913c63b21747c6f4adb4b1f2781",
+      "wav_sha256_by_platform": {
+        "win32": "eaf3c5edb7c3aacc630bb6276687fab208202913c63b21747c6f4adb4b1f2781"
+      },
       "rms_db": -17.2604,
       "f0_median_hz": 221.639,
       "band_energy_db": [
@@ -295,6 +340,7 @@
       "id": "mix_punct_12",
       "text": "请注意 config.json 的 SHA-256 校验值！",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "base_voice_policy": "male_s16",
@@ -303,6 +349,9 @@
       },
       "n_samples": 95280,
       "wav_sha256": "f74aecca7dff921f45e9bf7c40326b33cbe9b5cb0f03f86aadcf78c2d5eeed7f",
+      "wav_sha256_by_platform": {
+        "win32": "f74aecca7dff921f45e9bf7c40326b33cbe9b5cb0f03f86aadcf78c2d5eeed7f"
+      },
       "rms_db": -17.2439,
       "f0_median_hz": 153.697,
       "band_energy_db": [
@@ -318,6 +367,7 @@
       "id": "ko_sf_13",
       "text": "안녕하세요, 오늘 날씨가 정말 좋네요.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "ko",
@@ -327,6 +377,9 @@
       },
       "n_samples": 61200,
       "wav_sha256": "4d085d3347c3778955f55623b577d3455278ebfac0f61d755a43e8036e4b3c14",
+      "wav_sha256_by_platform": {
+        "win32": "4d085d3347c3778955f55623b577d3455278ebfac0f61d755a43e8036e4b3c14"
+      },
       "rms_db": -17.4712,
       "f0_median_hz": 221.241,
       "band_energy_db": [
@@ -342,6 +395,7 @@
       "id": "ko_male_14",
       "text": "음성 합성 테스트를 시작합니다.",
       "clone_ref": false,
+      "cross_platform_exact_sha256": true,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "primary_lang": "ko",
@@ -351,6 +405,9 @@
       },
       "n_samples": 53520,
       "wav_sha256": "5c0ebb5905f39c43a5f43fa1cb2464c82a623af27f0998c67e4f6cb1482f3be0",
+      "wav_sha256_by_platform": {
+        "win32": "5c0ebb5905f39c43a5f43fa1cb2464c82a623af27f0998c67e4f6cb1482f3be0"
+      },
       "rms_db": -17.3624,
       "f0_median_hz": 138.942,
       "band_energy_db": [
@@ -366,6 +423,7 @@
       "id": "clone_zh_clean_15",
       "text": "今天天气真不错，测试零权重语音克隆。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -377,6 +435,9 @@
       },
       "n_samples": 96600,
       "wav_sha256": "a865962e5506ae33571f5d1ad0695258aaa51eeb4d000b55fb8ffbdcc1d6072d",
+      "wav_sha256_by_platform": {
+        "win32": "a865962e5506ae33571f5d1ad0695258aaa51eeb4d000b55fb8ffbdcc1d6072d"
+      },
       "rms_db": -17.3339,
       "f0_median_hz": 144.439,
       "band_energy_db": [
@@ -392,6 +453,7 @@
       "id": "clone_zh_clean_rate_16",
       "text": "春风吹过湖面，空气格外清新。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -403,6 +465,9 @@
       },
       "n_samples": 88800,
       "wav_sha256": "100d3e22d470bc56c10d760340b27ae155debcd9c08dbf75de8e48f7dda7c892",
+      "wav_sha256_by_platform": {
+        "win32": "100d3e22d470bc56c10d760340b27ae155debcd9c08dbf75de8e48f7dda7c892"
+      },
       "rms_db": -17.3445,
       "f0_median_hz": 139.4,
       "band_energy_db": [
@@ -418,6 +483,7 @@
       "id": "clone_zh_p8_17",
       "text": "今天天气真不错，测试第八阶段全栈增强。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -429,6 +495,9 @@
       },
       "n_samples": 105840,
       "wav_sha256": "3540e7310dadd6d95da2070e04cd7dfacb1391fef4d3c9ea960c8bd163155c59",
+      "wav_sha256_by_platform": {
+        "win32": "3540e7310dadd6d95da2070e04cd7dfacb1391fef4d3c9ea960c8bd163155c59"
+      },
       "rms_db": -17.2891,
       "f0_median_hz": 143.595,
       "band_energy_db": [
@@ -444,6 +513,7 @@
       "id": "clone_zh_p8_18",
       "text": "晚风轻拂树梢，声学轨迹保持稳定。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -455,6 +525,9 @@
       },
       "n_samples": 90120,
       "wav_sha256": "9868a1295472ca916dcbe8b2ca433f2cb067ad97f964c885aedc01ecdd0669cb",
+      "wav_sha256_by_platform": {
+        "win32": "9868a1295472ca916dcbe8b2ca433f2cb067ad97f964c885aedc01ecdd0669cb"
+      },
       "rms_db": -17.406,
       "f0_median_hz": 136.932,
       "band_energy_db": [
@@ -470,6 +543,7 @@
       "id": "clone_zh_off_19",
       "text": "关闭增强模块，对比传统克隆基线。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -481,6 +555,9 @@
       },
       "n_samples": 86520,
       "wav_sha256": "c47b835d46dabcdabdc0159558c5067b3866300118ffa1de02547f7ac1578b78",
+      "wav_sha256_by_platform": {
+        "win32": "c47b835d46dabcdabdc0159558c5067b3866300118ffa1de02547f7ac1578b78"
+      },
       "rms_db": -17.322,
       "f0_median_hz": 135.771,
       "band_energy_db": [
@@ -496,6 +573,7 @@
       "id": "clone_mix_p8_20",
       "text": "我今天用 PyBot 测试 welcome to Beijing，音色一致。",
       "clone_ref": true,
+      "cross_platform_exact_sha256": false,
       "kwargs": {
         "engine_mode": "multilingual_s13",
         "quality_tier": "realtime",
@@ -507,6 +585,9 @@
       },
       "n_samples": 93600,
       "wav_sha256": "1eda549e0cf62b53a6f418409cacde0e65dfb21bbae860f4ec29d30e74275544",
+      "wav_sha256_by_platform": {
+        "win32": "1eda549e0cf62b53a6f418409cacde0e65dfb21bbae860f4ec29d30e74275544"
+      },
       "rms_db": -17.4568,
       "f0_median_hz": 133.796,
       "band_energy_db": [
