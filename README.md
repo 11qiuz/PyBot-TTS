@@ -4,6 +4,8 @@
 
 首次使用请从下文的 WebUI 和 P8 开始。**R4 至 R5.2 试读和后续研究需要额外的本地资源**，包括同级 `pybot_singer`、声学库和授权参考。GitHub 提供源码、方法和评测结果。原始录音、离线试听包、评分模型及实验缓存保留在研究工作区。
 
+想用自己的参考 WAV？参见 [W79d 普通话克隆快速入口（试验版）](clone_quickstart/README.md)。需要额外的运行资源；不预装角色音色，不改 WebUI 的默认引擎。
+
 | 研究入口 | 相关资料 |
 |---|---|
 | [普通话 R5.2](run_r52.cmd) | [试读说明](tools/naturalness/cyber_r52/README.md) · [162 句评测](docs/gates/cyber_r52/README.md) · [复现步骤](docs/cyber_r52_handoff_20261215.md) |
