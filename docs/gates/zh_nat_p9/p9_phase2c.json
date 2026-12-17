@@ -1,0 +1,1096 @@
+{
+  "schema": "p9-phase2c-v1",
+  "corpora": {
+    "dev10": {
+      "corpus": "dev10",
+      "split": "all",
+      "items_per_speaker": 10,
+      "refs_sha256": "a1ba3cefea70a9add2ca3e60d2e63e9714252f6583d23a442e9fa7953ebd6d96",
+      "asr": "Whisper large-v3-turbo cuda int8_float16",
+      "per_target": {
+        "welt": {
+          "split": "dev",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.456,
+              "campp": 0.4003,
+              "cer": 0.2124
+            },
+            "clean_traj": {
+              "ecapa": 0.4448,
+              "campp": 0.4134,
+              "cer": 0.2212
+            },
+            "p8_s65": {
+              "ecapa": 0.4278,
+              "campp": 0.4183,
+              "cer": 0.177
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.5425,
+              "campp": 0.4388,
+              "cer": 0.2743
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.5476,
+              "campp": 0.4633,
+              "cer": 0.2212
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5103,
+              "campp": 0.4472,
+              "cer": 0.1947
+            }
+          }
+        },
+        "ssb0073": {
+          "split": "dev",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.3716,
+              "campp": 0.3375,
+              "cer": 0.2124
+            },
+            "clean_traj": {
+              "ecapa": 0.3406,
+              "campp": 0.3156,
+              "cer": 0.1593
+            },
+            "p8_s65": {
+              "ecapa": 0.3588,
+              "campp": 0.2929,
+              "cer": 0.1504
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.4045,
+              "campp": 0.3894,
+              "cer": 0.2566
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.417,
+              "campp": 0.3834,
+              "cer": 0.1681
+            },
+            "p8_s65_light": {
+              "ecapa": 0.4012,
+              "campp": 0.3543,
+              "cer": 0.1593
+            }
+          }
+        },
+        "sparkle": {
+          "split": "dev",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5745,
+              "campp": 0.4786,
+              "cer": 0.1416
+            },
+            "clean_traj": {
+              "ecapa": 0.5735,
+              "campp": 0.4544,
+              "cer": 0.0708
+            },
+            "p8_s65": {
+              "ecapa": 0.617,
+              "campp": 0.4439,
+              "cer": 0.0531
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.6367,
+              "campp": 0.4314,
+              "cer": 0.2743
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.6455,
+              "campp": 0.4078,
+              "cer": 0.1504
+            },
+            "p8_s65_light": {
+              "ecapa": 0.644,
+              "campp": 0.4218,
+              "cer": 0.0885
+            }
+          }
+        },
+        "ssb0005": {
+          "split": "dev",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5548,
+              "campp": 0.2695,
+              "cer": 0.0885
+            },
+            "clean_traj": {
+              "ecapa": 0.5391,
+              "campp": 0.2594,
+              "cer": 0.0796
+            },
+            "p8_s65": {
+              "ecapa": 0.5573,
+              "campp": 0.2507,
+              "cer": 0.0442
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.6271,
+              "campp": 0.3628,
+              "cer": 0.1681
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.6357,
+              "campp": 0.3534,
+              "cer": 0.0796
+            },
+            "p8_s65_light": {
+              "ecapa": 0.6161,
+              "campp": 0.3231,
+              "cer": 0.0442
+            }
+          }
+        },
+        "ssb0139": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.4222,
+              "campp": 0.4366,
+              "cer": 0.1858
+            },
+            "clean_traj": {
+              "ecapa": 0.4314,
+              "campp": 0.4405,
+              "cer": 0.2301
+            },
+            "p8_s65": {
+              "ecapa": 0.44,
+              "campp": 0.3954,
+              "cer": 0.1239
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.5688,
+              "campp": 0.5489,
+              "cer": 0.2212
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.6018,
+              "campp": 0.545,
+              "cer": 0.177
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5584,
+              "campp": 0.5025,
+              "cer": 0.1681
+            }
+          }
+        },
+        "ssb0966": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5107,
+              "campp": 0.4404,
+              "cer": 0.0973
+            },
+            "clean_traj": {
+              "ecapa": 0.5093,
+              "campp": 0.4584,
+              "cer": 0.1327
+            },
+            "p8_s65": {
+              "ecapa": 0.5557,
+              "campp": 0.4956,
+              "cer": 0.0708
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.5883,
+              "campp": 0.4645,
+              "cer": 0.1504
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.618,
+              "campp": 0.5063,
+              "cer": 0.115
+            },
+            "p8_s65_light": {
+              "ecapa": 0.606,
+              "campp": 0.5104,
+              "cer": 0.0885
+            }
+          }
+        },
+        "ssb0578": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.3918,
+              "campp": 0.2149,
+              "cer": 0.1504
+            },
+            "clean_traj": {
+              "ecapa": 0.4141,
+              "campp": 0.2429,
+              "cer": 0.0885
+            },
+            "p8_s65": {
+              "ecapa": 0.3792,
+              "campp": 0.179,
+              "cer": 0.0885
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.4735,
+              "campp": 0.2831,
+              "cer": 0.2212
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.4635,
+              "campp": 0.2687,
+              "cer": 0.2124
+            },
+            "p8_s65_light": {
+              "ecapa": 0.4403,
+              "campp": 0.2384,
+              "cer": 0.1416
+            }
+          }
+        },
+        "ssb1125": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5194,
+              "campp": 0.2639,
+              "cer": 0.1416
+            },
+            "clean_traj": {
+              "ecapa": 0.5113,
+              "campp": 0.2791,
+              "cer": 0.0973
+            },
+            "p8_s65": {
+              "ecapa": 0.5039,
+              "campp": 0.2415,
+              "cer": 0.0619
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.5917,
+              "campp": 0.3186,
+              "cer": 0.2301
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.5753,
+              "campp": 0.3065,
+              "cer": 0.1062
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5543,
+              "campp": 0.2852,
+              "cer": 0.0885
+            }
+          }
+        },
+        "neuvillette": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.6004,
+              "campp": 0.4206,
+              "cer": 0.1858
+            },
+            "clean_traj": {
+              "ecapa": 0.6522,
+              "campp": 0.4588,
+              "cer": 0.2035
+            },
+            "p8_s65": {
+              "ecapa": 0.6438,
+              "campp": 0.4984,
+              "cer": 0.2124
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.6979,
+              "campp": 0.4614,
+              "cer": 0.3805
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.7195,
+              "campp": 0.5285,
+              "cer": 0.3009
+            },
+            "p8_s65_light": {
+              "ecapa": 0.7049,
+              "campp": 0.5282,
+              "cer": 0.2566
+            }
+          }
+        },
+        "ascend_spk17": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.34,
+              "campp": 0.1727,
+              "cer": 0.1858
+            },
+            "clean_traj": {
+              "ecapa": 0.3356,
+              "campp": 0.1606,
+              "cer": 0.1858
+            },
+            "p8_s65": {
+              "ecapa": 0.3224,
+              "campp": 0.0879,
+              "cer": 0.1327
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.4306,
+              "campp": 0.2976,
+              "cer": 0.1947
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.416,
+              "campp": 0.241,
+              "cer": 0.1416
+            },
+            "p8_s65_light": {
+              "ecapa": 0.388,
+              "campp": 0.1891,
+              "cer": 0.115
+            }
+          }
+        }
+      },
+      "wave_groups_sha256": {
+        "p8_full,clean_traj,p8_s65,p8_s90_transport,p8_s65_transport": "07a15df58056264e6d2a0c18ebce81d1c5749bf0ccc0d99645c2d206f09f04b9",
+        "p8_s65_light": "0f4c846b2d6286b3d83b7d8835e3c888f37873852ec3a39b5a4bd78b5f0c9982"
+      },
+      "means": {
+        "all": {
+          "p8_full": {
+            "ecapa": 0.47414,
+            "campp": 0.3435,
+            "cer": 0.16016
+          },
+          "clean_traj": {
+            "ecapa": 0.47519,
+            "campp": 0.34831,
+            "cer": 0.14688
+          },
+          "p8_s65": {
+            "ecapa": 0.48059,
+            "campp": 0.33036,
+            "cer": 0.11149
+          },
+          "p8_s90_transport": {
+            "ecapa": 0.55616,
+            "campp": 0.39965,
+            "cer": 0.23714
+          },
+          "p8_s65_transport": {
+            "ecapa": 0.56399,
+            "campp": 0.40039,
+            "cer": 0.16724
+          },
+          "p8_s65_light": {
+            "ecapa": 0.54235,
+            "campp": 0.38002,
+            "cer": 0.1345
+          }
+        },
+        "dev": {
+          "p8_full": {
+            "ecapa": 0.489225,
+            "campp": 0.371475,
+            "cer": 0.163725
+          },
+          "clean_traj": {
+            "ecapa": 0.4745,
+            "campp": 0.3607,
+            "cer": 0.132725
+          },
+          "p8_s65": {
+            "ecapa": 0.490225,
+            "campp": 0.35145,
+            "cer": 0.106175
+          },
+          "p8_s90_transport": {
+            "ecapa": 0.5527,
+            "campp": 0.4056,
+            "cer": 0.243325
+          },
+          "p8_s65_transport": {
+            "ecapa": 0.56145,
+            "campp": 0.401975,
+            "cer": 0.154825
+          },
+          "p8_s65_light": {
+            "ecapa": 0.5429,
+            "campp": 0.3866,
+            "cer": 0.121675
+          }
+        },
+        "heldout": {
+          "p8_full": {
+            "ecapa": 0.464083,
+            "campp": 0.32485,
+            "cer": 0.157783
+          },
+          "clean_traj": {
+            "ecapa": 0.47565,
+            "campp": 0.34005,
+            "cer": 0.156317
+          },
+          "p8_s65": {
+            "ecapa": 0.474167,
+            "campp": 0.3163,
+            "cer": 0.115033
+          },
+          "p8_s90_transport": {
+            "ecapa": 0.558467,
+            "campp": 0.395683,
+            "cer": 0.233017
+          },
+          "p8_s65_transport": {
+            "ecapa": 0.565683,
+            "campp": 0.399333,
+            "cer": 0.175517
+          },
+          "p8_s65_light": {
+            "ecapa": 0.541983,
+            "campp": 0.375633,
+            "cer": 0.14305
+          }
+        }
+      },
+      "paired_95ci_light_minus_p8": {
+        "ecapa": [
+          0.049578000000000004,
+          0.08875049999999998
+        ],
+        "campp": [
+          0.00855799999999998,
+          0.06129299999999996
+        ],
+        "cer": [
+          -0.046020000000000005,
+          9.999999999998898e-06
+        ]
+      }
+    },
+    "r1": {
+      "corpus": "r1",
+      "split": "heldout",
+      "items_per_speaker": 20,
+      "refs_sha256": "78d3fe995bec735763d39bc7ffae4107551d60080b5a5e48dd6db2cfb1b231de",
+      "asr": "Whisper large-v3-turbo cuda int8_float16",
+      "per_target": {
+        "ssb0139": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.3997,
+              "campp": 0.4516,
+              "cer": 0.2146
+            },
+            "clean_traj": {
+              "ecapa": 0.4116,
+              "campp": 0.4472,
+              "cer": 0.1689
+            },
+            "p8_s65": {
+              "ecapa": 0.3907,
+              "campp": 0.3948,
+              "cer": 0.1461
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.5777,
+              "campp": 0.5676,
+              "cer": 0.242
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.5849,
+              "campp": 0.5483,
+              "cer": 0.1781
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5297,
+              "campp": 0.5042,
+              "cer": 0.1553
+            }
+          }
+        },
+        "ssb0966": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.4958,
+              "campp": 0.439,
+              "cer": 0.2877
+            },
+            "clean_traj": {
+              "ecapa": 0.493,
+              "campp": 0.4727,
+              "cer": 0.1826
+            },
+            "p8_s65": {
+              "ecapa": 0.535,
+              "campp": 0.4925,
+              "cer": 0.137
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.575,
+              "campp": 0.4673,
+              "cer": 0.1963
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.5961,
+              "campp": 0.5089,
+              "cer": 0.1644
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5819,
+              "campp": 0.5117,
+              "cer": 0.1598
+            }
+          }
+        },
+        "ssb0578": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.3582,
+              "campp": 0.2043,
+              "cer": 0.1507
+            },
+            "clean_traj": {
+              "ecapa": 0.383,
+              "campp": 0.2366,
+              "cer": 0.137
+            },
+            "p8_s65": {
+              "ecapa": 0.3481,
+              "campp": 0.1735,
+              "cer": 0.0685
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.4235,
+              "campp": 0.2705,
+              "cer": 0.1963
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.4179,
+              "campp": 0.262,
+              "cer": 0.1324
+            },
+            "p8_s65_light": {
+              "ecapa": 0.3961,
+              "campp": 0.2359,
+              "cer": 0.0959
+            }
+          }
+        },
+        "ssb1125": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5616,
+              "campp": 0.2716,
+              "cer": 0.1461
+            },
+            "clean_traj": {
+              "ecapa": 0.5362,
+              "campp": 0.2795,
+              "cer": 0.1233
+            },
+            "p8_s65": {
+              "ecapa": 0.5323,
+              "campp": 0.2438,
+              "cer": 0.0868
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.6017,
+              "campp": 0.3201,
+              "cer": 0.137
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.5761,
+              "campp": 0.3099,
+              "cer": 0.0959
+            },
+            "p8_s65_light": {
+              "ecapa": 0.5679,
+              "campp": 0.2907,
+              "cer": 0.105
+            }
+          }
+        },
+        "neuvillette": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.5764,
+              "campp": 0.4329,
+              "cer": 0.2055
+            },
+            "clean_traj": {
+              "ecapa": 0.6081,
+              "campp": 0.4465,
+              "cer": 0.2009
+            },
+            "p8_s65": {
+              "ecapa": 0.6034,
+              "campp": 0.4967,
+              "cer": 0.1826
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.6746,
+              "campp": 0.4893,
+              "cer": 0.2603
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.6881,
+              "campp": 0.5366,
+              "cer": 0.2283
+            },
+            "p8_s65_light": {
+              "ecapa": 0.6681,
+              "campp": 0.5364,
+              "cer": 0.1826
+            }
+          }
+        },
+        "ascend_spk17": {
+          "split": "heldout",
+          "arms": {
+            "p8_full": {
+              "ecapa": 0.3359,
+              "campp": 0.1701,
+              "cer": 0.1416
+            },
+            "clean_traj": {
+              "ecapa": 0.3295,
+              "campp": 0.1605,
+              "cer": 0.1416
+            },
+            "p8_s65": {
+              "ecapa": 0.3156,
+              "campp": 0.1044,
+              "cer": 0.1142
+            },
+            "p8_s90_transport": {
+              "ecapa": 0.4199,
+              "campp": 0.2912,
+              "cer": 0.1872
+            },
+            "p8_s65_transport": {
+              "ecapa": 0.4028,
+              "campp": 0.2408,
+              "cer": 0.1233
+            },
+            "p8_s65_light": {
+              "ecapa": 0.3742,
+              "campp": 0.1965,
+              "cer": 0.1279
+            }
+          }
+        }
+      },
+      "wave_groups_sha256": {
+        "p8_full,clean_traj,p8_s65,p8_s90_transport,p8_s65_transport": "db31711df86b025e52475d5ef8434149c99b46ac5bc07ae8da4e4e942b6abf6b",
+        "p8_s65_light": "01462532f2299e2addec570818348905b20ddcd51cf7a647d89cbcc8abc5da9b"
+      },
+      "means": {
+        "all": {
+          "p8_full": {
+            "ecapa": 0.4546,
+            "campp": 0.32825,
+            "cer": 0.191033
+          },
+          "clean_traj": {
+            "ecapa": 0.460233,
+            "campp": 0.3405,
+            "cer": 0.15905
+          },
+          "p8_s65": {
+            "ecapa": 0.454183,
+            "campp": 0.317617,
+            "cer": 0.122533
+          },
+          "p8_s90_transport": {
+            "ecapa": 0.5454,
+            "campp": 0.401,
+            "cer": 0.203183
+          },
+          "p8_s65_transport": {
+            "ecapa": 0.544317,
+            "campp": 0.401083,
+            "cer": 0.153733
+          },
+          "p8_s65_light": {
+            "ecapa": 0.51965,
+            "campp": 0.379233,
+            "cer": 0.13775
+          }
+        },
+        "heldout": {
+          "p8_full": {
+            "ecapa": 0.4546,
+            "campp": 0.32825,
+            "cer": 0.191033
+          },
+          "clean_traj": {
+            "ecapa": 0.460233,
+            "campp": 0.3405,
+            "cer": 0.15905
+          },
+          "p8_s65": {
+            "ecapa": 0.454183,
+            "campp": 0.317617,
+            "cer": 0.122533
+          },
+          "p8_s90_transport": {
+            "ecapa": 0.5454,
+            "campp": 0.401,
+            "cer": 0.203183
+          },
+          "p8_s65_transport": {
+            "ecapa": 0.544317,
+            "campp": 0.401083,
+            "cer": 0.153733
+          },
+          "p8_s65_light": {
+            "ecapa": 0.51965,
+            "campp": 0.379233,
+            "cer": 0.13775
+          }
+        }
+      },
+      "paired_95ci_light_minus_p8": {
+        "ecapa": [
+          0.03380999999999997,
+          0.10001666666666663
+        ],
+        "campp": [
+          0.0292,
+          0.07626666666666666
+        ],
+        "cer": [
+          -0.08450000000000002,
+          -0.027399999999999997
+        ]
+      }
+    }
+  },
+  "r1_independent": {
+    "eval_ref_counts": {
+      "ssb0139": 12,
+      "ssb0966": 12,
+      "ssb0578": 12,
+      "ssb1125": 12,
+      "neuvillette": 12,
+      "ascend_spk17": 12
+    },
+    "audio_sha256": "a8deac2891cbc3192cee77fa1d61504961803605768949aa5d2481e894cb8e24",
+    "per_target": {
+      "ssb0139": {
+        "p8_full": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.383717,
+          "ecapa_top1": 19,
+          "campp": 0.428637,
+          "campp_top1": 18
+        },
+        "clean_traj": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.390816,
+          "ecapa_top1": 20,
+          "campp": 0.428963,
+          "campp_top1": 19
+        },
+        "p8_s65": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.381516,
+          "ecapa_top1": 16,
+          "campp": 0.366139,
+          "campp_top1": 11
+        },
+        "p8_s90_transport": {
+          "drop18": 0,
+          "drop24": 3,
+          "ecapa": 0.553979,
+          "ecapa_top1": 20,
+          "campp": 0.548719,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 0,
+          "drop24": 3,
+          "ecapa": 0.565998,
+          "ecapa_top1": 20,
+          "campp": 0.52688,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 0,
+          "drop24": 2,
+          "ecapa": 0.512519,
+          "ecapa_top1": 20,
+          "campp": 0.481616,
+          "campp_top1": 20
+        }
+      },
+      "ssb0966": {
+        "p8_full": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.47002,
+          "ecapa_top1": 20,
+          "campp": 0.456481,
+          "campp_top1": 20
+        },
+        "clean_traj": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.462608,
+          "ecapa_top1": 20,
+          "campp": 0.482042,
+          "campp_top1": 20
+        },
+        "p8_s65": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.506285,
+          "ecapa_top1": 20,
+          "campp": 0.501612,
+          "campp_top1": 20
+        },
+        "p8_s90_transport": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.540646,
+          "ecapa_top1": 20,
+          "campp": 0.482309,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.55703,
+          "ecapa_top1": 20,
+          "campp": 0.51684,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.545105,
+          "ecapa_top1": 20,
+          "campp": 0.519582,
+          "campp_top1": 20
+        }
+      },
+      "ssb0578": {
+        "p8_full": {
+          "drop18": 1,
+          "drop24": 0,
+          "ecapa": 0.336256,
+          "ecapa_top1": 10,
+          "campp": 0.220968,
+          "campp_top1": 18
+        },
+        "clean_traj": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.360535,
+          "ecapa_top1": 13,
+          "campp": 0.253678,
+          "campp_top1": 18
+        },
+        "p8_s65": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.326863,
+          "ecapa_top1": 7,
+          "campp": 0.196583,
+          "campp_top1": 16
+        },
+        "p8_s90_transport": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.391607,
+          "ecapa_top1": 16,
+          "campp": 0.283813,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.385078,
+          "ecapa_top1": 15,
+          "campp": 0.279014,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.367675,
+          "ecapa_top1": 13,
+          "campp": 0.256519,
+          "campp_top1": 20
+        }
+      },
+      "ssb1125": {
+        "p8_full": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.574227,
+          "ecapa_top1": 20,
+          "campp": 0.266666,
+          "campp_top1": 20
+        },
+        "clean_traj": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.547396,
+          "ecapa_top1": 20,
+          "campp": 0.279387,
+          "campp_top1": 20
+        },
+        "p8_s65": {
+          "drop18": 1,
+          "drop24": 0,
+          "ecapa": 0.546902,
+          "ecapa_top1": 20,
+          "campp": 0.24051,
+          "campp_top1": 20
+        },
+        "p8_s90_transport": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.59936,
+          "ecapa_top1": 20,
+          "campp": 0.308253,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.575209,
+          "ecapa_top1": 20,
+          "campp": 0.297719,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.573039,
+          "ecapa_top1": 20,
+          "campp": 0.281655,
+          "campp_top1": 20
+        }
+      },
+      "neuvillette": {
+        "p8_full": {
+          "drop18": 1,
+          "drop24": 1,
+          "ecapa": 0.574655,
+          "ecapa_top1": 20,
+          "campp": 0.42968,
+          "campp_top1": 20
+        },
+        "clean_traj": {
+          "drop18": 13,
+          "drop24": 3,
+          "ecapa": 0.607423,
+          "ecapa_top1": 20,
+          "campp": 0.444658,
+          "campp_top1": 20
+        },
+        "p8_s65": {
+          "drop18": 0,
+          "drop24": 2,
+          "ecapa": 0.609909,
+          "ecapa_top1": 20,
+          "campp": 0.491615,
+          "campp_top1": 20
+        },
+        "p8_s90_transport": {
+          "drop18": 2,
+          "drop24": 2,
+          "ecapa": 0.664221,
+          "ecapa_top1": 20,
+          "campp": 0.484433,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 3,
+          "drop24": 2,
+          "ecapa": 0.676718,
+          "ecapa_top1": 20,
+          "campp": 0.530405,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 3,
+          "drop24": 1,
+          "ecapa": 0.662675,
+          "ecapa_top1": 20,
+          "campp": 0.530028,
+          "campp_top1": 20
+        }
+      },
+      "ascend_spk17": {
+        "p8_full": {
+          "drop18": 1,
+          "drop24": 0,
+          "ecapa": 0.308803,
+          "ecapa_top1": 13,
+          "campp": 0.164037,
+          "campp_top1": 20
+        },
+        "clean_traj": {
+          "drop18": 2,
+          "drop24": 1,
+          "ecapa": 0.299138,
+          "ecapa_top1": 9,
+          "campp": 0.152846,
+          "campp_top1": 20
+        },
+        "p8_s65": {
+          "drop18": 0,
+          "drop24": 1,
+          "ecapa": 0.290964,
+          "ecapa_top1": 5,
+          "campp": 0.094019,
+          "campp_top1": 18
+        },
+        "p8_s90_transport": {
+          "drop18": 1,
+          "drop24": 0,
+          "ecapa": 0.386434,
+          "ecapa_top1": 20,
+          "campp": 0.282888,
+          "campp_top1": 20
+        },
+        "p8_s65_transport": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.371901,
+          "ecapa_top1": 18,
+          "campp": 0.232648,
+          "campp_top1": 20
+        },
+        "p8_s65_light": {
+          "drop18": 0,
+          "drop24": 0,
+          "ecapa": 0.344071,
+          "ecapa_top1": 13,
+          "campp": 0.18792,
+          "campp_top1": 20
+        }
+      }
+    }
+  }
+}

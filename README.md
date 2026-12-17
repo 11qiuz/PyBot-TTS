@@ -1,5 +1,16 @@
 # PyBot-TTS (PyBot-Larynx)
 
+**2026-12-17 · 研究进展**　[三声线与 F5-TTS 对照](docs/similarity_study/README.md) · [清浊交界与频谱变化](docs/timing_study/physical.md) · [研究索引与运行边界](docs/research.md)
+
+首次使用请从下文的 WebUI 和 P8 开始。**R4 至 R5.2 试读和后续研究需要额外的本地资源**，包括同级 `pybot_singer`、声学库和授权参考。GitHub 提供源码、方法和评测结果。原始录音、离线试听包、评分模型及实验缓存保留在研究工作区。
+
+| 研究入口 | 相关资料 |
+|---|---|
+| [普通话 R5.2](run_r52.cmd) | [试读说明](tools/naturalness/cyber_r52/README.md) · [162 句评测](docs/gates/cyber_r52/README.md) · [复现步骤](docs/cyber_r52_handoff_20261215.md) |
+| [普通话 R5.1](run_r5.cmd) 和 [R4](run_r4.cmd) | [R5.1 同文比较](docs/gates/cyber_r5/README.md) · [R4 对照](docs/gates/cyber_r4/README.md) |
+| 纯参数合成 | [历史实验与 C0](docs/c0_dynamics/README.md) · [周期内变化预测](docs/c0_prediction/README.md) · [声源与跨带联动](docs/c0_solver/README.md) |
+| 字音、声线和发声时机 | [W80–W85b](docs/coda_study/README.md) · [SV1–SV9](docs/similarity_study/README.md) · [SV10](docs/timing_study/README.md) |
+
 **零神经网络权重（`0.0 MB` ML 权重）**、纯信号物理与显式声学规则驱动的 **24 kHz** 语音合成与零样本声音克隆引擎。支持 **普通话（`zh`）**、**英语（`en`）**、**中英混读**、**日语（`ja`）**、**韩语（`ko`）**、**情绪演绎与副语言标签**，以及基于物理声道先验的 **Stage P8 / P7 零权重声音克隆**。
 
 > - 架构演进与早期拼接实验回顾：[docs/architecture-and-history.md](docs/architecture-and-history.md)

@@ -12,10 +12,13 @@ import math
 import os
 from pathlib import Path
 import re
+import sys
 import unicodedata
 from typing import Any
 
 CACHE_ROOT = Path(r"D:\ZaWu\PyBotTTS\.cache")
+_DLL_DIR_HANDLES: list[Any] = []
+_REGISTERED_DLL_DIRS: set[Path] = set()
 os.environ.setdefault("HF_HOME", str(CACHE_ROOT / "hf"))
 os.environ.setdefault("TORCH_HOME", str(CACHE_ROOT / "torch"))
 
@@ -27,6 +30,7 @@ import torch
 TARGET_SR = 16000
 ECAPA_SAVEDIR = CACHE_ROOT / "speechbrain" / "ecapa"
 WHISPER_DIR = CACHE_ROOT / "whisper"
+CAMPPLUS_ONNX_PATH = CACHE_ROOT / "campplus" / "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx"
 
 _PUNCT_RE = re.compile(r"[^\w\s]", flags=re.UNICODE)
 _SPACE_RE = re.compile(r"\s+", flags=re.UNICODE)
@@ -148,8 +152,77 @@ def _l2_norm(v: np.ndarray) -> np.ndarray:
     return (v / n) if n > 1e-12 else v
 
 
+def _register_cuda_dll_dirs() -> list[Path]:
+    """Register `nvidia/cublas/bin` & `nvidia/cudnn/bin` DLL directories on Windows."""
+    if os.name != "nt":
+        return []
+    roots = [Path(p) for p in sys.path if p]
+    roots.append(Path(__file__).resolve().parents[2].parent / ".venvs" / "pybot-eval-site")
+    found: list[Path] = []
+    seen: set[Path] = set()
+    cur_path_parts = {os.path.normcase(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p}
+    for root in roots:
+        for sub in ("nvidia/cublas/bin", "nvidia/cudnn/bin"):
+            cand = root / sub
+            if not cand.is_dir():
+                continue
+            res = cand.resolve()
+            if res in seen:
+                continue
+            seen.add(res)
+            found.append(res)
+            if res not in _REGISTERED_DLL_DIRS and hasattr(os, "add_dll_directory"):
+                _DLL_DIR_HANDLES.append(os.add_dll_directory(str(res)))
+                _REGISTERED_DLL_DIRS.add(res)
+            norm_str = os.path.normcase(str(res))
+            if norm_str not in cur_path_parts:
+                os.environ["PATH"] = f"{res}{os.pathsep}{os.environ.get('PATH', '')}"
+                cur_path_parts.add(norm_str)
+    return found
+
+
+class CamPlusPlusEmbedder:
+    """3D-Speaker CAM++ Chinese ONNX speaker embedder (80-bin Kaldi Fbank + CMN)."""
+
+    def __init__(self, onnx_path: Path = CAMPPLUS_ONNX_PATH, *, num_threads: int = 4) -> None:
+        import onnxruntime as ort
+
+        if not Path(onnx_path).is_file():
+            raise FileNotFoundError(
+                f"CAM++ ONNX model not found at {onnx_path}. Run `python -B -m tools.judge.fetch_models --campplus` first."
+            )
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = max(1, int(num_threads))
+        opts.inter_op_num_threads = 1
+        self.onnx_path = Path(onnx_path)
+        self.session = ort.InferenceSession(str(self.onnx_path), sess_options=opts, providers=["CPUExecutionProvider"])
+        self.input_name = self.session.get_inputs()[0].name
+        self.output_name = self.session.get_outputs()[0].name
+
+    def embed(self, wav_16k: np.ndarray) -> np.ndarray:
+        import torchaudio.compliance.kaldi as kaldi
+
+        arr = np.asarray(wav_16k, dtype=np.float32).reshape(-1)
+        if len(arr) < 400:
+            arr = np.pad(arr, (0, 400 - len(arr)))
+        sig = torch.from_numpy(arr).unsqueeze(0)
+        fb = kaldi.fbank(
+            sig,
+            num_mel_bins=80,
+            sample_frequency=TARGET_SR,
+            dither=0.0,
+            window_type="povey",
+            snip_edges=True,
+        )
+        fb = fb - fb.mean(dim=0, keepdim=True)
+        feat = fb.unsqueeze(0).cpu().numpy().astype(np.float32)
+        out = self.session.run([self.output_name], {self.input_name: feat})[0]
+        emb = np.asarray(out, dtype=np.float64).reshape(-1)
+        return _l2_norm(emb)
+
+
 class JudgeModels:
-    def __init__(self, *, load_asr: bool = True) -> None:
+    def __init__(self, *, load_asr: bool = True, sv2: str | None = None) -> None:
         from speechbrain.inference.speaker import EncoderClassifier
         from speechbrain.utils.fetching import LocalStrategy
 
@@ -160,18 +233,62 @@ class JudgeModels:
             run_opts={"device": "cpu"},
         )
         self.ecapa.eval()
-        self.whisper = None
-        if load_asr:
-            from faster_whisper import WhisperModel
+        self.sv2_name = None if not sv2 or sv2 == "none" else str(sv2)
+        self.sv2_model: CamPlusPlusEmbedder | None = None
+        if self.sv2_name == "campplus":
+            self.sv2_model = CamPlusPlusEmbedder()
+        elif self.sv2_name is not None:
+            raise ValueError(f"Unsupported sv2 model: {self.sv2_name!r}")
 
-            self.whisper = WhisperModel(
-                "large-v3-turbo",
-                device="cpu",
-                compute_type="int8",
-                cpu_threads=4,
-                num_workers=6,
-                download_root=str(WHISPER_DIR),
+        self.whisper = None
+        self.whisper_device = "cpu"
+        self.whisper_compute_type = "int8"
+        if load_asr:
+            req_dev = os.environ.get("PYBOT_WHISPER_DEVICE", "auto").strip().lower()
+            if req_dev in ("auto", "cuda"):
+                _register_cuda_dll_dirs()
+                try:
+                    import ctranslate2
+                    from faster_whisper import WhisperModel
+
+                    if ctranslate2.get_cuda_device_count() > 0:
+                        for ct in ("int8_float16", "float16"):
+                            try:
+                                self.whisper = WhisperModel(
+                                    "large-v3-turbo",
+                                    device="cuda",
+                                    compute_type=ct,
+                                    num_workers=2,
+                                    download_root=str(WHISPER_DIR),
+                                )
+                                self.whisper_device = "cuda"
+                                self.whisper_compute_type = ct
+                                break
+                            except Exception as exc:
+                                print(f"[Judge-ASR] Whisper cuda {ct} load failed ({exc}); trying fallback...", flush=True)
+                except Exception as exc:
+                    print(f"[Judge-ASR] CUDA probe skipped ({exc}); using CPU.", flush=True)
+            if self.whisper is None:
+                self.whisper = self._load_whisper_cpu()
+                self.whisper_device = "cpu"
+                self.whisper_compute_type = "int8"
+            print(
+                f"[Judge-ASR] Whisper initialized: device={self.whisper_device} compute_type={self.whisper_compute_type}",
+                flush=True,
             )
+
+    @staticmethod
+    def _load_whisper_cpu():
+        from faster_whisper import WhisperModel
+
+        return WhisperModel(
+            "large-v3-turbo",
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=4,
+            num_workers=6,
+            download_root=str(WHISPER_DIR),
+        )
 
     def embed(self, wav_16k: np.ndarray) -> np.ndarray:
         if len(wav_16k) < 400:
@@ -181,6 +298,11 @@ class JudgeModels:
             emb = self.ecapa.encode_batch(sig).squeeze().cpu().numpy().astype(np.float64)
         return _l2_norm(emb)
 
+    def embed_sv2(self, wav_16k: np.ndarray) -> np.ndarray:
+        if self.sv2_model is None:
+            raise RuntimeError("sv2 embedder was not initialized (pass sv2='campplus').")
+        return self.sv2_model.embed(wav_16k)
+
     def transcribe(self, wav_16k: np.ndarray, lang: str) -> str:
         if self.whisper is None:
             return ""
@@ -189,11 +311,27 @@ class JudgeModels:
             kw["language"] = lang
         if lang == "zh":
             kw["initial_prompt"] = "以下是普通话的句子。"
-        segments, _ = self.whisper.transcribe(wav_16k, **kw)
-        return "".join(seg.text for seg in segments).strip()
+        try:
+            segments, _ = self.whisper.transcribe(wav_16k, **kw)
+            return "".join(seg.text for seg in segments).strip()
+        except RuntimeError as exc:
+            if self.whisper_device != "cuda":
+                raise
+            print(f"[Judge-ASR] CUDA transcribe failed ({exc}); falling back to CPU int8...", flush=True)
+            self.whisper = self._load_whisper_cpu()
+            self.whisper_device = "cpu"
+            self.whisper_compute_type = "int8"
+            segments, _ = self.whisper.transcribe(wav_16k, **kw)
+            return "".join(seg.text for seg in segments).strip()
 
 
-def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> dict[str, Any]:
+def run_judge(
+    manifest_path: Path,
+    out_path: Path,
+    *,
+    no_asr: bool = False,
+    sv2: str | None = None,
+) -> dict[str, Any]:
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     base_dir = manifest_path.parent
     items: list[dict[str, Any]] = list(doc.get("items") or [])
@@ -207,9 +345,11 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
             return cand.resolve()
         return (base_dir / cand).resolve()
 
-    models = JudgeModels(load_asr=not no_asr)
+    models = JudgeModels(load_asr=not no_asr, sv2=sv2)
+    use_sv2 = models.sv2_model is not None
     wav_cache: dict[Path, np.ndarray] = {}
     emb_cache: dict[Path, np.ndarray] = {}
+    sv2_emb_cache: dict[Path, np.ndarray] = {}
     asr_cache: dict[tuple[Path, str], str] = {}
 
     def get_wav(path: Path) -> np.ndarray:
@@ -222,11 +362,18 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
             emb_cache[path] = models.embed(get_wav(path))
         return emb_cache[path]
 
+    def get_sv2_emb(path: Path) -> np.ndarray:
+        if path not in sv2_emb_cache:
+            sv2_emb_cache[path] = models.embed_sv2(get_wav(path))
+        return sv2_emb_cache[path]
+
     ref_paths_by_spk: dict[str, list[Path]] = {}
     for spk, plist in references_raw.items():
         ref_paths_by_spk[spk] = [resolve_path(p) for p in plist]
         for rp in ref_paths_by_spk[spk]:
             get_emb(rp)
+            if use_sv2:
+                get_sv2_emb(rp)
 
     if not no_asr:
         asr_jobs: list[tuple[Path, str]] = []
@@ -265,6 +412,13 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
         else:
             spk_sim = float("nan")
 
+        sv2_sim = float("nan")
+        if use_sv2:
+            item_sv2 = get_sv2_emb(wav_p)
+            if refs:
+                sv2_centroid = _l2_norm(np.mean(np.stack([sv2_emb_cache[rp] for rp in refs], axis=0), axis=0))
+                sv2_sim = float(np.dot(item_sv2, sv2_centroid))
+
         lang = str(item.get("lang", "en"))
         ref_text = str(item.get("text", ""))
         if no_asr or not ref_text.strip():
@@ -279,6 +433,8 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
 
         out_row = dict(item)
         out_row["spk_sim"] = None if not math.isfinite(spk_sim) else round(spk_sim, 6)
+        if use_sv2:
+            out_row["sv2_spk_sim"] = None if not math.isfinite(sv2_sim) else round(sv2_sim, 6)
         out_row["asr_text"] = asr_text
         out_row["asr_metric"] = asr_metric
         out_row["asr_error"] = None if not math.isfinite(asr_err) else round(asr_err, 6)
@@ -340,32 +496,41 @@ def run_judge(manifest_path: Path, out_path: Path, *, no_asr: bool = False) -> d
                 if paired_gc:
                     gap_ci = _bootstrap_ci(paired_gc)
 
-        aggregates.append(
-            {
-                "pipeline": pipe,
-                "speaker": spk,
-                "lang": lang,
-                "kind": kind,
-                "n": len(rows),
-                "spk_sim_mean": round(float(np.mean(sims)), 6) if sims else None,
-                "spk_sim_median": round(float(np.median(sims)), 6) if sims else None,
-                "spk_sim_ci95": [round(x, 6) for x in sim_ci] if sim_ci else None,
-                "asr_metric": rows[0]["asr_metric"] if rows else None,
-                "asr_error_mean": round(float(np.mean(errs)), 6) if errs else None,
-                "asr_error_simp_mean": round(float(np.mean(errs_simp)), 6) if errs_simp else None,
-                "asr_error_ci95": [round(x, 6) for x in err_ci] if err_ci else None,
-                "gap_closure": round(gap_closure, 6) if gap_closure is not None else None,
-                "gap_closure_ci95": [round(x, 6) for x in gap_ci] if gap_ci else None,
-            }
-        )
+        agg_row: dict[str, Any] = {
+            "pipeline": pipe,
+            "speaker": spk,
+            "lang": lang,
+            "kind": kind,
+            "n": len(rows),
+            "spk_sim_mean": round(float(np.mean(sims)), 6) if sims else None,
+            "spk_sim_median": round(float(np.median(sims)), 6) if sims else None,
+            "spk_sim_ci95": [round(x, 6) for x in sim_ci] if sim_ci else None,
+            "asr_metric": rows[0]["asr_metric"] if rows else None,
+            "asr_error_mean": round(float(np.mean(errs)), 6) if errs else None,
+            "asr_error_simp_mean": round(float(np.mean(errs_simp)), 6) if errs_simp else None,
+            "asr_error_ci95": [round(x, 6) for x in err_ci] if err_ci else None,
+            "gap_closure": round(gap_closure, 6) if gap_closure is not None else None,
+            "gap_closure_ci95": [round(x, 6) for x in gap_ci] if gap_ci else None,
+        }
+        if use_sv2:
+            sv2_sims = [float(r["sv2_spk_sim"]) for r in rows if r.get("sv2_spk_sim") is not None]
+            sv2_ci = _bootstrap_ci(sv2_sims)
+            agg_row["sv2_spk_sim_mean"] = round(float(np.mean(sv2_sims)), 6) if sv2_sims else None
+            agg_row["sv2_spk_sim_median"] = round(float(np.median(sv2_sims)), 6) if sv2_sims else None
+            agg_row["sv2_spk_sim_ci95"] = [round(x, 6) for x in sv2_ci] if sv2_ci else None
+        aggregates.append(agg_row)
+
+    models_meta: dict[str, Any] = {
+        "ecapa": "speechbrain/spkrec-ecapa-voxceleb",
+        "asr": None if no_asr else "faster-whisper/large-v3-turbo-int8",
+    }
+    if use_sv2:
+        models_meta["sv2"] = f"campplus:{CAMPPLUS_ONNX_PATH.name}"
 
     result = {
         "schema": 1,
         "manifest": str(manifest_path),
-        "models": {
-            "ecapa": "speechbrain/spkrec-ecapa-voxceleb",
-            "asr": None if no_asr else "faster-whisper/large-v3-turbo-int8",
-        },
+        "models": models_meta,
         "aggregates": aggregates,
         "items": scored_items,
     }
@@ -379,8 +544,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, required=True, help="Input manifest JSON")
     parser.add_argument("--out", type=Path, required=True, help="Output judge JSON")
     parser.add_argument("--no-asr", action="store_true", help="Skip Whisper ASR transcription")
+    parser.add_argument("--sv2", choices=("none", "campplus"), default="none", help="Optional secondary speaker verification model")
     args = parser.parse_args(argv)
-    res = run_judge(args.manifest, args.out, no_asr=bool(args.no_asr))
+    res = run_judge(args.manifest, args.out, no_asr=bool(args.no_asr), sv2=args.sv2)
     print(f"[judge_cli] Scored {len(res['items'])} items across {len(res['aggregates'])} groups -> {args.out}")
     return 0
 

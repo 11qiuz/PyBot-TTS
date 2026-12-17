@@ -1352,7 +1352,12 @@ def _materialize_baseline_refs(out_root: Path) -> dict[str, list[Path]]:
 
     sp_dir = ref_dir / "sparkle"
     sp_dir.mkdir(parents=True, exist_ok=True)
-    sm = read_json(SPARKLE_DIR / "sparkle_manifest.json")
+    manifest_p = SPARKLE_DIR / "sparkle_manifest.json"
+    if not manifest_p.is_file():
+        cached_sp = sorted(sp_dir.glob("*.wav"))
+        if cached_sp:
+            return {"welt": welt_ps, "ssb0073": ssb73_ps, "sparkle": cached_sp[:12]}
+    sm = read_json(manifest_p)
     sp_cache: dict[Path, np.ndarray] = {}
     sparkle_ps: list[Path] = []
     for row in sm["utterances"]:

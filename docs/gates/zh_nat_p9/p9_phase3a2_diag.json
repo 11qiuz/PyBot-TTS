@@ -1,0 +1,1824 @@
+{
+  "schema": "zh-nat-p9-phase3a-diag-v1",
+  "generated_at": "2026-12-11T06:48:01.292838+00:00",
+  "targets": [
+    "welt",
+    "ssb0073",
+    "sparkle",
+    "ssb0005",
+    "ssb0139",
+    "ssb0966",
+    "ssb0578",
+    "ssb1125",
+    "neuvillette",
+    "ascend_spk17"
+  ],
+  "arms": [
+    "A0_L4_base",
+    "B0_L3_base",
+    "B1_L3_cep64",
+    "B3_L3_on_L4_timing",
+    "C1_L4_plus_L3_f0",
+    "C3_L4_plus_L3_env_v",
+    "D1_L3_mel64",
+    "D2_L3_cep128",
+    "D3_L4_plus_L3_v_all",
+    "D4_L4_plus_L3_env_all",
+    "D5_L4_plus_L3_voi_f0",
+    "D6_L4_zero_oracle_f0_cal"
+  ],
+  "summary": {
+    "dev": {
+      "A0_L4_base": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5219,
+        "campplus_mean": 0.4418,
+        "delta_ecapa_vs_A0": 0.0,
+        "delta_cam_vs_A0": 0.0,
+        "recovery_ecapa": 0.0,
+        "recovery_cam": 0.0
+      },
+      "B0_L3_base": {
+        "n_targets": 4,
+        "ecapa_mean": 0.6367,
+        "campplus_mean": 0.6424,
+        "delta_ecapa_vs_A0": 0.1148,
+        "delta_cam_vs_A0": 0.2007,
+        "recovery_ecapa": 1.0,
+        "recovery_cam": 1.0
+      },
+      "B1_L3_cep64": {
+        "n_targets": 4,
+        "ecapa_mean": 0.6071,
+        "campplus_mean": 0.6095,
+        "delta_ecapa_vs_A0": 0.0853,
+        "delta_cam_vs_A0": 0.1677,
+        "recovery_ecapa": 0.7426,
+        "recovery_cam": 0.8357
+      },
+      "B3_L3_on_L4_timing": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5967,
+        "campplus_mean": 0.5691,
+        "delta_ecapa_vs_A0": 0.0748,
+        "delta_cam_vs_A0": 0.1274,
+        "recovery_ecapa": 0.6516,
+        "recovery_cam": 0.6348
+      },
+      "C1_L4_plus_L3_f0": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5194,
+        "campplus_mean": 0.4614,
+        "delta_ecapa_vs_A0": -0.0025,
+        "delta_cam_vs_A0": 0.0197,
+        "recovery_ecapa": -0.0216,
+        "recovery_cam": 0.098
+      },
+      "C3_L4_plus_L3_env_v": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5511,
+        "campplus_mean": 0.488,
+        "delta_ecapa_vs_A0": 0.0292,
+        "delta_cam_vs_A0": 0.0463,
+        "recovery_ecapa": 0.2544,
+        "recovery_cam": 0.2306
+      },
+      "D1_L3_mel64": {
+        "n_targets": 4,
+        "ecapa_mean": 0.6313,
+        "campplus_mean": 0.6356,
+        "delta_ecapa_vs_A0": 0.1095,
+        "delta_cam_vs_A0": 0.1939,
+        "recovery_ecapa": 0.9534,
+        "recovery_cam": 0.9661
+      },
+      "D2_L3_cep128": {
+        "n_targets": 4,
+        "ecapa_mean": 0.6303,
+        "campplus_mean": 0.6388,
+        "delta_ecapa_vs_A0": 0.1085,
+        "delta_cam_vs_A0": 0.197,
+        "recovery_ecapa": 0.9447,
+        "recovery_cam": 0.9817
+      },
+      "D3_L4_plus_L3_v_all": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5689,
+        "campplus_mean": 0.5499,
+        "delta_ecapa_vs_A0": 0.047,
+        "delta_cam_vs_A0": 0.1081,
+        "recovery_ecapa": 0.4096,
+        "recovery_cam": 0.5387
+      },
+      "D4_L4_plus_L3_env_all": {
+        "n_targets": 4,
+        "ecapa_mean": 0.566,
+        "campplus_mean": 0.5042,
+        "delta_ecapa_vs_A0": 0.0441,
+        "delta_cam_vs_A0": 0.0624,
+        "recovery_ecapa": 0.3844,
+        "recovery_cam": 0.311
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5349,
+        "campplus_mean": 0.4635,
+        "delta_ecapa_vs_A0": 0.013,
+        "delta_cam_vs_A0": 0.0217,
+        "recovery_ecapa": 0.113,
+        "recovery_cam": 0.1084
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "n_targets": 4,
+        "ecapa_mean": 0.5251,
+        "campplus_mean": 0.4407,
+        "delta_ecapa_vs_A0": 0.0032,
+        "delta_cam_vs_A0": -0.0011,
+        "recovery_ecapa": 0.0281,
+        "recovery_cam": -0.0052
+      }
+    },
+    "heldout": {
+      "A0_L4_base": {
+        "n_targets": 6,
+        "ecapa_mean": 0.5638,
+        "campplus_mean": 0.4206,
+        "delta_ecapa_vs_A0": 0.0,
+        "delta_cam_vs_A0": 0.0,
+        "recovery_ecapa": 0.0,
+        "recovery_cam": 0.0
+      },
+      "B0_L3_base": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6778,
+        "campplus_mean": 0.638,
+        "delta_ecapa_vs_A0": 0.114,
+        "delta_cam_vs_A0": 0.2174,
+        "recovery_ecapa": 1.0,
+        "recovery_cam": 1.0
+      },
+      "B1_L3_cep64": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6633,
+        "campplus_mean": 0.6115,
+        "delta_ecapa_vs_A0": 0.0994,
+        "delta_cam_vs_A0": 0.1909,
+        "recovery_ecapa": 0.8723,
+        "recovery_cam": 0.8781
+      },
+      "B3_L3_on_L4_timing": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6552,
+        "campplus_mean": 0.5755,
+        "delta_ecapa_vs_A0": 0.0914,
+        "delta_cam_vs_A0": 0.1548,
+        "recovery_ecapa": 0.8017,
+        "recovery_cam": 0.7123
+      },
+      "C1_L4_plus_L3_f0": {
+        "n_targets": 6,
+        "ecapa_mean": 0.5896,
+        "campplus_mean": 0.464,
+        "delta_ecapa_vs_A0": 0.0258,
+        "delta_cam_vs_A0": 0.0434,
+        "recovery_ecapa": 0.2262,
+        "recovery_cam": 0.1997
+      },
+      "C3_L4_plus_L3_env_v": {
+        "n_targets": 6,
+        "ecapa_mean": 0.5935,
+        "campplus_mean": 0.4712,
+        "delta_ecapa_vs_A0": 0.0297,
+        "delta_cam_vs_A0": 0.0506,
+        "recovery_ecapa": 0.2605,
+        "recovery_cam": 0.2328
+      },
+      "D1_L3_mel64": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6755,
+        "campplus_mean": 0.627,
+        "delta_ecapa_vs_A0": 0.1116,
+        "delta_cam_vs_A0": 0.2064,
+        "recovery_ecapa": 0.9795,
+        "recovery_cam": 0.9492
+      },
+      "D2_L3_cep128": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6753,
+        "campplus_mean": 0.6351,
+        "delta_ecapa_vs_A0": 0.1114,
+        "delta_cam_vs_A0": 0.2145,
+        "recovery_ecapa": 0.9776,
+        "recovery_cam": 0.9866
+      },
+      "D3_L4_plus_L3_v_all": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6391,
+        "campplus_mean": 0.5624,
+        "delta_ecapa_vs_A0": 0.0752,
+        "delta_cam_vs_A0": 0.1418,
+        "recovery_ecapa": 0.6603,
+        "recovery_cam": 0.6521
+      },
+      "D4_L4_plus_L3_env_all": {
+        "n_targets": 6,
+        "ecapa_mean": 0.6078,
+        "campplus_mean": 0.4878,
+        "delta_ecapa_vs_A0": 0.0439,
+        "delta_cam_vs_A0": 0.0672,
+        "recovery_ecapa": 0.3853,
+        "recovery_cam": 0.309
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "n_targets": 6,
+        "ecapa_mean": 0.5953,
+        "campplus_mean": 0.464,
+        "delta_ecapa_vs_A0": 0.0315,
+        "delta_cam_vs_A0": 0.0434,
+        "recovery_ecapa": 0.2763,
+        "recovery_cam": 0.1997
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "n_targets": 6,
+        "ecapa_mean": 0.5606,
+        "campplus_mean": 0.4055,
+        "delta_ecapa_vs_A0": -0.0032,
+        "delta_cam_vs_A0": -0.0151,
+        "recovery_ecapa": -0.0282,
+        "recovery_cam": -0.0694
+      }
+    },
+    "all": {
+      "A0_L4_base": {
+        "n_targets": 10,
+        "ecapa_mean": 0.5471,
+        "campplus_mean": 0.4291,
+        "delta_ecapa_vs_A0": 0.0,
+        "delta_cam_vs_A0": 0.0,
+        "recovery_ecapa": 0.0,
+        "recovery_cam": 0.0
+      },
+      "B0_L3_base": {
+        "n_targets": 10,
+        "ecapa_mean": 0.6613,
+        "campplus_mean": 0.6398,
+        "delta_ecapa_vs_A0": 0.1143,
+        "delta_cam_vs_A0": 0.2107,
+        "recovery_ecapa": 1.0,
+        "recovery_cam": 1.0
+      },
+      "B1_L3_cep64": {
+        "n_targets": 10,
+        "ecapa_mean": 0.6408,
+        "campplus_mean": 0.6107,
+        "delta_ecapa_vs_A0": 0.0938,
+        "delta_cam_vs_A0": 0.1816,
+        "recovery_ecapa": 0.8202,
+        "recovery_cam": 0.8619
+      },
+      "B3_L3_on_L4_timing": {
+        "n_targets": 10,
+        "ecapa_mean": 0.6318,
+        "campplus_mean": 0.5729,
+        "delta_ecapa_vs_A0": 0.0847,
+        "delta_cam_vs_A0": 0.1439,
+        "recovery_ecapa": 0.7414,
+        "recovery_cam": 0.6828
+      },
+      "C1_L4_plus_L3_f0": {
+        "n_targets": 10,
+        "ecapa_mean": 0.5615,
+        "campplus_mean": 0.463,
+        "delta_ecapa_vs_A0": 0.0145,
+        "delta_cam_vs_A0": 0.0339,
+        "recovery_ecapa": 0.1267,
+        "recovery_cam": 0.161
+      },
+      "C3_L4_plus_L3_env_v": {
+        "n_targets": 10,
+        "ecapa_mean": 0.5765,
+        "campplus_mean": 0.4779,
+        "delta_ecapa_vs_A0": 0.0295,
+        "delta_cam_vs_A0": 0.0489,
+        "recovery_ecapa": 0.258,
+        "recovery_cam": 0.2319
+      },
+      "D1_L3_mel64": {
+        "n_targets": 10,
+        "ecapa_mean": 0.6578,
+        "campplus_mean": 0.6304,
+        "delta_ecapa_vs_A0": 0.1108,
+        "delta_cam_vs_A0": 0.2014,
+        "recovery_ecapa": 0.969,
+        "recovery_cam": 0.9557
+      },
+      "D2_L3_cep128": {
+        "n_targets": 10,
+        "ecapa_mean": 0.6573,
+        "campplus_mean": 0.6366,
+        "delta_ecapa_vs_A0": 0.1102,
+        "delta_cam_vs_A0": 0.2075,
+        "recovery_ecapa": 0.9644,
+        "recovery_cam": 0.9847
+      },
+      "D3_L4_plus_L3_v_all": {
+        "n_targets": 10,
+        "ecapa_mean": 0.611,
+        "campplus_mean": 0.5574,
+        "delta_ecapa_vs_A0": 0.064,
+        "delta_cam_vs_A0": 0.1283,
+        "recovery_ecapa": 0.5596,
+        "recovery_cam": 0.6089
+      },
+      "D4_L4_plus_L3_env_all": {
+        "n_targets": 10,
+        "ecapa_mean": 0.591,
+        "campplus_mean": 0.4943,
+        "delta_ecapa_vs_A0": 0.044,
+        "delta_cam_vs_A0": 0.0653,
+        "recovery_ecapa": 0.385,
+        "recovery_cam": 0.3098
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "n_targets": 10,
+        "ecapa_mean": 0.5711,
+        "campplus_mean": 0.4638,
+        "delta_ecapa_vs_A0": 0.0241,
+        "delta_cam_vs_A0": 0.0348,
+        "recovery_ecapa": 0.2107,
+        "recovery_cam": 0.1649
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "n_targets": 10,
+        "ecapa_mean": 0.5464,
+        "campplus_mean": 0.4196,
+        "delta_ecapa_vs_A0": -0.0006,
+        "delta_cam_vs_A0": -0.0095,
+        "recovery_ecapa": -0.0056,
+        "recovery_cam": -0.0449
+      }
+    }
+  },
+  "per_target": {
+    "welt": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.4889,
+        "ecapa_ci95": [
+          0.4651,
+          0.5152
+        ],
+        "campplus_mean": 0.5144,
+        "campplus_ci95": [
+          0.4767,
+          0.5557
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.6264,
+        "ecapa_ci95": [
+          0.5886,
+          0.6563
+        ],
+        "campplus_mean": 0.7123,
+        "campplus_ci95": [
+          0.6748,
+          0.7457
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.58,
+        "ecapa_ci95": [
+          0.5421,
+          0.616
+        ],
+        "campplus_mean": 0.6667,
+        "campplus_ci95": [
+          0.6352,
+          0.6988
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.5551,
+        "ecapa_ci95": [
+          0.499,
+          0.602
+        ],
+        "campplus_mean": 0.6049,
+        "campplus_ci95": [
+          0.5559,
+          0.644
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.4839,
+        "ecapa_ci95": [
+          0.4635,
+          0.5051
+        ],
+        "campplus_mean": 0.5338,
+        "campplus_ci95": [
+          0.4998,
+          0.5719
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.5289,
+        "ecapa_ci95": [
+          0.4892,
+          0.5577
+        ],
+        "campplus_mean": 0.5437,
+        "campplus_ci95": [
+          0.504,
+          0.5868
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.6233,
+        "ecapa_ci95": [
+          0.5865,
+          0.653
+        ],
+        "campplus_mean": 0.706,
+        "campplus_ci95": [
+          0.67,
+          0.739
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.6187,
+        "ecapa_ci95": [
+          0.5809,
+          0.6485
+        ],
+        "campplus_mean": 0.7065,
+        "campplus_ci95": [
+          0.668,
+          0.7398
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.5515,
+        "ecapa_ci95": [
+          0.5134,
+          0.5871
+        ],
+        "campplus_mean": 0.5888,
+        "campplus_ci95": [
+          0.5567,
+          0.6194
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.5264,
+        "ecapa_ci95": [
+          0.4691,
+          0.5696
+        ],
+        "campplus_mean": 0.5763,
+        "campplus_ci95": [
+          0.5218,
+          0.624
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.5344,
+        "ecapa_ci95": [
+          0.5156,
+          0.5544
+        ],
+        "campplus_mean": 0.5317,
+        "campplus_ci95": [
+          0.5006,
+          0.5627
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.499,
+        "ecapa_ci95": [
+          0.48,
+          0.5208
+        ],
+        "campplus_mean": 0.5262,
+        "campplus_ci95": [
+          0.4892,
+          0.564
+        ]
+      }
+    },
+    "ssb0073": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.3816,
+        "ecapa_ci95": [
+          0.3465,
+          0.4191
+        ],
+        "campplus_mean": 0.406,
+        "campplus_ci95": [
+          0.3681,
+          0.4405
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.5859,
+        "ecapa_ci95": [
+          0.5403,
+          0.6315
+        ],
+        "campplus_mean": 0.6575,
+        "campplus_ci95": [
+          0.6141,
+          0.6967
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.5225,
+        "ecapa_ci95": [
+          0.4754,
+          0.5709
+        ],
+        "campplus_mean": 0.5815,
+        "campplus_ci95": [
+          0.5525,
+          0.6096
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.5097,
+        "ecapa_ci95": [
+          0.4711,
+          0.5479
+        ],
+        "campplus_mean": 0.5798,
+        "campplus_ci95": [
+          0.5327,
+          0.6251
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.3671,
+        "ecapa_ci95": [
+          0.3363,
+          0.3998
+        ],
+        "campplus_mean": 0.3995,
+        "campplus_ci95": [
+          0.3704,
+          0.4282
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.465,
+        "ecapa_ci95": [
+          0.4259,
+          0.5026
+        ],
+        "campplus_mean": 0.5137,
+        "campplus_ci95": [
+          0.4849,
+          0.5436
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.5692,
+        "ecapa_ci95": [
+          0.5233,
+          0.6146
+        ],
+        "campplus_mean": 0.6413,
+        "campplus_ci95": [
+          0.6019,
+          0.6766
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.5747,
+        "ecapa_ci95": [
+          0.5286,
+          0.6211
+        ],
+        "campplus_mean": 0.6493,
+        "campplus_ci95": [
+          0.6059,
+          0.6878
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.5009,
+        "ecapa_ci95": [
+          0.4593,
+          0.5381
+        ],
+        "campplus_mean": 0.5714,
+        "campplus_ci95": [
+          0.534,
+          0.6035
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.469,
+        "ecapa_ci95": [
+          0.4262,
+          0.5127
+        ],
+        "campplus_mean": 0.5158,
+        "campplus_ci95": [
+          0.4895,
+          0.5422
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.3602,
+        "ecapa_ci95": [
+          0.328,
+          0.3935
+        ],
+        "campplus_mean": 0.3941,
+        "campplus_ci95": [
+          0.3526,
+          0.4342
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.382,
+        "ecapa_ci95": [
+          0.3494,
+          0.4172
+        ],
+        "campplus_mean": 0.405,
+        "campplus_ci95": [
+          0.3738,
+          0.4338
+        ]
+      }
+    },
+    "sparkle": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.5909,
+        "ecapa_ci95": [
+          0.5626,
+          0.6173
+        ],
+        "campplus_mean": 0.4965,
+        "campplus_ci95": [
+          0.4709,
+          0.5232
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.5743,
+        "ecapa_ci95": [
+          0.5213,
+          0.6342
+        ],
+        "campplus_mean": 0.5635,
+        "campplus_ci95": [
+          0.5202,
+          0.6078
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.5784,
+        "ecapa_ci95": [
+          0.5237,
+          0.6376
+        ],
+        "campplus_mean": 0.5633,
+        "campplus_ci95": [
+          0.5226,
+          0.6063
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.5788,
+        "ecapa_ci95": [
+          0.5374,
+          0.6249
+        ],
+        "campplus_mean": 0.5589,
+        "campplus_ci95": [
+          0.5088,
+          0.6081
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.5695,
+        "ecapa_ci95": [
+          0.5276,
+          0.613
+        ],
+        "campplus_mean": 0.5017,
+        "campplus_ci95": [
+          0.4763,
+          0.5264
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.5651,
+        "ecapa_ci95": [
+          0.5076,
+          0.62
+        ],
+        "campplus_mean": 0.5042,
+        "campplus_ci95": [
+          0.4578,
+          0.5519
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.5754,
+        "ecapa_ci95": [
+          0.5184,
+          0.6383
+        ],
+        "campplus_mean": 0.565,
+        "campplus_ci95": [
+          0.5188,
+          0.6126
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.5742,
+        "ecapa_ci95": [
+          0.5193,
+          0.6346
+        ],
+        "campplus_mean": 0.5638,
+        "campplus_ci95": [
+          0.5233,
+          0.6059
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.5314,
+        "ecapa_ci95": [
+          0.4602,
+          0.6062
+        ],
+        "campplus_mean": 0.5418,
+        "campplus_ci95": [
+          0.4909,
+          0.5964
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.6058,
+        "ecapa_ci95": [
+          0.558,
+          0.6532
+        ],
+        "campplus_mean": 0.5229,
+        "campplus_ci95": [
+          0.4737,
+          0.5718
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.5705,
+        "ecapa_ci95": [
+          0.5236,
+          0.6173
+        ],
+        "campplus_mean": 0.5039,
+        "campplus_ci95": [
+          0.4765,
+          0.5304
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.5954,
+        "ecapa_ci95": [
+          0.5612,
+          0.626
+        ],
+        "campplus_mean": 0.464,
+        "campplus_ci95": [
+          0.438,
+          0.4898
+        ]
+      }
+    },
+    "ssb0005": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.6261,
+        "ecapa_ci95": [
+          0.6082,
+          0.6467
+        ],
+        "campplus_mean": 0.3501,
+        "campplus_ci95": [
+          0.3197,
+          0.3802
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.7601,
+        "ecapa_ci95": [
+          0.7247,
+          0.79
+        ],
+        "campplus_mean": 0.6365,
+        "campplus_ci95": [
+          0.5947,
+          0.6779
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.7476,
+        "ecapa_ci95": [
+          0.709,
+          0.7797
+        ],
+        "campplus_mean": 0.6264,
+        "campplus_ci95": [
+          0.5882,
+          0.6642
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.7431,
+        "ecapa_ci95": [
+          0.7198,
+          0.7655
+        ],
+        "campplus_mean": 0.533,
+        "campplus_ci95": [
+          0.5126,
+          0.5547
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.6571,
+        "ecapa_ci95": [
+          0.6367,
+          0.6803
+        ],
+        "campplus_mean": 0.4107,
+        "campplus_ci95": [
+          0.395,
+          0.4273
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.6453,
+        "ecapa_ci95": [
+          0.6197,
+          0.6693
+        ],
+        "campplus_mean": 0.3905,
+        "campplus_ci95": [
+          0.3596,
+          0.4225
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.7574,
+        "ecapa_ci95": [
+          0.7199,
+          0.7881
+        ],
+        "campplus_mean": 0.6303,
+        "campplus_ci95": [
+          0.5902,
+          0.6705
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.7537,
+        "ecapa_ci95": [
+          0.7154,
+          0.7841
+        ],
+        "campplus_mean": 0.6355,
+        "campplus_ci95": [
+          0.5937,
+          0.6768
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.6918,
+        "ecapa_ci95": [
+          0.6617,
+          0.7221
+        ],
+        "campplus_mean": 0.4975,
+        "campplus_ci95": [
+          0.4788,
+          0.5186
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.6628,
+        "ecapa_ci95": [
+          0.644,
+          0.6768
+        ],
+        "campplus_mean": 0.4017,
+        "campplus_ci95": [
+          0.3632,
+          0.437
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.6743,
+        "ecapa_ci95": [
+          0.6534,
+          0.6968
+        ],
+        "campplus_mean": 0.4243,
+        "campplus_ci95": [
+          0.4085,
+          0.4405
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.624,
+        "ecapa_ci95": [
+          0.6057,
+          0.6424
+        ],
+        "campplus_mean": 0.3676,
+        "campplus_ci95": [
+          0.3495,
+          0.3866
+        ]
+      }
+    },
+    "ssb0139": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.6953,
+        "ecapa_ci95": [
+          0.6725,
+          0.7186
+        ],
+        "campplus_mean": 0.6053,
+        "campplus_ci95": [
+          0.5675,
+          0.645
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.7814,
+        "ecapa_ci95": [
+          0.7511,
+          0.8129
+        ],
+        "campplus_mean": 0.8015,
+        "campplus_ci95": [
+          0.7722,
+          0.8232
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.7503,
+        "ecapa_ci95": [
+          0.7185,
+          0.7808
+        ],
+        "campplus_mean": 0.728,
+        "campplus_ci95": [
+          0.6961,
+          0.7525
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.7591,
+        "ecapa_ci95": [
+          0.7325,
+          0.7867
+        ],
+        "campplus_mean": 0.7465,
+        "campplus_ci95": [
+          0.7229,
+          0.7688
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.6899,
+        "ecapa_ci95": [
+          0.6651,
+          0.712
+        ],
+        "campplus_mean": 0.6125,
+        "campplus_ci95": [
+          0.5799,
+          0.6429
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.734,
+        "ecapa_ci95": [
+          0.7154,
+          0.7546
+        ],
+        "campplus_mean": 0.6794,
+        "campplus_ci95": [
+          0.6498,
+          0.7089
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.7794,
+        "ecapa_ci95": [
+          0.7497,
+          0.8103
+        ],
+        "campplus_mean": 0.782,
+        "campplus_ci95": [
+          0.7495,
+          0.8074
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.7788,
+        "ecapa_ci95": [
+          0.7478,
+          0.8102
+        ],
+        "campplus_mean": 0.7952,
+        "campplus_ci95": [
+          0.7657,
+          0.8166
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.7459,
+        "ecapa_ci95": [
+          0.7249,
+          0.7674
+        ],
+        "campplus_mean": 0.717,
+        "campplus_ci95": [
+          0.6919,
+          0.7418
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.7459,
+        "ecapa_ci95": [
+          0.7251,
+          0.7686
+        ],
+        "campplus_mean": 0.6948,
+        "campplus_ci95": [
+          0.6649,
+          0.7233
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.6839,
+        "ecapa_ci95": [
+          0.6539,
+          0.7116
+        ],
+        "campplus_mean": 0.5993,
+        "campplus_ci95": [
+          0.5609,
+          0.6373
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.6907,
+        "ecapa_ci95": [
+          0.6657,
+          0.7127
+        ],
+        "campplus_mean": 0.5854,
+        "campplus_ci95": [
+          0.5443,
+          0.6256
+        ]
+      }
+    },
+    "ssb0966": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.5178,
+        "ecapa_ci95": [
+          0.4938,
+          0.5388
+        ],
+        "campplus_mean": 0.4254,
+        "campplus_ci95": [
+          0.3843,
+          0.4641
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.599,
+        "ecapa_ci95": [
+          0.5632,
+          0.6379
+        ],
+        "campplus_mean": 0.6143,
+        "campplus_ci95": [
+          0.5715,
+          0.6574
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.5714,
+        "ecapa_ci95": [
+          0.5341,
+          0.6113
+        ],
+        "campplus_mean": 0.5685,
+        "campplus_ci95": [
+          0.5289,
+          0.6103
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.5749,
+        "ecapa_ci95": [
+          0.5271,
+          0.6266
+        ],
+        "campplus_mean": 0.5319,
+        "campplus_ci95": [
+          0.4835,
+          0.5818
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.5149,
+        "ecapa_ci95": [
+          0.4925,
+          0.5351
+        ],
+        "campplus_mean": 0.4308,
+        "campplus_ci95": [
+          0.3981,
+          0.4637
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.57,
+        "ecapa_ci95": [
+          0.5402,
+          0.6029
+        ],
+        "campplus_mean": 0.5091,
+        "campplus_ci95": [
+          0.4628,
+          0.55
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.5917,
+        "ecapa_ci95": [
+          0.555,
+          0.6308
+        ],
+        "campplus_mean": 0.6004,
+        "campplus_ci95": [
+          0.5569,
+          0.6443
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.5905,
+        "ecapa_ci95": [
+          0.5534,
+          0.6304
+        ],
+        "campplus_mean": 0.6025,
+        "campplus_ci95": [
+          0.5596,
+          0.6465
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.5835,
+        "ecapa_ci95": [
+          0.5475,
+          0.6222
+        ],
+        "campplus_mean": 0.5659,
+        "campplus_ci95": [
+          0.5333,
+          0.6002
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.5798,
+        "ecapa_ci95": [
+          0.536,
+          0.6251
+        ],
+        "campplus_mean": 0.4888,
+        "campplus_ci95": [
+          0.4359,
+          0.5386
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.5276,
+        "ecapa_ci95": [
+          0.5006,
+          0.5528
+        ],
+        "campplus_mean": 0.4339,
+        "campplus_ci95": [
+          0.3997,
+          0.468
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.5252,
+        "ecapa_ci95": [
+          0.4925,
+          0.551
+        ],
+        "campplus_mean": 0.4031,
+        "campplus_ci95": [
+          0.3602,
+          0.441
+        ]
+      }
+    },
+    "ssb0578": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.5248,
+        "ecapa_ci95": [
+          0.496,
+          0.5527
+        ],
+        "campplus_mean": 0.3124,
+        "campplus_ci95": [
+          0.2857,
+          0.336
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.6991,
+        "ecapa_ci95": [
+          0.6582,
+          0.7345
+        ],
+        "campplus_mean": 0.5685,
+        "campplus_ci95": [
+          0.5439,
+          0.5929
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.6943,
+        "ecapa_ci95": [
+          0.6593,
+          0.7262
+        ],
+        "campplus_mean": 0.5594,
+        "campplus_ci95": [
+          0.5352,
+          0.5846
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.6614,
+        "ecapa_ci95": [
+          0.6272,
+          0.6907
+        ],
+        "campplus_mean": 0.5211,
+        "campplus_ci95": [
+          0.4932,
+          0.547
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.5862,
+        "ecapa_ci95": [
+          0.5605,
+          0.6121
+        ],
+        "campplus_mean": 0.4066,
+        "campplus_ci95": [
+          0.3808,
+          0.4333
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.5679,
+        "ecapa_ci95": [
+          0.5363,
+          0.5968
+        ],
+        "campplus_mean": 0.3313,
+        "campplus_ci95": [
+          0.3058,
+          0.3558
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.6969,
+        "ecapa_ci95": [
+          0.6586,
+          0.73
+        ],
+        "campplus_mean": 0.5595,
+        "campplus_ci95": [
+          0.533,
+          0.5852
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.697,
+        "ecapa_ci95": [
+          0.6564,
+          0.7321
+        ],
+        "campplus_mean": 0.5664,
+        "campplus_ci95": [
+          0.5408,
+          0.5918
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.6597,
+        "ecapa_ci95": [
+          0.636,
+          0.6821
+        ],
+        "campplus_mean": 0.4959,
+        "campplus_ci95": [
+          0.4705,
+          0.5198
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.5665,
+        "ecapa_ci95": [
+          0.5314,
+          0.5934
+        ],
+        "campplus_mean": 0.3659,
+        "campplus_ci95": [
+          0.334,
+          0.3957
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.5898,
+        "ecapa_ci95": [
+          0.5698,
+          0.6121
+        ],
+        "campplus_mean": 0.4116,
+        "campplus_ci95": [
+          0.3993,
+          0.4248
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.507,
+        "ecapa_ci95": [
+          0.4706,
+          0.5422
+        ],
+        "campplus_mean": 0.2964,
+        "campplus_ci95": [
+          0.274,
+          0.3191
+        ]
+      }
+    },
+    "ssb1125": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.5958,
+        "ecapa_ci95": [
+          0.5776,
+          0.6125
+        ],
+        "campplus_mean": 0.3654,
+        "campplus_ci95": [
+          0.3334,
+          0.3927
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.7037,
+        "ecapa_ci95": [
+          0.6638,
+          0.7404
+        ],
+        "campplus_mean": 0.5413,
+        "campplus_ci95": [
+          0.5107,
+          0.5691
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.6947,
+        "ecapa_ci95": [
+          0.6551,
+          0.7297
+        ],
+        "campplus_mean": 0.5374,
+        "campplus_ci95": [
+          0.51,
+          0.5613
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.6733,
+        "ecapa_ci95": [
+          0.6451,
+          0.7016
+        ],
+        "campplus_mean": 0.5073,
+        "campplus_ci95": [
+          0.4728,
+          0.5375
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.627,
+        "ecapa_ci95": [
+          0.6074,
+          0.646
+        ],
+        "campplus_mean": 0.4313,
+        "campplus_ci95": [
+          0.4106,
+          0.4529
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.6148,
+        "ecapa_ci95": [
+          0.5833,
+          0.6448
+        ],
+        "campplus_mean": 0.3736,
+        "campplus_ci95": [
+          0.3299,
+          0.4104
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.7031,
+        "ecapa_ci95": [
+          0.6633,
+          0.7388
+        ],
+        "campplus_mean": 0.5398,
+        "campplus_ci95": [
+          0.51,
+          0.5663
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.7033,
+        "ecapa_ci95": [
+          0.6633,
+          0.7387
+        ],
+        "campplus_mean": 0.5443,
+        "campplus_ci95": [
+          0.515,
+          0.571
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.653,
+        "ecapa_ci95": [
+          0.6201,
+          0.6823
+        ],
+        "campplus_mean": 0.4992,
+        "campplus_ci95": [
+          0.4704,
+          0.523
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.6101,
+        "ecapa_ci95": [
+          0.5752,
+          0.6439
+        ],
+        "campplus_mean": 0.3834,
+        "campplus_ci95": [
+          0.322,
+          0.4353
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.6124,
+        "ecapa_ci95": [
+          0.5908,
+          0.6322
+        ],
+        "campplus_mean": 0.4191,
+        "campplus_ci95": [
+          0.4012,
+          0.4363
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.5806,
+        "ecapa_ci95": [
+          0.5593,
+          0.601
+        ],
+        "campplus_mean": 0.3374,
+        "campplus_ci95": [
+          0.316,
+          0.3574
+        ]
+      }
+    },
+    "neuvillette": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.6115,
+        "ecapa_ci95": [
+          0.593,
+          0.6275
+        ],
+        "campplus_mean": 0.5338,
+        "campplus_ci95": [
+          0.4963,
+          0.5702
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.7166,
+        "ecapa_ci95": [
+          0.6682,
+          0.7569
+        ],
+        "campplus_mean": 0.7352,
+        "campplus_ci95": [
+          0.698,
+          0.7717
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.7107,
+        "ecapa_ci95": [
+          0.6646,
+          0.7477
+        ],
+        "campplus_mean": 0.7025,
+        "campplus_ci95": [
+          0.6646,
+          0.7417
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.6807,
+        "ecapa_ci95": [
+          0.6284,
+          0.7258
+        ],
+        "campplus_mean": 0.6098,
+        "campplus_ci95": [
+          0.5653,
+          0.6533
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.6252,
+        "ecapa_ci95": [
+          0.603,
+          0.648
+        ],
+        "campplus_mean": 0.5433,
+        "campplus_ci95": [
+          0.5066,
+          0.5759
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.6213,
+        "ecapa_ci95": [
+          0.5865,
+          0.6511
+        ],
+        "campplus_mean": 0.5554,
+        "campplus_ci95": [
+          0.5108,
+          0.5993
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.7145,
+        "ecapa_ci95": [
+          0.6655,
+          0.7559
+        ],
+        "campplus_mean": 0.7234,
+        "campplus_ci95": [
+          0.6875,
+          0.7609
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.7151,
+        "ecapa_ci95": [
+          0.6646,
+          0.7562
+        ],
+        "campplus_mean": 0.7304,
+        "campplus_ci95": [
+          0.6934,
+          0.7676
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.6473,
+        "ecapa_ci95": [
+          0.6016,
+          0.6866
+        ],
+        "campplus_mean": 0.5646,
+        "campplus_ci95": [
+          0.5083,
+          0.619
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.6479,
+        "ecapa_ci95": [
+          0.6027,
+          0.6846
+        ],
+        "campplus_mean": 0.5857,
+        "campplus_ci95": [
+          0.5418,
+          0.6282
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.6517,
+        "ecapa_ci95": [
+          0.6296,
+          0.6731
+        ],
+        "campplus_mean": 0.5532,
+        "campplus_ci95": [
+          0.5075,
+          0.5951
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.6214,
+        "ecapa_ci95": [
+          0.6019,
+          0.6397
+        ],
+        "campplus_mean": 0.5443,
+        "campplus_ci95": [
+          0.4958,
+          0.5872
+        ]
+      }
+    },
+    "ascend_spk17": {
+      "A0_L4_base": {
+        "ecapa_mean": 0.4378,
+        "ecapa_ci95": [
+          0.3966,
+          0.4756
+        ],
+        "campplus_mean": 0.2813,
+        "campplus_ci95": [
+          0.2416,
+          0.321
+        ]
+      },
+      "B0_L3_base": {
+        "ecapa_mean": 0.567,
+        "ecapa_ci95": [
+          0.5401,
+          0.5931
+        ],
+        "campplus_mean": 0.5672,
+        "campplus_ci95": [
+          0.5303,
+          0.6094
+        ]
+      },
+      "B1_L3_cep64": {
+        "ecapa_mean": 0.5581,
+        "ecapa_ci95": [
+          0.5318,
+          0.5838
+        ],
+        "campplus_mean": 0.5732,
+        "campplus_ci95": [
+          0.5324,
+          0.6162
+        ]
+      },
+      "B3_L3_on_L4_timing": {
+        "ecapa_mean": 0.5818,
+        "ecapa_ci95": [
+          0.552,
+          0.6093
+        ],
+        "campplus_mean": 0.5361,
+        "campplus_ci95": [
+          0.5012,
+          0.5725
+        ]
+      },
+      "C1_L4_plus_L3_f0": {
+        "ecapa_mean": 0.4945,
+        "ecapa_ci95": [
+          0.4407,
+          0.5436
+        ],
+        "campplus_mean": 0.3596,
+        "campplus_ci95": [
+          0.3284,
+          0.3866
+        ]
+      },
+      "C3_L4_plus_L3_env_v": {
+        "ecapa_mean": 0.4531,
+        "ecapa_ci95": [
+          0.4178,
+          0.4835
+        ],
+        "campplus_mean": 0.3784,
+        "campplus_ci95": [
+          0.3561,
+          0.4008
+        ]
+      },
+      "D1_L3_mel64": {
+        "ecapa_mean": 0.5672,
+        "ecapa_ci95": [
+          0.5412,
+          0.5937
+        ],
+        "campplus_mean": 0.5567,
+        "campplus_ci95": [
+          0.5184,
+          0.6003
+        ]
+      },
+      "D2_L3_cep128": {
+        "ecapa_mean": 0.5668,
+        "ecapa_ci95": [
+          0.5403,
+          0.5924
+        ],
+        "campplus_mean": 0.5717,
+        "campplus_ci95": [
+          0.5342,
+          0.6134
+        ]
+      },
+      "D3_L4_plus_L3_v_all": {
+        "ecapa_mean": 0.5451,
+        "ecapa_ci95": [
+          0.5153,
+          0.5707
+        ],
+        "campplus_mean": 0.5316,
+        "campplus_ci95": [
+          0.501,
+          0.5608
+        ]
+      },
+      "D4_L4_plus_L3_env_all": {
+        "ecapa_mean": 0.4963,
+        "ecapa_ci95": [
+          0.4752,
+          0.5165
+        ],
+        "campplus_mean": 0.4081,
+        "campplus_ci95": [
+          0.3747,
+          0.44
+        ]
+      },
+      "D5_L4_plus_L3_voi_f0": {
+        "ecapa_mean": 0.5065,
+        "ecapa_ci95": [
+          0.4559,
+          0.5501
+        ],
+        "campplus_mean": 0.367,
+        "campplus_ci95": [
+          0.3345,
+          0.3929
+        ]
+      },
+      "D6_L4_zero_oracle_f0_cal": {
+        "ecapa_mean": 0.4388,
+        "ecapa_ci95": [
+          0.4068,
+          0.4693
+        ],
+        "campplus_mean": 0.2665,
+        "campplus_ci95": [
+          0.2256,
+          0.3061
+        ]
+      }
+    }
+  }
+}

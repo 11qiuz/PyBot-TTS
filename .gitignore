@@ -37,14 +37,8 @@ legacy/exp_v8_data/corpus/
 legacy/pybot_tts_v2_recorded/bank/
 legacy/pybot_tts_v2_recorded/source/
 
-# Generated audition WAV samples & binary/HTML artifacts (text/JSON gate reports stay allowlisted via docs/gates/)
-**/samples/**/*.wav
-**/samples/**/*.mp3
-**/samples/**/*.html
-**/samples/**/*.npz
-**/samples/**/*.pkl
-**/samples/**/*.png
-**/samples/**/*.zip
+# Generated audition samples & scratch experiment dumps (tracked gate reports live in docs/gates/)
+**/samples/
 **/samples_*/
 **/*.wav
 **/*.mp3
@@ -76,3 +70,69 @@ legacy/**/README.md
 legacy/**/results*.json
 legacy/**/test_*.py
 legacy/exp_v12_prosody/gmm_alignments_v12.json
+
+# Local tools, portable listening bundles and speech materials
+/.cache/
+/.venvs/
+/Downloads/
+.ruff_cache/
+*.flac
+*.ogg
+*.m4a
+*.mp4
+*.webm
+*.part
+.env
+.env.*
+!.env.example
+
+# The historical P9 runtime imports these source modules directly.
+# Keep its acoustic banks, working files and generated listening sets local.
+!/exp_20_pybot_larynx/samples/
+/exp_20_pybot_larynx/samples/*
+!/exp_20_pybot_larynx/samples/zh_nat_p9/
+/exp_20_pybot_larynx/samples/zh_nat_p9/*
+!/exp_20_pybot_larynx/samples/zh_nat_p9/trajectory/
+/exp_20_pybot_larynx/samples/zh_nat_p9/trajectory/*
+!/exp_20_pybot_larynx/samples/zh_nat_p9/trajectory/exp*.py
+!/exp_20_pybot_larynx/samples/zh_nat_p9/trajectory/probe2.py
+
+# Historical workstation notes and sealed research folders contain local
+# reference paths, listening transcripts and answer keys. See docs/research.md.
+/docs/cyber_larynx_handoff_20261213.md
+/docs/cyber_r5_handoff_20261214.md
+/docs/cyber_r5_handoff_20261215.md
+/docs/expressive_research/
+/docs/gates/zh_nat_p9/p9_clone_*
+/docs/gates/zh_nat_p9/p9_phase0_*ladder.json
+/docs/gates/zh_nat_p9/p9_history.md
+/docs/gates/zh_nat_p9/p9_phrasing.md
+/docs/gates/zh_nat_p9/p9_phase4.md
+/docs/register_study/
+/docs/harmonic_study/
+/docs/source_study/
+/docs/phrase_study/
+/docs/articulation_study/
+/docs/segment_study/
+/docs/coda_study/*
+!/docs/coda_study/README.md
+!/docs/coda_study/scope.md
+/tools/naturalness/articulation_study/README.md
+/tools/naturalness/phrase_study/README.md
+
+# Only publish the study reports and aggregate tables from these run folders.
+/docs/c0_*/*.csv
+/docs/c0_*/*.json
+/docs/similarity_study/*.json
+/docs/similarity_study/results/*.json
+/docs/similarity_study/results/*-utterances.csv
+/docs/similarity_study/results/*-phonetics.csv
+/docs/similarity_study/results/pcm-check.csv
+/docs/similarity_study/results/attempts/
+/docs/timing_study/*.json
+/docs/timing_study/attempts/
+/docs/timing_study/results/*.json
+/docs/timing_study/results/utterances.csv
+/docs/timing_study/results/physical-cells.csv
+/docs/timing_study/results/physical-new.csv
+/docs/timing_study/results/waveform.csv

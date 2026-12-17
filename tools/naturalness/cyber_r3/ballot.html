@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; base-uri 'none'; form-action 'none'">
+<title>PyBot · 同句盲听</title>
+<style>
+:root {color-scheme:light dark;--paper:#faf9f6;--panel:#fff;--ink:#202d30;--line:#d8ddda;--sub:#546361;--accent:#006d61;--soft:#e0f3ed}
+@media(prefers-color-scheme:dark){:root{--paper:#13201f;--panel:#192826;--ink:#ebf5f3;--line:#415653;--sub:#abc2bd;--accent:#84e3ce;--soft:#233f39}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:740px;margin:0 auto;padding:clamp(16px,4vw,38px) 18px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:1px;color:var(--accent)}
+#count{font-weight:500;font-variant-numeric:tabular-nums}
+progress{width:100%;display:block;height:6px;margin:14px 0 24px;accent-color:var(--accent)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(21px,4vw,28px);line-height:1.5;letter-spacing:.01em;font-weight:600}
+h2{font-size:17px;margin:0 0 6px}
+.muted,small{color:var(--sub);font-size:14px}
+.play{margin:22px 0 14px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+button{min-height:44px;cursor:pointer;background:var(--panel);color:inherit;font:inherit;padding:8px 14px;border-radius:10px;border:1px solid var(--line);transition:background .15s}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:hover:enabled,button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.play button{height:84px;font-size:22px;font-weight:600}
+.play button[aria-pressed=true]{box-shadow:inset 0 -4px var(--accent)}
+#ref{font-size:14px}
+#sheet{margin-top:22px}
+fieldset{display:flex;align-items:center;flex-wrap:wrap;margin:0;border:0;padding:12px 0;gap:7px}
+fieldset+fieldset{border-top:1px solid var(--line)}
+legend{float:left;width:26%;padding:8px 0;font-size:15px;font-weight:600}
+fieldset button{flex:1 0 auto;padding:8px 10px;font-size:15px}
+textarea{font:inherit;resize:vertical;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:10px;width:100%;margin-top:9px;padding:10px 14px}
+footer{margin-top:14px;padding-top:18px;border-top:1px solid var(--line)}
+.primary{background:var(--accent);color:var(--paper);font-weight:600;border-color:var(--accent)}
+#status{margin:12px 0;min-height:1.6em}
+#help{margin-top:20px}
+#results article{margin:16px 0;border:1px solid var(--line);background:var(--panel);padding:16px;border-radius:12px}
+#results article p{font-variant-numeric:tabular-nums}
+summary{cursor:pointer;line-height:2.7}
+details p{padding:4px 0}
+[hidden]{display:none!important}
+@media(max-width:550px){legend{float:none;width:100%;padding:4px 0}fieldset{padding:6px 0 14px}fieldset button{padding:7px 5px;font-size:14px}.play button{height:70px}footer{gap:6px}footer button{padding:7px 12px}}
+</style>
+<main>
+<header><span class="brand">PYBOT / R3 &nbsp; 同句盲听</span><span id="count"></span></header>
+<progress id="meter" aria-label="已完成题数" value="0" max="20"></progress>
+<section id="test">
+<h1 id="prompt"></h1>
+<div class="play">
+<button type="button" id="a" aria-pressed="false">▶　A</button>
+<button type="button" id="b" aria-pressed="false">▶　B</button>
+</div>
+<div class="row"><button type="button" id="ref" aria-pressed="false">▶　真人参考</button><small>参考为同一说话人的另一句话</small></div>
+<div id="sheet"></div>
+<textarea rows="2" id="note" aria-label="听感备注" maxlength="800" placeholder="可选备注，例如哪个字含混、哪里有杂音"></textarea>
+<div id="status" role="status" class="muted"></div>
+<footer><button id="prev">上一题</button><button id="skip">跳过此题</button><button id="next" class="primary">下一题</button></footer>
+<details id="help" class="muted"><summary>盲听说明与快捷键</summary>
+<p>共 16 对同句录音，另有 4 道重复题。先听完 A 和 B，选出更自然的一段。清晰度和音色可选。“更像本人”需要先播放真人参考。两段接近时选“相近”。</p>
+<p>按 1 或 2 播放 A、B，按 R 播放参考，按空格停止。建议固定设备与音量。完成所有题后统一显示版本和计数。重复题只用于检查一致性。</p>
+<p>音频和结果都在本机。页面尝试保存作答进度，若浏览器不允许保存，请在同一次打开中完成并导出记录。</p></details>
+</section>
+<section id="results" hidden>
+<h1>你的盲听结果</h1>
+<p class="muted" id="recap"></p>
+<div id="summary"></div>
+<details><summary>逐题查看版本与选择</summary><div id="detail"></div></details>
+<footer><button id="again">重新开始</button><button class="primary" id="export">导出 JSON</button></footer>
+</section>
+</main>
+<script id="data" type="application/json">__PAYLOAD__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {id,trials,labels,bank} = JSON.parse($("data").textContent);
+const metrics = [["natural","更自然"],["clear","吐字更清楚"],["identity","更像本人"]];
+const choices = [["a","A"],["b","B"],["tie","相近"],["na","不确定"]];
+const key = "pybot-r3-" + id;
+const audio = new Audio();
+let active = "", plays = {}, storage = true;
+function init(){return {index:0,shown:false,answers:trials.map(()=>({}))}}
+let state = init();
+try{
+  const saved = JSON.parse(localStorage.getItem(key));
+  if(saved && Array.isArray(saved.answers) && saved.answers.length===trials.length &&
+     Number.isInteger(saved.index) && trials[saved.index] && saved.answers.every(r=>r && typeof r==="object")) state=saved;
+}catch(e){storage=false}
+function save(){
+  try{localStorage.setItem(key, JSON.stringify(state))}catch(e){storage=false}
+}
+function answer(){return state.answers[state.index]}
+function complete(r){return !!(r.skip || r.natural)}
+function stop(){
+  audio.pause(); active="";
+  for(const k of ["a","b","ref"]){
+    $(k).textContent = "▶　"+(k==="ref"?"真人参考":k.toUpperCase());
+    $(k).setAttribute("aria-pressed","false");
+  }
+}
+function play(k){
+  const prior = active;
+  stop();
+  if(prior===k) return;
+  active=k;
+  audio.src=bank[trials[state.index][k+"_clip"]];
+  $(k).textContent="■　"+(k==="ref"?"停止参考":k.toUpperCase());
+  $(k).setAttribute("aria-pressed","true");
+  audio.play().catch(err=>{
+    if(err.name!=="AbortError"){stop();$("status").textContent="本次播放失败，请重试或换用其他浏览器。"}
+  });
+}
+audio.onended=()=>{
+  const k=active;
+  if(k) plays[k]=true;
+  stop();update();
+};
+for(const k of ["a","b","ref"]) $(k).onclick=()=>play(k);
+const allButtons=[];
+for(const [m,title] of metrics){
+  const f=document.createElement("fieldset"), l=document.createElement("legend");
+  l.textContent=title; f.append(l);
+  for(const [choice,label] of choices){
+    const b=document.createElement("button");
+    b.textContent=label;
+    b.onclick=()=>{
+      delete answer().skip;
+      if(answer()[m]===choice) delete answer()[m]; else answer()[m]=choice;
+      save();update();
+    };
+    allButtons.push({b,m,choice}); f.append(b);
+  }
+  $("sheet").append(f);
+}
+function update(){
+  const ready=!!(plays.a && plays.b);
+  for(const {b,m,choice} of allButtons){
+    b.disabled=!ready || (m==="identity" && !plays.ref);
+    b.setAttribute("aria-pressed",String(answer()[m]===choice));
+  }
+  $("count").textContent="第 "+(state.index+1)+" / "+trials.length+" 题";
+  $("meter").max=trials.length; $("meter").value=state.answers.filter(complete).length;
+  $("prev").disabled=state.index===0;
+  $("next").textContent=state.index===trials.length-1?"揭晓结果":"下一题";
+  $("next").disabled=!answer().natural;
+  $("status").textContent=(!storage?"当前浏览器未保存进度。":"") +
+   (answer().skip?"这题已跳过，重新选择可恢复。":!ready?"请先完整播放 A 和 B。":!answer().natural?"请选择哪段更自然。其他两项可选。":"已记录。可以继续试听或进入下一题。");
+}
+function show(i){
+  stop();state.index=i;plays={};
+  $("test").hidden=false; $("results").hidden=true;
+  $("prompt").textContent=trials[i].prompt;
+  $("note").value=answer().note || "";
+  save();update();
+}
+$("note").oninput=()=>{answer().note=$("note").value;save()};
+$("prev").onclick=()=>{if(state.index>0)show(state.index-1)};
+function advance(){
+  if(state.index+1<trials.length){show(state.index+1);return}
+  const missed=state.answers.findIndex(r=>!complete(r));
+  if(missed>=0){show(missed);return}
+  state.shown=true; save();reveal();
+}
+$("skip").onclick=()=>{state.answers[state.index]={skip:true};advance()};
+$("next").onclick=()=>{if(answer().natural)advance()};
+document.addEventListener("keydown",e=>{
+  if(state.shown || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName==="TEXTAREA") return;
+  const k={"1":"a","2":"b","r":"ref"}[e.key.toLowerCase()];
+  if(k) play(k);
+  if(e.key===" " && active){e.preventDefault();stop()}
+});
+function decision(t,r,m){
+  if(r.skip || !r[m] || r[m]==="na")return null;
+  return r[m]==="tie"?"tie":t[r[m]];
+}
+function summarize(){
+  const groups={}, repeats={consistent:0,valid:0};
+  trials.forEach((t,i)=>{
+    const r=state.answers[i];
+    if(t.repeat!==null){
+      const m=decision(t,r,"natural"), prev=decision(trials[t.repeat],state.answers[t.repeat],"natural");
+      if(m && prev){repeats.valid++;if(m===prev) repeats.consistent++}
+      return;
+    }
+    if(!groups[t.pair]) groups[t.pair]={sides:[t.a,t.b].sort(),scores:{}};
+    const g=groups[t.pair];
+    for(const [m] of metrics){
+      if(!g.scores[m]) g.scores[m]=[0,0,0,0];
+      const val=decision(t,r,m);
+      g.scores[m][val===null?3:val==="tie"?2:g.sides.indexOf(val)]++;
+    }
+  });
+  return {groups,repeats};
+}
+function line(parent,tag,text){
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);
+}
+function reveal(){
+  stop();$("results").hidden=false;$("test").hidden=true;
+  $("count").textContent="已揭晓";$("meter").max=trials.length;$("meter").value=trials.length;
+  const {groups,repeats}=summarize();
+  $("recap").textContent="自然度重复题一致 "+repeats.consistent+" / "+repeats.valid+"。每组共 4 对，不计重复题。";
+  $("summary").replaceChildren();$("detail").replaceChildren();
+  for(const g of Object.values(groups)){
+    const article=document.createElement("article"), [a,b]=g.sides.map(k=>labels[k]);
+    line(article,"h2",a+"  /  "+b);
+    for(const [m,label] of metrics){
+      const [l,r,t,n]=g.scores[m];
+      line(article,"p",label+"　"+l+" 比 "+r+"　相近 "+t+"　未判 "+n);
+    }
+    $("summary").append(article);
+  }
+  trials.forEach((t,i)=>{
+    const r=state.answers[i], n=choices.find(c=>c[0]===r.natural);
+    line($("detail"),"p",(i+1)+" · "+t.sp+" · A "+labels[t.a]+" / B "+labels[t.b]+
+       " · 自然度 "+(n?n[1]:"已跳过")+(t.repeat===null?"":" · 重复第 "+(t.repeat+1)+" 题")+(r.note?" · "+r.note:""));
+  });
+}
+$("export").onclick=()=>{
+  const data={id,trials:trials.map((t,i)=>({...t,answer:state.answers[i]})),labels,summary:summarize()};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  a.download="PyBot-R3-"+id+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+$("again").onclick=()=>{
+  if(confirm("重新开始会覆盖当前记录，建议先导出。确定重新开始吗？")){state=init();show(0)}
+};
+if(state.shown && state.answers.every(complete))reveal();else show(state.index);
+</script>
+</html>

@@ -1,0 +1,397 @@
+{
+  "date": "2026-12-12",
+  "split": "development",
+  "model": "clone-phrasing-1",
+  "model_bytes": 87182266,
+  "plan": {
+    "dev": 60,
+    "matched": 57,
+    "unaligned": [
+      "006214",
+      "007434",
+      "009395"
+    ],
+    "train": {
+      "acoustics": {
+        "categories": 7791,
+        "observations": 156988
+      },
+      "grammar": {
+        "boundaries": 135558,
+        "iterations": 478,
+        "terms": 179501
+      },
+      "source": {
+        "frames": "46b84869ddbafc939919e9e62bcbe3a4c747b376dddfbd36b70d62990fea024a",
+        "lexicon": "7e34c0e09ad398a7a07c0964bebb9677ace2114ed9d1c2ccdfce939102db2134",
+        "phase": "065550189a63c383518e6416e3a4b30a919310e3dcd29addd073e3d5b82891ba",
+        "quality": "00943b725bf123aea5627d8711a79654cc4e006081c9f1b859487279628cbfd2",
+        "schema": "clone-phrasing-1",
+        "tokens": "f61c8c751ac96fac01043b19c7a91471ccb46f200f9454977e008b0413083958",
+        "train_ids": "0d78f74517d5d68dbd5071dd50edebb2d02e393be7afef9d1a5e896e495f09b5"
+      }
+    },
+    "paths": {
+      "phase4": {
+        "units": 1081,
+        "boundaries": 958,
+        "contiguous": 362
+      },
+      "candidate": {
+        "units": 1081,
+        "inside_rime": 724,
+        "boundaries": 934,
+        "contiguous": 896,
+        "continuous_rime_onset_rime": 896
+      }
+    },
+    "boundaries": {
+      "phase4": {
+        "word": {
+          "predicted": 649,
+          "observed": 354,
+          "matched": 347,
+          "f1": 0.69192
+        },
+        "phrase": {
+          "predicted": 81,
+          "observed": 107,
+          "matched": 40,
+          "f1": 0.42553
+        },
+        "pause": {
+          "predicted": 0,
+          "observed": 27,
+          "matched": 0,
+          "f1": 0.0
+        }
+      },
+      "candidate": {
+        "word": {
+          "predicted": 354,
+          "observed": 354,
+          "matched": 314,
+          "f1": 0.88701
+        },
+        "phrase": {
+          "predicted": 91,
+          "observed": 107,
+          "matched": 58,
+          "f1": 0.58586
+        },
+        "pause": {
+          "predicted": 21,
+          "observed": 27,
+          "matched": 9,
+          "f1": 0.375
+        }
+      }
+    },
+    "units": {
+      "phase4": {
+        "duration_ms": {
+          "n": 1032,
+          "mean": 206.2936,
+          "sd": 71.2703
+        },
+        "absolute_duration_error_ms": {
+          "n": 1032,
+          "mean": 36.1143,
+          "sd": 33.6905
+        },
+        "tone_disagreement": {
+          "n": 1032,
+          "mean": 0.0184,
+          "sd": 0.1344
+        },
+        "rime_voiced_fraction": {
+          "n": 1032,
+          "mean": 0.9836,
+          "sd": 0.0503
+        }
+      },
+      "candidate": {
+        "duration_ms": {
+          "n": 1032,
+          "mean": 205.0678,
+          "sd": 60.543
+        },
+        "absolute_duration_error_ms": {
+          "n": 1032,
+          "mean": 31.187,
+          "sd": 28.7274
+        },
+        "tone_disagreement": {
+          "n": 1032,
+          "mean": 0.0174,
+          "sd": 0.1309
+        },
+        "rime_voiced_fraction": {
+          "n": 1032,
+          "mean": 0.9482,
+          "sd": 0.1096
+        }
+      },
+      "reference": {
+        "duration_ms": {
+          "n": 1032,
+          "mean": 212.9409,
+          "sd": 57.6884
+        }
+      }
+    }
+  },
+  "behavior": {
+    "sentences": 60,
+    "paths": {
+      "phase4": {
+        "units": 1081,
+        "boundaries": 958,
+        "contiguous": 362
+      },
+      "free": {
+        "units": 1081,
+        "inside_rime": 724,
+        "boundaries": 934,
+        "contiguous": 896,
+        "continuous_rime_onset_rime": 896
+      },
+      "restricted": {
+        "units": 1081,
+        "boundaries": 934,
+        "contiguous": 463,
+        "continuous_rime_onset_rime": 463,
+        "inside_rime": 120
+      },
+      "locked": {
+        "units": 1081,
+        "boundaries": 934,
+        "contiguous": 407,
+        "continuous_rime_onset_rime": 407
+      }
+    },
+    "frames": {
+      "phase4": {
+        "edge_spectrum_db": {
+          "n": 4236,
+          "mean": 5.7768,
+          "p95": 10.3074
+        },
+        "edge_pitch_st": {
+          "n": 4236,
+          "mean": 1.1423,
+          "p95": 2.9353
+        },
+        "edge_intensity_db": {
+          "n": 4236,
+          "mean": 4.271,
+          "p95": 12.3328
+        },
+        "middle_spectrum_db": {
+          "n": 17073,
+          "mean": 3.4865,
+          "p95": 6.9286
+        },
+        "middle_pitch_st": {
+          "n": 17073,
+          "mean": 0.8528,
+          "p95": 2.1888
+        },
+        "middle_intensity_db": {
+          "n": 17073,
+          "mean": 1.6817,
+          "p95": 4.8777
+        }
+      },
+      "free": {
+        "edge_spectrum_db": {
+          "n": 4028,
+          "mean": 5.6462,
+          "p95": 10.79
+        },
+        "edge_pitch_st": {
+          "n": 4028,
+          "mean": 0.8132,
+          "p95": 2.0892
+        },
+        "edge_intensity_db": {
+          "n": 4028,
+          "mean": 3.9524,
+          "p95": 11.5711
+        },
+        "middle_spectrum_db": {
+          "n": 16281,
+          "mean": 3.7431,
+          "p95": 7.3743
+        },
+        "middle_pitch_st": {
+          "n": 16281,
+          "mean": 0.5784,
+          "p95": 1.5089
+        },
+        "middle_intensity_db": {
+          "n": 16281,
+          "mean": 1.5283,
+          "p95": 4.3097
+        },
+        "cut_spectrum_db": {
+          "n": 3499,
+          "mean": 4.0971,
+          "p95": 7.2189
+        },
+        "cut_pitch_st": {
+          "n": 3499,
+          "mean": 0.5838,
+          "p95": 1.5083
+        },
+        "cut_intensity_db": {
+          "n": 3499,
+          "mean": 1.4217,
+          "p95": 3.8614
+        }
+      },
+      "restricted": {
+        "edge_spectrum_db": {
+          "n": 3987,
+          "mean": 5.6579,
+          "p95": 10.4421
+        },
+        "edge_pitch_st": {
+          "n": 3987,
+          "mean": 0.8112,
+          "p95": 2.0754
+        },
+        "edge_intensity_db": {
+          "n": 3987,
+          "mean": 4.0659,
+          "p95": 11.5997
+        },
+        "middle_spectrum_db": {
+          "n": 16275,
+          "mean": 3.6382,
+          "p95": 7.1045
+        },
+        "middle_pitch_st": {
+          "n": 16275,
+          "mean": 0.5762,
+          "p95": 1.5077
+        },
+        "middle_intensity_db": {
+          "n": 16275,
+          "mean": 1.5248,
+          "p95": 4.3129
+        },
+        "cut_spectrum_db": {
+          "n": 582,
+          "mean": 3.9949,
+          "p95": 6.678
+        },
+        "cut_pitch_st": {
+          "n": 582,
+          "mean": 0.5816,
+          "p95": 1.3569
+        },
+        "cut_intensity_db": {
+          "n": 582,
+          "mean": 1.155,
+          "p95": 3.134
+        }
+      },
+      "locked": {
+        "edge_spectrum_db": {
+          "n": 3906,
+          "mean": 5.8689,
+          "p95": 10.7139
+        },
+        "edge_pitch_st": {
+          "n": 3906,
+          "mean": 0.8302,
+          "p95": 2.1519
+        },
+        "edge_intensity_db": {
+          "n": 3906,
+          "mean": 4.0985,
+          "p95": 11.6208
+        },
+        "middle_spectrum_db": {
+          "n": 16262,
+          "mean": 3.6396,
+          "p95": 7.1154
+        },
+        "middle_pitch_st": {
+          "n": 16262,
+          "mean": 0.5774,
+          "p95": 1.5098
+        },
+        "middle_intensity_db": {
+          "n": 16262,
+          "mean": 1.5349,
+          "p95": 4.3435
+        }
+      },
+      "reference": {
+        "edge_spectrum_db": {
+          "n": 3936,
+          "mean": 5.5924,
+          "p95": 10.3006
+        },
+        "edge_pitch_st": {
+          "n": 3936,
+          "mean": 0.7407,
+          "p95": 1.9053
+        },
+        "edge_intensity_db": {
+          "n": 3936,
+          "mean": 3.9215,
+          "p95": 11.8477
+        },
+        "middle_spectrum_db": {
+          "n": 15658,
+          "mean": 3.5491,
+          "p95": 6.8976
+        },
+        "middle_pitch_st": {
+          "n": 15658,
+          "mean": 0.6816,
+          "p95": 1.7073
+        },
+        "middle_intensity_db": {
+          "n": 15658,
+          "mean": 1.7154,
+          "p95": 5.0781
+        }
+      }
+    }
+  },
+  "utterance_digests": "sha256 of UTF-8 lines: corpus/id, one space, lowercase file sha256, sorted by key and joined with LF, no final LF",
+  "audio": {
+    "welt": {
+      "profile": "72a493adcbfdc6966ba1d6f486393a0710393e21f4489554617e4ba73f8e80cb",
+      "count": 26,
+      "same_as_v1": 26,
+      "seconds": 70.055,
+      "sha256": "24fdd0f3146e470e6ff786a3483aa562affdc7e01f937f1ce6ef676992fb2a06"
+    },
+    "ssb0073": {
+      "profile": "c5021774fc7b486b71d6f184a6ea244c0b070da243b340000dc0b4b8c7b879ad",
+      "count": 26,
+      "same_as_v1": 26,
+      "seconds": 84.04,
+      "sha256": "3e485b9a3b3b421f9d3a4d701965aa9ef27a1f20e56e1b7e4726ef89b6cdd346"
+    },
+    "ssb0005": {
+      "profile": "f7a7a4d981b13f17226e7ffee0cc1de25046ba7d75776750b565bfb98f7f0a13",
+      "count": 26,
+      "same_as_v1": 26,
+      "seconds": 98.46,
+      "sha256": "cd35567471ed4af6d7d4aa16abc5614285b984199ea7b4e77fccb93e85f448c5"
+    },
+    "sparkle": {
+      "profile": "a4981e25a362c24c8382c452989446cac4a5b62782b0870e80809fd5616c7b29",
+      "count": 26,
+      "same_as_v1": 26,
+      "seconds": 79.595,
+      "sha256": "0685f034ea04021a0a53e84a207f56745a8a153d3d2aaf5633b34790a35df5b4"
+    }
+  }
+}

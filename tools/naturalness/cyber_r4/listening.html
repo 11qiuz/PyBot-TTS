@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file: data: blob:">
+<title>PyBot · R4 试听室</title>
+<style>
+:root{--ink:#152d2b;--pine:#195849;--paper:#f6f4ec;--line:#d4d9ce;--dim:#53655f;--red:#b24529;--green:#daede2;--cream:#fffef9;--accent:#df7451}
+*{box-sizing:border-box}
+html{color:var(--ink);background:var(--paper);font:15px/1.55 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+body{margin:0 auto;max-width:1340px;padding:0 4.5% 32px}
+button,input,select,a{font:inherit;color:inherit}
+button,select{cursor:pointer;border:0;background:none}
+a{color:var(--pine);text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button:hover,a:hover{color:var(--red)}
+button:disabled{opacity:.5;cursor:auto}
+[hidden]{display:none!important}
+header,.line,.brand,.nav,.actions,.transport,.footer,.switcher{display:flex;align-items:center}
+header,.line,.footer{justify-content:space-between}
+header{height:90px;gap:20px;border-bottom:1px solid var(--line)}
+.brand{font-size:21px;font-weight:800;gap:11px;letter-spacing:.02em}
+.brand svg{fill:none;stroke:var(--pine);stroke-linecap:round;stroke-width:4}
+.tag,.mono,.tagline,.count{font:600 12px/1.45 Consolas,"SFMono-Regular",monospace;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.tag{color:var(--cream);background:var(--pine);border-radius:5px;padding:3px 7px}
+.tagline{color:var(--dim)}
+.nav{gap:5px;background:#eaece2;padding:5px;border-radius:32px}
+.nav button{border-radius:28px;padding:9px 19px;font-weight:600;font-size:14px}
+.nav [aria-pressed=true]{background:var(--pine);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,29%);gap:clamp(25px,4vw,58px);margin:36px 0}
+article{min-width:0}
+.note{color:var(--dim);margin:8px 0 27px;font-size:14px;max-width:47em}
+.eyebrow{font-weight:700;letter-spacing:.08em;color:var(--pine);font-size:13px}
+#text{display:flex;align-items:center;margin:14px 0 24px;min-height:132px;font:600 clamp(27px,3vw,43px)/1.55 "Songti SC","STSong","SimSun",serif;letter-spacing:.035em;text-wrap:pretty}
+.actions{gap:10px;flex-wrap:wrap}
+.actions button,.transport button,.switcher button{border:1px solid #bec8bb;display:flex;align-items:center;gap:8px;border-radius:30px;line-height:1;padding:11px 16px;font-weight:600;font-size:14px}
+.actions .primary{color:white;background:var(--pine);border-color:var(--pine)}
+.actions .primary:hover{background:#103e34}
+.actions [aria-pressed=true]:not(.primary){color:var(--pine);background:var(--green);border-color:var(--pine)}
+.transport{gap:7px}
+.transport button{width:39px;height:39px;justify-content:center;padding:0}
+.transport svg,.actions svg,.audition svg{display:block;width:17px;height:17px;fill:currentColor}
+#tracks{display:grid;gap:12px;margin:20px 0 18px}
+.track{background:var(--cream);border-radius:17px;border:1px solid #d6d8ce;padding:15px 21px 16px 16px;display:grid;grid-template-columns:54px 115px minmax(0,1fr) 50px;align-items:center;gap:16px;position:relative}
+.track.active{background:var(--ink);border-color:var(--ink);color:#fff}
+.audition{border-radius:50%;background:#ebefe6;width:52px;height:52px;display:grid;place-items:center;color:var(--pine)}
+.audition:hover{color:var(--cream);background:var(--pine)}
+.active .audition{background:var(--accent);color:#102521}
+.active .audition:hover{background:#ffa182}
+.track .name{font-size:15px;font-weight:700;white-space:nowrap}
+.track .letter{opacity:.74;font-size:11px;letter-spacing:.18em;display:block;margin-bottom:2px}
+.wave{position:relative;height:55px;min-width:20px}
+.wave svg{width:100%;height:100%;display:block;fill:#b4c6ba}
+.active .wave svg{fill:#82b5a5}
+.wave .played{fill:var(--accent)}
+.wave input{cursor:pointer;width:100%;height:100%;position:absolute;top:0;left:0;opacity:0;margin:0}
+.wave:focus-within{outline:2px solid var(--accent);border-radius:2px}
+.track .time{text-align:right}
+.time span{display:block;font-weight:400;opacity:.75}
+.track a{font-size:12px;color:inherit;opacity:.85}
+.track a:hover{opacity:1}
+#message{font-size:13px;min-height:22px;color:var(--dim);margin:0}
+#message.fail{color:var(--red)}
+#reveal{color:var(--red)}
+aside{border-left:1px solid var(--line);padding-left:clamp(18px,2.2vw,34px);min-width:0}
+aside h2{font-size:17px;margin:3px 0 8px}
+.count{font-weight:400;color:var(--dim)}
+.filters{display:flex;gap:8px;margin:10px 0 16px}
+.filters select{border-radius:10px;background:var(--cream);width:100%;min-width:0;border:1px solid var(--line);padding:8px;font-size:13px}
+#list{overflow:auto;height:clamp(380px,61vh,690px);scrollbar-width:thin;scrollbar-color:#a9bab1 transparent;padding-right:6px}
+#list button{display:grid;grid-template-columns:25px 1fr;gap:9px;text-align:left;line-height:1.65;font-size:14px;border-top:1px solid var(--line);padding:15px 10px;width:100%}
+#list .mono{color:var(--dim);font-weight:400;padding-top:3px}
+#list button[aria-current=true]{color:var(--pine);background:var(--green);font-weight:700;border-radius:11px;border-color:transparent}
+#list button[aria-current=true]+button{border-color:transparent}
+#list small{display:block;color:var(--dim);margin-top:3px;font-weight:400}
+.footer{gap:16px;border-top:1px solid var(--line);padding-top:18px;color:var(--dim);font-size:12px}
+kbd{font-family:inherit;padding:1px 5px;border-radius:4px;border:1px solid var(--line);background:var(--cream)}
+@media(max-width:1020px){.tagline{display:none}.track{gap:10px;grid-template-columns:47px 104px minmax(0,1fr) 44px;padding:12px}.audition{width:44px;height:44px}}
+@media(max-width:790px){
+body{padding:0 5% 24px}
+header{height:auto;flex-direction:column;align-items:flex-start;padding:20px 0 16px;gap:17px}
+.nav{width:100%}.nav button{flex:1;padding:10px 4px}
+main{grid-template-columns:1fr;gap:21px;margin:18px 0}#text{min-height:92px;margin:7px 0 20px}
+.note{margin:6px 0 15px;font-size:13px}
+aside{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}
+#list{height:auto;max-height:48vh}#list button{padding:11px}
+.footer{flex-wrap:wrap}.shortcuts{display:none}
+.track .name{font-size:14px}
+}
+@media(max-width:460px){.track{grid-template-columns:40px minmax(0,1fr) 46px;gap:5px 12px}.audition{grid-row:1/3;width:40px;height:40px}.track .letter{display:inline;margin-right:8px}.wave{height:36px;grid-column:2;grid-row:2}.time{grid-column:3;grid-row:1/3}.actions button{font-size:13px;padding:11px 13px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 38 38" width="37" height="37" aria-hidden="true"><path d="M4 16v6M11 9v20M18 4v30M25 13v12M32 9v20"/></svg>PyBot 试听室 <span class="tag">R4</span></div>
+<nav class="nav" aria-label="试听分区"><button data-area="studio" aria-pressed="true">原生朗读</button><button data-area="reference" aria-pressed="false">F5 同句</button><button data-area="clone" aria-pressed="false">克隆对比</button></nav>
+<div class="tagline">24 kHz &nbsp;·&nbsp; PCM 24</div>
+</header>
+<noscript>请用启用了 JavaScript 的浏览器打开试听页。</noscript>
+<main>
+<article>
+<div class="line"><div class="eyebrow" id="stamp"></div><div class="transport">
+<button id="prev" aria-label="上一句"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8 2-2-6-6 6-6Z"/></svg></button>
+<button id="next" aria-label="下一句"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8-2-2 6-6-6-6Z"/></svg></button></div></div>
+<h1 id="text"></h1>
+<div class="actions">
+<button id="sequence" class="primary" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 4v16l10-8zM13 4v16l10-8z"/></svg><span id="seqLabel">依次试听</span></button>
+<button id="blind" aria-pressed="false">隐藏版本</button>
+<button id="reveal" hidden>揭晓顺序</button>
+</div>
+<div id="tracks"></div>
+<p id="message" aria-live="polite"></p>
+<p id="description" class="note"></p>
+</article>
+<aside>
+<div class="line"><h2>选一句来听</h2><span id="count" class="count"></span></div>
+<div class="filters"><select id="speaker" aria-label="选择说话人"></select><select id="category" aria-label="筛选语料"></select></div>
+<div id="list" aria-label="句子列表"></div>
+</aside>
+</main>
+<footer class="footer"><span>音频保存在本地，波形按各自峰值绘制。点波形可以跳转。</span>
+<span class="shortcuts"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 切换版本　<kbd>空格</kbd> 播放或暂停　<kbd>←</kbd> <kbd>→</kbd> 换句</span></footer>
+<audio id="audio" preload="none"></audio>
+<script id="samples" type="application/json">/*RECORDINGS*/</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const samples = JSON.parse($("samples").textContent);
+const player = $("audio");
+const areas = [...document.querySelectorAll("[data-area]")];
+const info = {
+  studio: "同一位普通话朗读者的三种读法。低声区同时调整了音高、声道和气声。三者都没有使用克隆参考音频。",
+  reference: "同一声线、同一句话，共有四位说话人，每人十句。F5-TTS 仅用作独立参考。保留原始静音，各版本语速和长度可能不同。",
+  clone: "同一声线、文本和随机种子。听听字音有没有更清楚，也留意音色和原声的距离。R4 是可选的清晰度预设。"
+};
+let area = "studio", rows = [], index = 0, tracks = [], cards = [];
+let active = -1, blind = false, revealed = false, sequential = false, request = 0, timer;
+const pad = n => String(n).padStart(2, "0");
+const sec = n => Number(n).toFixed(1) + "s";
+const key = i => String.fromCharCode(65 + i);
+const playIcon = '<svg viewBox="0 0 24 24"><path d="M5 2v20l16-10z"/></svg>';
+const pauseIcon = '<svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>';
+function message(s, failed = false) {
+  $("message").textContent = s;
+  $("message").classList.toggle("fail", failed);
+}
+function stopQueue() {
+  clearTimeout(timer);
+  sequential = false;
+  $("sequence").setAttribute("aria-pressed", "false");
+  $("seqLabel").textContent = "依次试听";
+}
+function sync() {
+  cards.forEach((card, i) => {
+    const here = active === i, playing = here && !player.paused;
+    const last = card.button.dataset.playing;
+    const current = here ? player.currentTime || 0 : 0;
+    card.box.classList.toggle("active", here);
+    if (last !== String(playing)) {
+      card.button.innerHTML = playing ? pauseIcon : playIcon;
+      card.button.dataset.playing = String(playing);
+      card.button.setAttribute("aria-label", (playing ? "暂停 " : "播放 ") + key(i));
+    }
+    const progress = Math.min(1, current / (tracks[i].frames / 24000));
+    card.slider.value = Math.round(1000 * progress);
+    card.slider.setAttribute("aria-valuetext",sec(current));
+    card.now.textContent = sec(current);
+    card.bars.forEach((v,n) => v.classList.toggle("played", n < progress * card.bars.length));
+  });
+}
+async function start(i, at = 0, auto = false) {
+  if (!tracks[i]) return;
+  if (!auto) stopQueue();
+  const token = ++request;
+  if (i !== active) {
+    player.pause();
+    active = i;
+    player.src = tracks[i].src;
+  }
+  if (at !== null) player.currentTime = at;
+  message(sequential ? "依次播放 · " + key(i) + " / " + key(tracks.length-1) : "");
+  try {
+    await player.play();
+    if (token === request) sync();
+  } catch (err) {
+    if (token !== request) return;
+    stopQueue();
+    message("当前音频无法自动播放。请再次点播放，或下载 WAV 后试听。", true);
+    sync();
+  }
+}
+function toggle(i) {
+  if (!tracks[i]) return;
+  stopQueue();
+  if (active === i && !player.paused) {
+    request++;
+    player.pause();
+    message("已暂停");
+    sync();
+  } else {
+    start(i, active === i && !player.ended ? null : 0);
+  }
+}
+player.ontimeupdate = player.onpause = player.onplay = sync;
+player.onended = () => {
+  sync();
+  if (sequential && active + 1 < tracks.length) {
+    const token = request;
+    timer = setTimeout(() => {
+      if (token === request && sequential) start(active + 1, 0, true);
+    }, 360);
+  } else {
+    stopQueue();
+    message("本轮播放完毕");
+  }
+};
+player.onerror = () => {
+  if (active >= 0) {
+    stopQueue();
+    message("无法读取音频。若打开的是完整版，请先解压整个文件夹。", true);
+  }
+};
+function fillLabels() {
+  const hide = blind && !revealed;
+  $("blind").setAttribute("aria-pressed", String(blind));
+  $("blind").textContent = blind ? "退出盲听" : "隐藏版本";
+  $("reveal").hidden = !hide;
+  cards.forEach((c,i) => {
+    c.name.textContent = hide ? "版本 " + key(i) : tracks[i].name;
+    c.link.hidden = hide;
+    if (!hide) {
+      c.link.download = tracks[i].file;
+      c.link.href = tracks[i].src;
+    }
+  });
+}
+function trackCard(t,i) {
+  const box = document.createElement("section");
+  box.className = "track";
+  box.innerHTML = '<button class="audition"></button><div><span class="letter mono"></span><span class="name"></span></div>' +
+    '<div class="wave"><svg viewBox="0 0 576 100" preserveAspectRatio="none" aria-hidden="true"></svg>' +
+    '<input type="range" min="0" max="1000" value="0"></div><div class="time mono"><span></span><b></b><br><a>WAV</a></div>';
+  const q = s => box.querySelector(s);
+  const button = q("button"), slider = q("input");
+  q(".letter").textContent = "TRACK " + key(i);
+  q("b").textContent = sec(t.frames / 24000);
+  q("svg").innerHTML = t.peaks.map((height,n) => {
+    const h = Math.max(5, height);
+    return '<rect x="' + (n*4) + '" y="' + (100-h)/2 + '" width="2.8" height="' + h + '" rx="1.4"/>';
+  }).join("");
+  slider.setAttribute("aria-label", "跳转版本 " + key(i) + " 的播放位置");
+  slider.onchange = () => start(i, Number(slider.value) * t.frames / 24000000);
+  button.onclick = () => toggle(i);
+  $("tracks").append(box);
+  return {box, slider, button, name:q(".name"), now:q(".time span"), link:q("a"), bars:[...box.querySelectorAll("rect")]};
+}
+function choose(n, scroll = true) {
+  stopQueue();
+  request++;
+  active = -1;
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+  index = (n + rows.length) % rows.length;
+  const row = rows[index];
+  tracks = row.tracks.slice();
+  revealed = false;
+  if (blind) {
+    for (let k = tracks.length-1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k+1));
+      [tracks[k], tracks[j]] = [tracks[j], tracks[k]];
+    }
+  }
+  $("text").textContent = row.text;
+  const voice = row.speaker === "studio" ? "普通话" : row.speaker;
+  $("stamp").textContent = voice + "　/　" + row.category + "　·　" + pad(index+1);
+  $("count").textContent = pad(index+1) + " / " + pad(rows.length);
+  $("tracks").replaceChildren();
+  cards = tracks.map(trackCard);
+  fillLabels();
+  message(blind ? "已随机换序。听完后可以揭晓当前顺序。" : "点播放键可单独试听，也可以依次听完上面的版本。");
+  sync();
+  Array.from($("list").children).forEach((el,i) => {
+    el.setAttribute("aria-current", String(i === index));
+    if (i === index && scroll) {
+      const list = $("list");
+      const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (top < 0 || top + el.offsetHeight > list.clientHeight) list.scrollTop += top - 12;
+    }
+  });
+}
+function options(el,items) {
+  el.replaceChildren(...items.map(([k,s]) => new Option(s,k)));
+  el.hidden = items.length <= 1;
+}
+function refresh() {
+  rows = samples.filter(s => s.area === area && s.speaker === $("speaker").value &&
+      ($("category").value === "*" || $("category").value === s.set));
+  $("list").replaceChildren();
+  rows.forEach((r,i) => {
+    const b = document.createElement("button");
+    const no = document.createElement("span"), line = document.createElement("span");
+    no.className = "mono";
+    no.textContent = pad(i+1);
+    line.textContent = r.text;
+    if ($("category").value === "*") {
+      const sub = document.createElement("small");
+      sub.textContent = r.category;
+      line.append(sub);
+    }
+    b.append(no,line);
+    b.onclick = () => choose(i,false);
+    $("list").append(b);
+  });
+  $("list").scrollTop = 0;
+  choose(0,false);
+}
+function section(k) {
+  area = k;
+  areas.forEach(b => b.setAttribute("aria-pressed", String(k === b.dataset.area)));
+  $("description").textContent = info[k];
+  const collection = samples.filter(s => s.area === k);
+  const voices = [...new Set(collection.map(s => s.speaker))];
+  options($("speaker"), voices.map(v => [v,v]));
+  const cats = [...new Map(collection.map(s => [s.set,s.category]))];
+  if (cats.length > 1) cats.unshift(["*","全部句子"]);
+  options($("category"),cats);
+  refresh();
+}
+areas.forEach(b => b.onclick = () => section(b.dataset.area));
+$("category").onchange = $("speaker").onchange = refresh;
+$("prev").onclick = () => choose(index-1);
+$("next").onclick = () => choose(index+1);
+$("blind").onclick = () => { blind = !blind; choose(index,false); };
+$("reveal").onclick = () => { revealed = true; fillLabels(); message("已揭晓，播放顺序保持不变。"); };
+$("sequence").onclick = () => {
+  if (sequential) { stopQueue(); request++; player.pause(); message("已停止连播"); return; }
+  sequential = true;
+  $("sequence").setAttribute("aria-pressed","true");
+  $("seqLabel").textContent = "停止连播";
+  start(0,0,true);
+};
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || ["SELECT","INPUT","TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === "ArrowLeft") choose(index-1);
+  else if (e.key === "ArrowRight") choose(index+1);
+  else if (["1","2","3"].includes(e.key)) toggle(Number(e.key)-1);
+  else if (e.code === "Space" && !["BUTTON","A"].includes(e.target.tagName)) toggle(Math.max(0,active));
+  else return;
+  e.preventDefault();
+});
+section("studio");
+</script>
+</body>
+</html>

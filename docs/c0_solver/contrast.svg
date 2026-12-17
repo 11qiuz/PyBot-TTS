@@ -1,0 +1,120 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1100" height="815" viewBox="0 0 1100 815">
+  <title>只改变频带之间的交叉项，哪些误差会变</title>
+  <desc>S1   联合减逐带，均为 66 步。圆点是平均差，线段是对 20 项主比较校正后的区间。</desc>
+  <rect x="0" y="0" width="1100" height="815" fill="#ffffff" />
+  <rect x="40" y="41" width="8" height="31" fill="#007c71" />
+  <text x="65" y="68" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="31" font-weight="bold" text-anchor="start" fill="#182d37">只改变频带之间的交叉项，哪些误差会变</text>
+  <text x="40" y="108" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="normal" text-anchor="start" fill="#48616c">S1   联合减逐带，均为 66 步。圆点是平均差，线段是对 20 项主比较校正后的区间。</text>
+  <text x="360" y="164" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="21" font-weight="bold" text-anchor="middle" fill="#182d37">仅 Q 实测</text>
+  <text x="634" y="164" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="21" font-weight="bold" text-anchor="middle" fill="#182d37">全部实测</text>
+  <text x="908" y="164" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="21" font-weight="bold" text-anchor="middle" fill="#182d37">全部预测</text>
+  <text x="42" y="164" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="normal" text-anchor="start" fill="#48616c">读数与单位</text>
+  <line x1="40" x2="1060" y1="181" y2="181" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="226" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">Q 目标误差</text>
+  <text x="42" y="256" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="start" fill="#48616c">千分之一</text>
+  <text x="42" y="283" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="normal" text-anchor="start" fill="#48616c">横轴 ±17.5</text>
+  <line x1="251" x2="469" y1="233" y2="233" stroke="#dce6ea" stroke-width="2" />
+  <line x1="360" x2="360" y1="213" y2="253" stroke="#48616c" stroke-width="1.5" />
+  <line x1="257.52499820838716" x2="268.5690559063252" y1="233" y2="233" stroke="#007c71" stroke-width="4" />
+  <line x1="257.52499820838716" x2="257.52499820838716" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <line x1="268.5690559063252" x2="268.5690559063252" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <circle cx="263.0902797529877" cy="233" r="4" fill="#007c71" />
+  <text x="360" y="283" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#007c71">−15.56   [−16.45, −14.68]</text>
+  <line x1="525" x2="743" y1="233" y2="233" stroke="#dce6ea" stroke-width="2" />
+  <line x1="634" x2="634" y1="213" y2="253" stroke="#48616c" stroke-width="1.5" />
+  <line x1="536.6878681819342" x2="548.1385909744669" y1="233" y2="233" stroke="#007c71" stroke-width="4" />
+  <line x1="536.6878681819342" x2="536.6878681819342" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <line x1="548.1385909744669" x2="548.1385909744669" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <circle cx="542.5818687743808" cy="233" r="4" fill="#007c71" />
+  <text x="634" y="283" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#007c71">−14.68   [−15.62, −13.79]</text>
+  <line x1="799" x2="1017" y1="233" y2="233" stroke="#dce6ea" stroke-width="2" />
+  <line x1="908" x2="908" y1="213" y2="253" stroke="#48616c" stroke-width="1.5" />
+  <line x1="811.2330758023344" x2="821.6337283533326" y1="233" y2="233" stroke="#007c71" stroke-width="4" />
+  <line x1="811.2330758023344" x2="811.2330758023344" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <line x1="821.6337283533326" x2="821.6337283533326" y1="227" y2="239" stroke="#007c71" stroke-width="2" />
+  <circle cx="816.532522816873" cy="233" r="4" fill="#007c71" />
+  <text x="908" y="283" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#007c71">−14.69   [−15.54, −13.87]</text>
+  <line x1="40" x2="1060" y1="313" y2="313" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="358" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">中频一周期误差</text>
+  <text x="42" y="388" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="start" fill="#48616c">千分之一</text>
+  <text x="42" y="415" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="normal" text-anchor="start" fill="#48616c">横轴 ±6.4</text>
+  <line x1="251" x2="469" y1="365" y2="365" stroke="#dce6ea" stroke-width="2" />
+  <line x1="360" x2="360" y1="345" y2="385" stroke="#48616c" stroke-width="1.5" />
+  <line x1="257.5646483938317" x2="326.0329961655832" y1="365" y2="365" stroke="#007c71" stroke-width="4" />
+  <line x1="257.5646483938317" x2="257.5646483938317" y1="359" y2="371" stroke="#007c71" stroke-width="2" />
+  <line x1="326.0329961655832" x2="326.0329961655832" y1="359" y2="371" stroke="#007c71" stroke-width="2" />
+  <circle cx="293.44367957200177" cy="365" r="6" fill="#007c71" />
+  <text x="360" y="415" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#007c71">−3.91   [−6.01, −1.99]</text>
+  <line x1="525" x2="743" y1="365" y2="365" stroke="#dce6ea" stroke-width="2" />
+  <line x1="634" x2="634" y1="345" y2="385" stroke="#48616c" stroke-width="1.5" />
+  <line x1="637.4133620624013" x2="672.7066582649915" y1="365" y2="365" stroke="#ad4c21" stroke-width="4" />
+  <line x1="637.4133620624013" x2="637.4133620624013" y1="359" y2="371" stroke="#ad4c21" stroke-width="2" />
+  <line x1="672.7066582649915" x2="672.7066582649915" y1="359" y2="371" stroke="#ad4c21" stroke-width="2" />
+  <circle cx="654.6382079585521" cy="365" r="6" fill="#ad4c21" />
+  <text x="634" y="415" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#ad4c21">+1.21   [+0.20, +2.27]</text>
+  <line x1="799" x2="1017" y1="365" y2="365" stroke="#dce6ea" stroke-width="2" />
+  <line x1="908" x2="908" y1="345" y2="385" stroke="#48616c" stroke-width="1.5" />
+  <line x1="914.20955990669" x2="948.8796481008743" y1="365" y2="365" stroke="#ad4c21" stroke-width="4" />
+  <line x1="914.20955990669" x2="914.20955990669" y1="359" y2="371" stroke="#ad4c21" stroke-width="2" />
+  <line x1="948.8796481008743" x2="948.8796481008743" y1="359" y2="371" stroke="#ad4c21" stroke-width="2" />
+  <circle cx="931.4526866688392" cy="365" r="6" fill="#ad4c21" />
+  <text x="908" y="415" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#ad4c21">+1.38   [+0.36, +2.40]</text>
+  <line x1="40" x2="1060" y1="445" y2="445" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="490" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">音高不一致 · cm</text>
+  <text x="42" y="520" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="start" fill="#48616c">百分点</text>
+  <text x="42" y="547" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="normal" text-anchor="start" fill="#48616c">横轴 ±0.7</text>
+  <line x1="251" x2="469" y1="497" y2="497" stroke="#dce6ea" stroke-width="2" />
+  <line x1="360" x2="360" y1="477" y2="517" stroke="#48616c" stroke-width="1.5" />
+  <line x1="328.4465368947496" x2="446.3944392303272" y1="497" y2="497" stroke="#536a81" stroke-width="4" />
+  <line x1="328.4465368947496" x2="328.4465368947496" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <line x1="446.3944392303272" x2="446.3944392303272" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <circle cx="387.4919156352837" cy="497" r="6" fill="#536a81" />
+  <text x="360" y="547" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.177   [−0.203, +0.555]</text>
+  <line x1="525" x2="743" y1="497" y2="497" stroke="#dce6ea" stroke-width="2" />
+  <line x1="634" x2="634" y1="477" y2="517" stroke="#48616c" stroke-width="1.5" />
+  <line x1="619.7768955218356" x2="720.6514186764743" y1="497" y2="497" stroke="#536a81" stroke-width="4" />
+  <line x1="619.7768955218356" x2="619.7768955218356" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <line x1="720.6514186764743" x2="720.6514186764743" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <circle cx="669.567297261535" cy="497" r="6" fill="#536a81" />
+  <text x="634" y="547" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.228   [−0.091, +0.556]</text>
+  <line x1="799" x2="1017" y1="497" y2="497" stroke="#dce6ea" stroke-width="2" />
+  <line x1="908" x2="908" y1="477" y2="517" stroke="#48616c" stroke-width="1.5" />
+  <line x1="896.5532424060648" x2="1007.3767799478816" y1="497" y2="497" stroke="#536a81" stroke-width="4" />
+  <line x1="896.5532424060648" x2="896.5532424060648" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <line x1="1007.3767799478816" x2="1007.3767799478816" y1="491" y2="503" stroke="#536a81" stroke-width="2" />
+  <circle cx="955.5662363926024" cy="497" r="6" fill="#536a81" />
+  <text x="908" y="547" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.305   [−0.074, +0.638]</text>
+  <line x1="40" x2="1060" y1="577" y2="577" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="622" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">音高不一致 · ac</text>
+  <text x="42" y="652" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="start" fill="#48616c">百分点</text>
+  <text x="42" y="679" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="normal" text-anchor="start" fill="#48616c">横轴 ±0.5</text>
+  <line x1="251" x2="469" y1="629" y2="629" stroke="#dce6ea" stroke-width="2" />
+  <line x1="360" x2="360" y1="609" y2="649" stroke="#48616c" stroke-width="1.5" />
+  <line x1="355.87155177716534" x2="447.1696582657354" y1="629" y2="629" stroke="#536a81" stroke-width="4" />
+  <line x1="355.87155177716534" x2="355.87155177716534" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <line x1="447.1696582657354" x2="447.1696582657354" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <circle cx="400.99341847743193" cy="629" r="6" fill="#536a81" />
+  <text x="360" y="679" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.188   [−0.019, +0.400]</text>
+  <line x1="525" x2="743" y1="629" y2="629" stroke="#dce6ea" stroke-width="2" />
+  <line x1="634" x2="634" y1="609" y2="649" stroke="#48616c" stroke-width="1.5" />
+  <line x1="633.434945197167" x2="700.186880030015" y1="629" y2="629" stroke="#536a81" stroke-width="4" />
+  <line x1="633.434945197167" x2="633.434945197167" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <line x1="700.186880030015" x2="700.186880030015" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <circle cx="667.139040547925" cy="629" r="6" fill="#536a81" />
+  <text x="634" y="679" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.152   [−0.003, +0.304]</text>
+  <line x1="799" x2="1017" y1="629" y2="629" stroke="#dce6ea" stroke-width="2" />
+  <line x1="908" x2="908" y1="609" y2="649" stroke="#48616c" stroke-width="1.5" />
+  <line x1="898.0678865624044" x2="955.2628314276014" y1="629" y2="629" stroke="#536a81" stroke-width="4" />
+  <line x1="898.0678865624044" x2="898.0678865624044" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <line x1="955.2628314276014" x2="955.2628314276014" y1="623" y2="635" stroke="#536a81" stroke-width="2" />
+  <circle cx="927.7648266662918" cy="629" r="6" fill="#536a81" />
+  <text x="908" y="679" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">+0.091   [−0.046, +0.217]</text>
+  <line x1="40" x2="1060" y1="709" y2="709" stroke="#dce6ea" stroke-width="1.5" />
+  <circle cx="52" cy="758" r="6" fill="#007c71" />
+  <text x="70" y="765" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#007c71">左侧，联合误差较低</text>
+  <circle cx="424" cy="758" r="6" fill="#536a81" />
+  <text x="442" y="765" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#536a81">区间跨零，未分清</text>
+  <circle cx="780" cy="758" r="6" fill="#ad4c21" />
+  <text x="798" y="765" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#ad4c21">右侧，逐带误差较低</text>
+</svg>

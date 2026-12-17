@@ -1,0 +1,14 @@
+.blindHead {margin-bottom:14px}
+.volume {display:inline-flex;align-items:center;gap:9px;font-size:14px;margin:14px 0 8px;cursor:pointer}
+.volume input {accent-color:var(--green);width:16px;height:16px;flex:none}
+#levelError {background:#fff0d4;color:#70461a;padding:12px 18px;border-radius:14px;margin-top:12px}
+#levelNote {margin:15px 0 0}
+#votes {margin-top:10px}
+.cue bdi {line-height:1.7}
+#both {min-height:36px}
+#progress {font-variant-numeric:tabular-nums}
+@media(max-width:520px){
+  .pair .takeBtn {justify-content:center}
+  .pair .takeBtn span {font-size:15px}
+  #progress {font-size:14px}
+}

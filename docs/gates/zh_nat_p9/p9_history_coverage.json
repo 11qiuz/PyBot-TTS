@@ -1,0 +1,27 @@
+{
+  "train_hash": "0d78f74517d5d68dbd5071dd50edebb2d02e393be7afef9d1a5e896e495f09b5",
+  "utterances": 9666,
+  "tokens": 156988,
+  "transitions": 135656,
+  "pause_ms": 35,
+  "dev60": {
+    "texts": 60,
+    "boundaries": 958,
+    "actually_contiguous": 362,
+    "both_with_tones": 596,
+    "both_without_tones": 805,
+    "rime_onset_rime": 949,
+    "rime_onset_rime_at_least_four": 888,
+    "rime_onset": 958
+  },
+  "dev26": {
+    "texts": 26,
+    "boundaries": 313,
+    "actually_contiguous": 145,
+    "both_with_tones": 232,
+    "both_without_tones": 288,
+    "rime_onset_rime": 312,
+    "rime_onset_rime_at_least_four": 301,
+    "rime_onset": 313
+  }
+}

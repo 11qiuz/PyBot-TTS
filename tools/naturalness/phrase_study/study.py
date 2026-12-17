@@ -1,0 +1,88 @@
+"""Immutable, non-overwriting research records after W61c."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from ..c0_dynamics.corpus import REPO, WORKSPACE, save, read, digest, fingerprint
+from ..source_study import study as ss, local, repertoire as rep
+
+STAGE = ss.DOCS / "stage-w61c.json"
+PIN = "3b78896a2270c708edf308acee58f4b7ab0cf3fba7ec338c10540e14064ea0fd"
+HERE = REPO / "tools/naturalness/phrase_study"
+DOCS = REPO / "docs/phrase_study"
+CACHE = WORKSPACE / ".cache/phrase_study"
+DEST = WORKSPACE / "Downloads/PyBotTTS-Performance"
+SP = rep.SP
+NAMES = {"welt": "Welt", **local.LABELS}
+SEED = 6391
+write = ss.write
+preserve = ss.preserve
+
+
+def key(sp, uid):
+    if sp not in SP or not uid.isidentifier():
+        raise ValueError("Unexpected text case")
+    return sp + "_" + uid
+
+
+def origin():
+    if fingerprint(STAGE) != PIN:
+        raise ValueError("Stage drift")
+    return read(STAGE)
+
+
+def inherit():
+    for k, h in origin()["snapshot"].items():
+        if k.startswith("PyBot-TTS/tools/naturalness/source_study/") or k.endswith(
+            "/local-sources.json"
+        ):
+            yield WORKSPACE / k, h
+    # Reuse the exact compiled controls' dependency set. No same-utterance
+    # cache or historical audition WAV is needed to render new text.
+    for line in (ss.DOCS / "input.sha256").read_text(encoding="utf8").splitlines():
+        h, k = line.split("  ", 1)
+        if k.endswith((".py", ".npz", ".pyd")) and not k.startswith(".cache/"):
+            yield WORKSPACE / k, h
+
+
+def lock(name, modules, record=False, extras=()):
+    if not all(k.isidentifier() for k in (name, *modules)):
+        raise ValueError("Unexpected lock")
+    deps = [
+        STAGE,
+        ss.DOCS / "input.sha256",
+        DOCS / (name + "-protocol.md"),
+        *(HERE / (k + ".py") for k in sorted(set(("study", "__init__", *modules)))),
+        *extras,
+    ]
+    parents = dict(inherit())
+    if fingerprint(deps[1]) != origin()["snapshot"][deps[1].relative_to(WORKSPACE).as_posix()]:
+        raise ValueError("Old manifest changed")
+    inputs = {}
+    for p in sorted(set(deps) | set(parents)):
+        if not p.is_file() or p.resolve() != p or not p.is_relative_to(WORKSPACE):
+            raise ValueError("Unknown input " + str(p))
+        h = fingerprint(p)
+        if p in parents and h != parents[p]:
+            raise ValueError("W61 input changed " + str(p))
+        inputs[p.relative_to(WORKSPACE).as_posix()] = h
+    token = digest(json.dumps(inputs, sort_keys=True))
+    dest = DOCS / (name + "-lock.json")
+    if record and not dest.exists():
+        if (CACHE / name).exists() or any(
+            (DOCS / (name + k)).exists() for k in (".json", ".csv", "-audio.json")
+        ):
+            raise ValueError("Unregistered measurements")
+        save(
+            dest,
+            dict(
+                utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                sha256=token,
+                inputs=inputs,
+            ),
+        )
+    prior = read(dest)
+    if prior["inputs"] != inputs or prior["sha256"] != token:
+        raise ValueError("Lock drift " + name)
+    return token

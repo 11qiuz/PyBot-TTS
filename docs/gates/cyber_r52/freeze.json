@@ -1,0 +1,30 @@
+{
+  "frozen_utc": "2026-12-15T11:15:47+00:00",
+  "unseen_before_render": "story40",
+  "prompts_sha256": "0ce3c633c24d9d850275a092f88491fe1bb1c3f0fd7985e34faa173c4dd4fc3a",
+  "sha256": "02e72d0e197ba6bc776582dd87b190116eb92579a7a9f3944a2ca5d35add57bd",
+  "r51_sha256": "11036940a0ed6a71371cc9eccbba51b60469b696231a711d39ca0a98d1814825",
+  "files": {
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/__init__.py": "5386887635d23d24a71c876c7d4411e29633bc434fd08f1115b64723e4d41cdd",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_cadence.py": "9d576b0b195708a33d5f9c60b5f51beecf99bb3c69f2a0d097ae4376e970776e",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_consonants.py": "633757f8cff99d808c6b666d7fc143e901fdf1984ff3d4118c8137e3619d2d17",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_detail.py": "98c4381e5a4ffb5c029c3ff7b43eda403488bb8212d964e4b482f40add6ec207",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_hush.py": "58678719cf52716afdc1beeac3d9d657a646b42c03c8824b6667310cdddf7955",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_narration.py": "8a43a124733e018c78faaab0bdb9eedf5b1d8f888137a7dc27fd4fc8b8e595f2",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_phrases.py": "a031a07c3e175511f8a7b866e4f96a533c8350132d7d257629614c637e19a9be",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_planner.py": "c280c0f37c1814bf4458ed4d4e44462b042d5aaeac12bb39f0c35ab40ceea564",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_reader.py": "34312bfe4de62b6aa53c7ab1890eb58dbe550b2b84c230fa7ac9929cfa1b8d4c",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_timbre.py": "a6fc345a296a976ab9f61d6c65f533026af395e4219d5dcef54c4fa609e70f9b",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_timing.py": "bca765f3c9ebc356b6c3439daf0e876e7365bf4d21a238f432e828fbbe76f2f4",
+    "PyBot-TTS/pybot_cyber_larynx/mandarin/_voice.py": "65da2ac949ff2604a69bce549281d7c716ad105db7c325f2139115af7d96012b",
+    "PyBot-TTS/tools/naturalness/cyber_r4/run.py": "4ca69aab17132cc26a75228902e418c4931aebc7a61ab85d68757f5c540d1b05",
+    "PyBot-TTS/tools/naturalness/cyber_r5/freeze.py": "88057a0328901f8be1938acc724384790d7944753cb48e7194f0cd6fb4d7a848",
+    "PyBot-TTS/tools/naturalness/cyber_r5/run.py": "a64729df32d06b6b519c0ec2acabcea26b10c081930858e3fabb390f5d0a5ab9",
+    "PyBot-TTS/tools/naturalness/cyber_r52/corpus.py": "bcda1b664436db101992d8cc6c1810bc7f30873f3f7c6ef21dc427cc31252523",
+    "PyBot-TTS/tools/naturalness/cyber_r52/duet.py": "d19062460efd9f7f095f43ee3c69c8aa9b06d2cbb2b31844b70cb0072b972485",
+    "PyBot-TTS/tools/naturalness/cyber_r52/examples.py": "2c180a0dcf315ba0316c772e1b8923e31fc5e2571263003c2ee9122e7cb48082",
+    "PyBot-TTS/tools/naturalness/cyber_r52/prompts.py": "0ce3c633c24d9d850275a092f88491fe1bb1c3f0fd7985e34faa173c4dd4fc3a",
+    "PyBot-TTS/tools/naturalness/cyber_r52/render.py": "2f9b188b63c55ef81ee72c3b1aba9c670bac2ac479c54d297d35f9187820e8c8",
+    "PyBot-TTS/tools/naturalness/cyber_r52/run.py": "2031513479bf5a4f8749cbd3fd52b0ae1e97a3ad2af6fcb2ad5b957520ec0865"
+  }
+}

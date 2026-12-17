@@ -1,0 +1,19 @@
+# Research receipts and the R5.2 freeze compare raw bytes. Preserve their
+# original mix of LF and CRLF on checkout, even when core.autocrlf is set.
+[attr]research-data -text whitespace=cr-at-eol
+pybot_cyber_larynx/** research-data
+exp_20_pybot_larynx/expressive/acting/** research-data
+exp_20_pybot_larynx/samples/zh_nat_p9/trajectory/*.py research-data
+tools/naturalness/cyber_r*/** research-data
+tools/naturalness/c0_*/** research-data
+tools/naturalness/*_study/** research-data
+tools/naturalness/zh_p9*.* research-data
+tools/naturalness/zh_p9_clone/** research-data
+tools/naturalness/zh_nat_p6_bank.py research-data
+tools/judge/judge_cli.py research-data
+docs/gates/cyber_r*/** research-data
+docs/c0_*/** research-data
+docs/*_study/** research-data
+run_r4.cmd text eol=crlf
+run_r5.cmd text eol=crlf
+run_r52.cmd text eol=crlf

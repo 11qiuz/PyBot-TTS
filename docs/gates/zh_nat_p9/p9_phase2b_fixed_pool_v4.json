@@ -1,0 +1,766 @@
+{
+  "schema": "pybot-p9-phase2b-v1",
+  "built_utc": "2026-12-12T05:11:00.951229+00:00",
+  "v4_mode": "v4d_hybrid_highcep",
+  "v4_reg": 0.35,
+  "picks": {
+    "welt": {
+      "v3": "ssb0603",
+      "v4": "ssb1100",
+      "oracle": "ssb0535"
+    },
+    "ssb0073": {
+      "v3": "ssb1328",
+      "v4": "ssb0631",
+      "oracle": "ssb1684"
+    },
+    "sparkle": {
+      "v3": "ssb0323",
+      "v4": "ssb0149",
+      "oracle": "ssb0043"
+    },
+    "ssb0005": {
+      "v3": "ssb0267",
+      "v4": "ssb0011",
+      "oracle": "ssb0200"
+    },
+    "ssb0139": {
+      "v3": "ssb0535",
+      "v4": "ssb0631",
+      "oracle": "ssb1684"
+    },
+    "ssb0966": {
+      "v3": "ssb1684",
+      "v4": "ssb0817",
+      "oracle": "ssb0784"
+    },
+    "ssb0578": {
+      "v3": "ssb0339",
+      "v4": "ssb0267",
+      "oracle": "ssb0339"
+    },
+    "ssb1125": {
+      "v3": "ssb0200",
+      "v4": "ssb0267",
+      "oracle": "ssb0043"
+    },
+    "neuvillette": {
+      "v3": "ssb0623",
+      "v4": "ssb0623",
+      "oracle": "ssb0535"
+    },
+    "ascend_spk17": {
+      "v3": "ssb0145",
+      "v4": "ssb0122",
+      "oracle": "ssb0200"
+    }
+  },
+  "overall": {
+    "L6_p8_full": {
+      "ecapa": 0.47414000000000006,
+      "campp": 0.34349999999999997,
+      "cer": 0.15839
+    },
+    "P2B_v3_fixpool_s90": {
+      "ecapa": 0.46124,
+      "campp": 0.30832,
+      "cer": 0.25661999999999996
+    },
+    "P2B_v3_fixpool_s70": {
+      "ecapa": 0.4670500000000001,
+      "campp": 0.29375000000000007,
+      "cer": 0.22210999999999997
+    },
+    "P2B_v4_dsp0mb_s90": {
+      "ecapa": 0.4605200000000001,
+      "campp": 0.30523,
+      "cer": 0.24423
+    },
+    "P2B_v4_dsp0mb_s70": {
+      "ecapa": 0.46979000000000004,
+      "campp": 0.29308,
+      "cer": 0.16988
+    },
+    "P2B_v4_dsp0mb_s55": {
+      "ecapa": 0.47171,
+      "campp": 0.28250000000000003,
+      "cer": 0.16280999999999998
+    },
+    "P2B_oracle_k75_s90": {
+      "ecapa": 0.46703,
+      "campp": 0.29836,
+      "cer": 0.23626
+    },
+    "P2B_oracle_k75_s70": {
+      "ecapa": 0.47559000000000007,
+      "campp": 0.28436000000000006,
+      "cer": 0.17343
+    },
+    "Y3b_oracle_bank": {
+      "ecapa": 0.6286900000000001,
+      "campp": 0.5357000000000001,
+      "cer": 0.11238000000000001
+    },
+    "B0_L3_base": {
+      "ecapa": 0.66135,
+      "campp": 0.6397799999999999,
+      "cer": 0.041569999999999996
+    }
+  },
+  "heldout": {
+    "L6_p8_full": {
+      "ecapa": 0.46408333333333335,
+      "campp": 0.32485,
+      "cer": 0.15338333333333334
+    },
+    "P2B_v3_fixpool_s90": {
+      "ecapa": 0.47059999999999996,
+      "campp": 0.28923333333333334,
+      "cer": 0.2403833333333333
+    },
+    "P2B_v3_fixpool_s70": {
+      "ecapa": 0.47866666666666663,
+      "campp": 0.28336666666666666,
+      "cer": 0.17845
+    },
+    "P2B_v4_dsp0mb_s90": {
+      "ecapa": 0.45795,
+      "campp": 0.2981166666666667,
+      "cer": 0.25515
+    },
+    "P2B_v4_dsp0mb_s70": {
+      "ecapa": 0.4697166666666666,
+      "campp": 0.28411666666666663,
+      "cer": 0.17253333333333334
+    },
+    "P2B_v4_dsp0mb_s55": {
+      "ecapa": 0.4736666666666667,
+      "campp": 0.27596666666666664,
+      "cer": 0.15780000000000002
+    },
+    "P2B_oracle_k75_s90": {
+      "ecapa": 0.49275,
+      "campp": 0.29946666666666666,
+      "cer": 0.24040000000000003
+    },
+    "P2B_oracle_k75_s70": {
+      "ecapa": 0.49710000000000004,
+      "campp": 0.2879,
+      "cer": 0.16665
+    },
+    "Y3b_oracle_bank": {
+      "ecapa": 0.6416000000000001,
+      "campp": 0.5167666666666667,
+      "cer": 0.10028333333333334
+    },
+    "B0_L3_base": {
+      "ecapa": 0.6778,
+      "campp": 0.638,
+      "cer": 0.039799999999999995
+    }
+  },
+  "real7": {
+    "L6_p8_full": {
+      "ecapa": 0.4443571428571428,
+      "campp": 0.30507142857142855,
+      "cer": 0.14915714285714282
+    },
+    "P2B_v3_fixpool_s90": {
+      "ecapa": 0.4696714285714286,
+      "campp": 0.31281428571428566,
+      "cer": 0.2073142857142857
+    },
+    "P2B_v3_fixpool_s70": {
+      "ecapa": 0.48065714285714284,
+      "campp": 0.30555714285714286,
+      "cer": 0.17444285714285715
+    },
+    "P2B_v4_dsp0mb_s90": {
+      "ecapa": 0.46858571428571427,
+      "campp": 0.31517142857142855,
+      "cer": 0.21111428571428575
+    },
+    "P2B_v4_dsp0mb_s70": {
+      "ecapa": 0.48079999999999995,
+      "campp": 0.30155714285714286,
+      "cer": 0.1579857142857143
+    },
+    "P2B_v4_dsp0mb_s55": {
+      "ecapa": 0.4857714285714286,
+      "campp": 0.2849857142857143,
+      "cer": 0.15168571428571428
+    },
+    "P2B_oracle_k75_s90": {
+      "ecapa": 0.47615714285714283,
+      "campp": 0.30885714285714283,
+      "cer": 0.22627142857142862
+    },
+    "P2B_oracle_k75_s70": {
+      "ecapa": 0.48460000000000003,
+      "campp": 0.2997428571428572,
+      "cer": 0.16685714285714284
+    },
+    "Y3b_oracle_bank": {
+      "ecapa": 0.6204857142857144,
+      "campp": 0.5047571428571429,
+      "cer": 0.10745714285714285
+    },
+    "B0_L3_base": {
+      "ecapa": 0.6708857142857143,
+      "campp": 0.6266857142857143,
+      "cer": 0.03917142857142857
+    }
+  },
+  "per_target": {
+    "welt": {
+      "split": "dev",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.456,
+          "campp": 0.4003,
+          "cer": 0.2212
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.391,
+          "campp": 0.2521,
+          "cer": 0.354
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.3579,
+          "campp": 0.1947,
+          "cer": 0.5398
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.4035,
+          "campp": 0.2246,
+          "cer": 0.2212
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.3913,
+          "campp": 0.2192,
+          "cer": 0.1593
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.38,
+          "campp": 0.2056,
+          "cer": 0.1858
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.3557,
+          "campp": 0.2125,
+          "cer": 0.1858
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.3597,
+          "campp": 0.1602,
+          "cer": 0.1239
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.6131,
+          "campp": 0.627,
+          "cer": 0.0973
+        },
+        "B0_L3_base": {
+          "ecapa": 0.6264,
+          "campp": 0.7123,
+          "cer": 0.0265
+        }
+      }
+    },
+    "ssb0073": {
+      "split": "dev",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.3716,
+          "campp": 0.3375,
+          "cer": 0.2035
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.3809,
+          "campp": 0.4066,
+          "cer": 0.1593
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.3743,
+          "campp": 0.3784,
+          "cer": 0.177
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.4235,
+          "campp": 0.3645,
+          "cer": 0.1858
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.4255,
+          "campp": 0.3508,
+          "cer": 0.1327
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.4172,
+          "campp": 0.343,
+          "cer": 0.1504
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.4014,
+          "campp": 0.3201,
+          "cer": 0.1504
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.3901,
+          "campp": 0.307,
+          "cer": 0.115
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.4859,
+          "campp": 0.5301,
+          "cer": 0.1062
+        },
+        "B0_L3_base": {
+          "ecapa": 0.5859,
+          "campp": 0.6575,
+          "cer": 0.0354
+        }
+      }
+    },
+    "sparkle": {
+      "split": "dev",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.5745,
+          "campp": 0.4786,
+          "cer": 0.1416
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.4903,
+          "campp": 0.4382,
+          "cer": 0.2566
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.5002,
+          "campp": 0.3982,
+          "cer": 0.2124
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.4782,
+          "campp": 0.4183,
+          "cer": 0.2389
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.4932,
+          "campp": 0.395,
+          "cer": 0.1858
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.497,
+          "campp": 0.3751,
+          "cer": 0.1681
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.4501,
+          "campp": 0.4234,
+          "cer": 0.3451
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.479,
+          "campp": 0.4047,
+          "cer": 0.2566
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.6301,
+          "campp": 0.5897,
+          "cer": 0.1947
+        },
+        "B0_L3_base": {
+          "ecapa": 0.5743,
+          "campp": 0.5635,
+          "cer": 0.0796
+        }
+      }
+    },
+    "ssb0005": {
+      "split": "dev",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.5548,
+          "campp": 0.2695,
+          "cer": 0.0973
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.5266,
+          "campp": 0.2509,
+          "cer": 0.354
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.5661,
+          "campp": 0.266,
+          "cer": 0.2212
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.5523,
+          "campp": 0.2562,
+          "cer": 0.2655
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.5696,
+          "campp": 0.2611,
+          "cer": 0.1858
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.5809,
+          "campp": 0.2455,
+          "cer": 0.177
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.5066,
+          "campp": 0.2308,
+          "cer": 0.2389
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.5445,
+          "campp": 0.2443,
+          "cer": 0.2389
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.7082,
+          "campp": 0.5096,
+          "cer": 0.1239
+        },
+        "B0_L3_base": {
+          "ecapa": 0.7601,
+          "campp": 0.6365,
+          "cer": 0.0354
+        }
+      }
+    },
+    "ssb0139": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.4222,
+          "campp": 0.4366,
+          "cer": 0.1858
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.49,
+          "campp": 0.458,
+          "cer": 0.1504
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.498,
+          "campp": 0.4137,
+          "cer": 0.115
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.5026,
+          "campp": 0.4946,
+          "cer": 0.177
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.5266,
+          "campp": 0.4773,
+          "cer": 0.115
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.5435,
+          "campp": 0.455,
+          "cer": 0.1327
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.5338,
+          "campp": 0.4817,
+          "cer": 0.2212
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.5499,
+          "campp": 0.4601,
+          "cer": 0.1416
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.7338,
+          "campp": 0.6815,
+          "cer": 0.0885
+        },
+        "B0_L3_base": {
+          "ecapa": 0.7814,
+          "campp": 0.8015,
+          "cer": 0.0442
+        }
+      }
+    },
+    "ssb0966": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.5107,
+          "campp": 0.4404,
+          "cer": 0.0973
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.4935,
+          "campp": 0.3164,
+          "cer": 0.1858
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.5109,
+          "campp": 0.3281,
+          "cer": 0.1327
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.429,
+          "campp": 0.275,
+          "cer": 0.177
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.4729,
+          "campp": 0.2754,
+          "cer": 0.1504
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.4683,
+          "campp": 0.2568,
+          "cer": 0.1327
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.4779,
+          "campp": 0.3122,
+          "cer": 0.2124
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.4828,
+          "campp": 0.3142,
+          "cer": 0.1239
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.5874,
+          "campp": 0.5032,
+          "cer": 0.0973
+        },
+        "B0_L3_base": {
+          "ecapa": 0.599,
+          "campp": 0.6143,
+          "cer": 0.0265
+        }
+      }
+    },
+    "ssb0578": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.3918,
+          "campp": 0.2149,
+          "cer": 0.1416
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.4499,
+          "campp": 0.2645,
+          "cer": 0.1858
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.4619,
+          "campp": 0.2668,
+          "cer": 0.1681
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.3812,
+          "campp": 0.2477,
+          "cer": 0.2478
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.3827,
+          "campp": 0.2203,
+          "cer": 0.2389
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.3947,
+          "campp": 0.2015,
+          "cer": 0.177
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.4499,
+          "campp": 0.2645,
+          "cer": 0.1858
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.4619,
+          "campp": 0.2668,
+          "cer": 0.1681
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.6236,
+          "campp": 0.4011,
+          "cer": 0.0531
+        },
+        "B0_L3_base": {
+          "ecapa": 0.6991,
+          "campp": 0.5685,
+          "cer": 0.0531
+        }
+      }
+    },
+    "ssb1125": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.5194,
+          "campp": 0.2639,
+          "cer": 0.1416
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.579,
+          "campp": 0.256,
+          "cer": 0.2478
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.5793,
+          "campp": 0.2529,
+          "cer": 0.2301
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.5842,
+          "campp": 0.3022,
+          "cer": 0.2212
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.5837,
+          "campp": 0.2976,
+          "cer": 0.1681
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.5912,
+          "campp": 0.2975,
+          "cer": 0.1593
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.5626,
+          "campp": 0.2784,
+          "cer": 0.2655
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.5651,
+          "campp": 0.2618,
+          "cer": 0.177
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.6665,
+          "campp": 0.4588,
+          "cer": 0.1416
+        },
+        "B0_L3_base": {
+          "ecapa": 0.7037,
+          "campp": 0.5413,
+          "cer": 0.0442
+        }
+      }
+    },
+    "neuvillette": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.6004,
+          "campp": 0.4206,
+          "cer": 0.177
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.4434,
+          "campp": 0.2032,
+          "cer": 0.5044
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.4478,
+          "campp": 0.2057,
+          "cer": 0.2478
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.4434,
+          "campp": 0.2032,
+          "cer": 0.5044
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.4478,
+          "campp": 0.2057,
+          "cer": 0.2478
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.4397,
+          "campp": 0.2494,
+          "cer": 0.2124
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.5314,
+          "campp": 0.1857,
+          "cer": 0.2478
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.525,
+          "campp": 0.1805,
+          "cer": 0.1858
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.7003,
+          "campp": 0.607,
+          "cer": 0.0796
+        },
+        "B0_L3_base": {
+          "ecapa": 0.7166,
+          "campp": 0.7352,
+          "cer": 0.0354
+        }
+      }
+    },
+    "ascend_spk17": {
+      "split": "heldout",
+      "arms": {
+        "L6_p8_full": {
+          "ecapa": 0.34,
+          "campp": 0.1727,
+          "cer": 0.177
+        },
+        "P2B_v3_fixpool_s90": {
+          "ecapa": 0.3678,
+          "campp": 0.2373,
+          "cer": 0.1681
+        },
+        "P2B_v3_fixpool_s70": {
+          "ecapa": 0.3741,
+          "campp": 0.233,
+          "cer": 0.177
+        },
+        "P2B_v4_dsp0mb_s90": {
+          "ecapa": 0.4073,
+          "campp": 0.266,
+          "cer": 0.2035
+        },
+        "P2B_v4_dsp0mb_s70": {
+          "ecapa": 0.4046,
+          "campp": 0.2284,
+          "cer": 0.115
+        },
+        "P2B_v4_dsp0mb_s55": {
+          "ecapa": 0.4046,
+          "campp": 0.1956,
+          "cer": 0.1327
+        },
+        "P2B_oracle_k75_s90": {
+          "ecapa": 0.4009,
+          "campp": 0.2743,
+          "cer": 0.3097
+        },
+        "P2B_oracle_k75_s70": {
+          "ecapa": 0.3979,
+          "campp": 0.244,
+          "cer": 0.2035
+        },
+        "Y3b_oracle_bank": {
+          "ecapa": 0.538,
+          "campp": 0.449,
+          "cer": 0.1416
+        },
+        "B0_L3_base": {
+          "ecapa": 0.567,
+          "campp": 0.5672,
+          "cer": 0.0354
+        }
+      }
+    }
+  }
+}

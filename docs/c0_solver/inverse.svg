@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1100" height="670" viewBox="0 0 1100 670">
+  <title>同一个求解器，换了目标后能恢复到多准</title>
+  <desc>S1   全部有声位置的 Q 误差，数值越小越好。每行 72 句，六位说话人等权。</desc>
+  <rect x="0" y="0" width="1100" height="670" fill="#ffffff" />
+  <rect x="40" y="41" width="8" height="31" fill="#007c71" />
+  <text x="65" y="68" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="31" font-weight="bold" text-anchor="start" fill="#182d37">同一个求解器，换了目标后能恢复到多准</text>
+  <text x="40" y="108" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="normal" text-anchor="start" fill="#48616c">S1   全部有声位置的 Q 误差，数值越小越好。每行 72 句，六位说话人等权。</text>
+  <line x1="260.0" x2="260.0" y1="178" y2="520" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="260.0" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="middle" fill="#48616c">0.000</text>
+  <line x1="359.0" x2="359.0" y1="178" y2="520" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="359.0" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="middle" fill="#48616c">0.020</text>
+  <line x1="458.0" x2="458.0" y1="178" y2="520" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="458.0" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="middle" fill="#48616c">0.040</text>
+  <line x1="557.0" x2="557.0" y1="178" y2="520" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="557.0" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="middle" fill="#48616c">0.060</text>
+  <line x1="656.0" x2="656.0" y1="178" y2="520" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="656.0" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="normal" text-anchor="middle" fill="#48616c">0.080</text>
+  <text x="762" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#536a81">原方法 22 步</text>
+  <text x="881" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#007c71">原方法 66 步</text>
+  <text x="1000" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold" text-anchor="middle" fill="#ad4c21">去正则 66 步</text>
+  <text x="42" y="161" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#48616c">目标与声源</text>
+  <line x1="40" x2="1060" y1="178" y2="178" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="225" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">已知解 · 原种子</text>
+  <rect x="260" y="199" width="44.83514614016036" height="10" fill="#536a81" />
+  <text x="762" y="226" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#536a81">0.00906</text>
+  <rect x="260" y="214" width="34.443370534665405" height="10" fill="#007c71" />
+  <text x="881" y="226" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#007c71">0.00696</text>
+  <rect x="260" y="229" width="12.003720776272132" height="10" fill="#ad4c21" />
+  <text x="1000" y="226" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#ad4c21">0.00242</text>
+  <line x1="40" x2="1060" y1="263" y2="263" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="310" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">同目标 · 换种子</text>
+  <rect x="260" y="284" width="219.9149808099752" height="10" fill="#536a81" />
+  <text x="762" y="311" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#536a81">0.04443</text>
+  <rect x="260" y="299" width="201.60706844785477" height="10" fill="#007c71" />
+  <text x="881" y="311" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#007c71">0.04073</text>
+  <rect x="260" y="314" width="126.47999427060915" height="10" fill="#ad4c21" />
+  <text x="1000" y="311" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#ad4c21">0.02555</text>
+  <line x1="40" x2="1060" y1="348" y2="348" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="395" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">Q 实测 · 其余预测</text>
+  <rect x="260" y="369" width="381.27663130633175" height="10" fill="#536a81" />
+  <text x="762" y="396" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#536a81">0.07703</text>
+  <rect x="260" y="384" width="334.72505627391865" height="10" fill="#007c71" />
+  <text x="881" y="396" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#007c71">0.06762</text>
+  <rect x="260" y="399" width="222.09160270606492" height="10" fill="#ad4c21" />
+  <text x="1000" y="396" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#ad4c21">0.04487</text>
+  <line x1="40" x2="1060" y1="433" y2="433" stroke="#dce6ea" stroke-width="1.5" />
+  <text x="42" y="480" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#182d37">全部 37 项实测</text>
+  <rect x="260" y="454" width="352.8450227679434" height="10" fill="#536a81" />
+  <text x="762" y="481" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#536a81">0.07128</text>
+  <rect x="260" y="469" width="317.33354182835524" height="10" fill="#007c71" />
+  <text x="881" y="481" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#007c71">0.06411</text>
+  <rect x="260" y="484" width="219.98805518256597" height="10" fill="#ad4c21" />
+  <text x="1000" y="481" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="middle" fill="#ad4c21">0.04444</text>
+  <line x1="40" x2="1060" y1="518" y2="518" stroke="#dce6ea" stroke-width="1.5" />
+  <rect x="40" y="548" width="1020" height="92" fill="#edf6f5" />
+  <text x="57" y="582" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#182d37">前两行共用同一批自生成目标。只有第一行给定了确定能实现目标的同一种子。</text>
+  <text x="57" y="614" font-family="'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="normal" text-anchor="start" fill="#182d37">后两行的 Q 目标完全相同，其余控制来源不同。各行变化不能直接折算成听感差异。</text>
+</svg>

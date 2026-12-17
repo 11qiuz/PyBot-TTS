@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PyBot · 中文语音盲听</title>
+<style>
+*{box-sizing:border-box}
+:root{--teal:#006954;--ink:#132d2b;--muted:#486562;--line:#d7e2df}
+body{margin:0;background:#f2f5f2;color:var(--ink);font:16px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+main{margin:0 auto;max-width:850px;padding:26px 20px 48px}
+header,section,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{font-weight:bold;letter-spacing:1px}
+header i{color:var(--teal);font:700 17px/1.5 Consolas,monospace}
+h1{font-size:26px;margin:0}
+h2{font-size:21px;line-height:1.6;margin:6px 0 17px;overflow-wrap:anywhere}
+p{margin:8px 0 0;color:var(--muted);font-size:14px}
+small{font-size:14px;color:var(--muted)}
+article{border:1px solid var(--line);border-radius:18px;background:white;padding:24px;margin-top:18px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.player{background:#f2f6f5;padding:10px 15px 7px;border-radius:12px;min-width:0}
+.player b{color:var(--teal);font-size:15px}
+audio{display:block;width:100%;height:45px}
+.ref{display:flex;align-items:center;gap:12px;margin-top:10px;padding:4px 14px}
+.ref audio{flex:1;min-width:0}
+.row{margin-top:18px;border-top:1px solid var(--line);padding-top:15px}
+.choices{display:flex;gap:7px}
+button{color:var(--ink);border:1px solid #bfd0cb;background:white;font:inherit;font-size:15px;min-height:42px;padding:8px 16px;cursor:pointer;border-radius:9px}
+button:focus-visible{outline:3px solid #ffa720}
+button:hover:enabled{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+button[aria-pressed=true],.action{background:var(--teal);color:white;border-color:var(--teal)}
+button:disabled{opacity:.5;cursor:default}
+.choices button{min-width:78px}
+nav{display:grid;grid-template-columns:repeat(20,1fr);gap:5px;margin:18px 0}
+nav button{padding:1px 0;font:14px Consolas,monospace;min-height:32px;border-radius:6px}
+nav .filled{background:#cbe7df;border-color:#97c8b9}
+nav [aria-current=true]{outline:2px solid var(--teal);outline-offset:1px}
+footer{margin-top:16px;flex-wrap:wrap}
+#result{margin-top:14px;color:var(--teal)}
+summary{cursor:pointer}
+@media(max-width:670px){
+  main{padding:15px 12px}article{padding:16px}h1{font-size:21px}h2{font-size:18px}
+  section{grid-template-columns:1fr;gap:7px}.player{padding:4px 9px}
+  .row{align-items:stretch;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px}
+  .choices button{flex:1;min-width:0;padding:6px 8px}
+  nav{grid-template-columns:repeat(10,1fr);gap:6px}
+  button{padding:8px 10px}.ref{padding:0;gap:6px}footer{gap:6px}
+}
+</style>
+<main>
+<header><i>PYBOT / P9</i><small id="progress"></small></header>
+<nav aria-label="题目导航" id="steps"></nav>
+<h1>中文语音盲听</h1>
+<p>先听 A、B，判断哪段更自然。再听参考声音，判断哪段更像本人。每题的 A、B 顺序随机。</p>
+<article>
+<small id="number"></small>
+<h2 id="sentence"></h2>
+<section>
+<div class="player"><b>样本 A</b><audio id="A" aria-label="样本 A" controls></audio></div>
+<div class="player"><b>样本 B</b><audio id="B" aria-label="样本 B" controls></audio></div>
+</section>
+<div class="row"><strong>哪段更自然流畅？</strong><div class="choices" id="natural"></div></div>
+<div class="ref"><small>参考声音</small><audio id="ref" aria-label="参考声音" controls></audio></div>
+<div class="row"><strong>哪段音色更像本人？</strong><div class="choices" id="voice"></div></div>
+</article>
+<footer>
+<button id="prev">上一题</button>
+<button id="save">导出记录</button>
+<button id="next" class="action">下一题</button>
+</footer>
+<p id="status">音频和记录留在本机。可随时导出 JSON，完成全部题目后可查看结果。</p>
+<article id="result" hidden aria-live="polite"></article>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id);
+const pack=JSON.parse($('data').textContent), rows=pack.rows, key='PyBot.P9.2C.__VERSION__';
+const axes=['natural','voice'], audio=['A','B','ref'].map($);
+let votes={}, revealed=false;
+try{votes=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+const done=i=>axes.every(axis=>votes[i]?.[axis]);
+let i=Math.max(0,rows.findIndex((_,j)=>!done(j)));
+audio.forEach(player=>player.onplay=()=>audio.forEach(p=>{if(p!==player)p.pause()}));
+const tabs=rows.map((_,j)=>{
+ const b=document.createElement('button');b.textContent=j+1;
+ b.onclick=()=>show(j);$('steps').append(b);return b;
+});
+axes.forEach(axis=>{
+ for(const value of ['A','tie','B']){
+  const b=document.createElement('button');
+  b.textContent=value==='tie'?'听不出':value;
+  b.value=value;b.onclick=()=>{
+    votes[i]={...votes[i],[axis]:value};
+    try{localStorage.setItem(key,JSON.stringify(votes))}catch{$('status').textContent='浏览器无法保存进度，请导出记录。'}
+    update();
+  };
+  $(axis).append(b);
+ }
+});
+function update(){
+ let n=0;
+ tabs.forEach((b,j)=>{b.setAttribute('aria-current',i===j);b.classList.toggle('filled',!!done(j));if(done(j))n++});
+ $('progress').textContent='已完成 '+n+' / '+rows.length;
+ axes.forEach(axis=>[...$(axis).children].forEach(b=>{
+    b.setAttribute('aria-pressed',votes[i]?.[axis]===b.value);b.disabled=revealed;
+ }));
+ $('prev').disabled=!i;
+ $('next').textContent=revealed?'下一题':n===rows.length?'查看结果':i===rows.length-1?'返回未答题':'下一题';
+}
+function show(j){
+ i=j;
+ const row=rows[i];
+ $('sentence').textContent=row.text;
+ $('number').textContent='第 '+(i+1)+' 题 / 共 '+rows.length+' 题';
+ audio.forEach(p=>{p.pause();p.src=p.id==='ref'?pack.refs[row.sp]:row[p.id]});
+ update();
+}
+function total(axis){
+ let c=0,t=0;
+ rows.forEach((row,j)=>{const v=votes[j][axis];if(v==='tie')t++;else if(v===row.side)c++});
+ return '2C 胜 '+c+' 题，P8 胜 '+(rows.length-c-t)+' 题，听不出 '+t+' 题。';
+}
+$('prev').onclick=()=>show(i-1);
+$('next').onclick=()=>{
+ const missing=rows.findIndex((_,j)=>!done(j));
+ if(!revealed&&missing===-1){
+   revealed=true;update();
+   $('result').hidden=false;
+   $('result').textContent='本轮对比的是 2C 轻校正版与 P8。自然度方面，'+total('natural')+' 音色方面，'+total('voice');
+   $('result').scrollIntoView({block:'nearest'});
+ }else show(i<rows.length-1?i+1:Math.max(0,missing));
+};
+$('save').onclick=()=>{
+ const report={version:key,items:rows.map((r,j)=>({id:r.uid,speaker:r.sp,...votes[j],...(revealed?{candidate:r.side}:{})}))};
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ a.download='PyBot-P9-2C.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+show(i);
+</script>
+</html>
