@@ -41,3 +41,26 @@ Welt 的身份接近程度在 ECAPA、CAM++ 和 WavLM 上都提高了，同时�
 - 研究报告保留了本地实验记录的引用。指向 `Downloads`、`.cache`、本地清单和未公开中间表格的链接仅在原工作区可用。真人留样、试听包、答案、私人反馈、模型权重和声纹向量不随仓库分发。独立复算依赖原输入和缓存。
 - 使用完整研究环境时，在仓库根目录运行 `python -B -m tools.naturalness.cyber_r52.freeze` 检查冻结输入，按[试读说明](../tools/naturalness/cyber_r52/README.md)运行。进一步的复算命令见[声线评测](../tools/naturalness/similarity_study/README.md)和[时机实验](../tools/naturalness/timing_study/README.md)。
 - 当前优先研究普通话和基础发声。共用声源继续服务说话和歌唱。后续若改动共享层，按[小规模回归范围](coda_study/scope.md)检查中英混读、英语、日语和韩语。该轮实验未验证新架构的跨语种和歌唱效果。
+
+## 先验证不需要录音的部分
+
+从仓库根目录使用 Python 3.11 或更高版本。公开源码可以独立运行下面的 47 项测试，检查逐句配对、文本分组、统计分解、谱形距离和表格恢复。请安装 `requirements.txt` 中的运行库及 `soundfile`。这组测试不下载模型，也不读取私人录音。
+
+```powershell
+$env:PYTHONPATH = "$PWD;$PWD/legacy"
+$sv = "tools.naturalness.similarity_study"
+$timeStudy = "tools.naturalness.timing_study"
+$publicTests = @(
+    "$sv.test_stats", "$sv.test_panels", "$sv.test_supplement",
+    "$sv.test_holdout", "$sv.test_parts", "$timeStudy.test_motion",
+    "$timeStudy.test_effects", "$timeStudy.test_signal", "$timeStudy.test_aggregate"
+)
+python -B -m unittest @publicTests
+```
+
+已备好同级 `pybot_singer` 源码和研究依赖时，在同一 PowerShell 会话中还能运行下面的 10 项测试。这三个模块在导入时需要发声引擎。两部分合计 57 项，只验证程序行为，不代表从公开源码恢复了发声库或重跑了主观听评。
+
+```powershell
+$env:PYTHONPATH += ";$(Split-Path -Parent $PWD)"
+python -B -m unittest tools.naturalness.coda_study.test_factor "$sv.test_bands" "$timeStudy.test_actual"
+```
