@@ -7,15 +7,19 @@
 1. 在仓库根目录用 Python 3.11 或更高版本安装依赖：`python -m pip install -r clone_quickstart/requirements.txt`。
 2. 运行 `python -m clone_quickstart --check-assets` 查看缺失文件。
 3. 运行 `python -m clone_quickstart`，默认打开 `http://127.0.0.1:8766/`。
-4. 选择有权使用的参考 WAV（建议 10–30 秒、一人、少噪声），输入不超过 140 字的中文，点「生成语音」。试听后可下载 WAV。
+4. 选择有权使用的参考 WAV（建议 10–30 秒、一人、少噪声、单声道 16-bit PCM、44.1 或 48 kHz），输入不超过 140 字的中文，点「生成语音」。试听后可下载 WAV。
 
-只在本机监听。参考和生成用的临时文件会在该次合成结束后自动清理。不保存角色档案，默认不记录文本。仅接受完整 3–60 秒 PCM WAV，不接受 MP3 或语音标签。不需要同文参考；建议参考录音中有连贯的普通话。
+只在本机监听。参考和生成用的临时文件会在该次合成结束后自动清理。不保存角色档案，默认不记录文本。仅接受完整 3–60 秒 PCM WAV，单文件最多 12 MiB；使用 Python 3.11 时请避免 WAVE_FORMAT_EXTENSIBLE 封装，不接受 MP3 或语音标签。不需要同文参考；建议参考录音中有连贯的普通话。
 
 命令行也走同一后端：
 
 ```sh
 python -m clone_quickstart --reference reference.wav --text "雨停了，我们出去走走吧。" --out new.wav
 ```
+
+## Windows 便携包尚未发布
+
+GitHub 自动提供的源码 ZIP 不是便携包。通过干净 Windows 上的离线实测，并确认运行资源可再分发后，才会在 [Releases](https://github.com/11qiuz/PyBot-TTS/releases) 单独提供成品；不预装角色音色。
 
 ## 独立发行版还缺哪些
 
