@@ -2,9 +2,16 @@
 
 **2026-12-17 · 研究进展**　[三声线与 F5-TTS 对照](docs/similarity_study/README.md) · [清浊交界与频谱变化](docs/timing_study/physical.md) · [研究索引与运行边界](docs/research.md)
 
-首次使用请从下文的 WebUI 和 P8 开始。**R4 至 R5.2 试读和后续研究需要额外的本地资源**，包括同级 `pybot_singer`、声学库和授权参考。GitHub 提供源码、方法和评测结果。原始录音、离线试听包、评分模型及实验缓存保留在研究工作区。
+## 我该从哪里开始？
 
-想用自己的参考 WAV？参见 [W79d 普通话克隆快速入口（试验版）](clone_quickstart/README.md)。需要额外的运行资源；不预装角色音色，不改 WebUI 的默认引擎。
+| 想做什么 | 入口与状态 |
+|---|---|
+| 试用已有 WebUI | [旧版 WebUI / P8 启动说明](#legacy-webui)。需要 Python 和依赖；不会启动 W79d。 |
+| 上传自己的参考音频，用 W79d 合成新句 | [普通话克隆研究入口](clone_quickstart/README.md)。仓库有入口代码，不含完整声学轨迹、匹配短语表和同级发声依赖；仅克隆仓库不能用。 |
+| 阅读公开研究进展 | [W80–W85b 字音与字调](docs/coda_study/README.md) · [三声线评测](docs/similarity_study/README.md)。这些结果不代表旧版 WebUI 已升级。 |
+| 下载解压即用的 Windows 便携包 | **尚未发布。** 通过干净 Windows 的实际合成验证，并确认运行资源可再分发后，成品才会单独放在 [Releases](https://github.com/11qiuz/PyBot-TTS/releases)。自动生成的 `Source code (zip)` 只是源码。 |
+
+原始录音、离线试听包、评分模型和实验缓存不随仓库发布。零神经网络权重不等于零运行资源。
 
 | 研究入口 | 相关资料 |
 |---|---|
@@ -71,7 +78,9 @@
 
 ---
 
-## 快速开始
+<a name="legacy-webui"></a>
+
+## 旧版 WebUI / P8：快速开始
 
 ### 1. 安装依赖
 
