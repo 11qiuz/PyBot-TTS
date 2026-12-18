@@ -2,7 +2,7 @@
 
 **2026 年 12 月 17 日 · PyBot-TTS 中文纯文字评测 · W79d 与 R5.2 · SV1–SV9**
 
-[打开本地交互报告与 17 组试听](../../../Downloads/PyBotTTS-Similarity/声线评测.html)　[声线试听说明](../../../Downloads/PyBotTTS-Similarity/Blind/试听说明.md)　[首字试听说明](../../../Downloads/PyBotTTS-Coda/Blind/试听说明.md)　[逐句数据](results/holdout-main.csv)　[复核方法](../../tools/naturalness/similarity_study/README.md)
+交互报告和试听 WAV 仅在本地研究归档中提供，不随 GitHub 分发。　[逐句数据](results/holdout-main.csv)　[复核方法](../../tools/naturalness/similarity_study/README.md)
 
 **内置 Welt 更像本人了，但读字的代价也能测出来。** 换成建声以外的 12 条真人录音，三种声纹模型仍一致支持这项进步。换句稳定度基本持平。两条女声的音色有辨识度，但新版与真人的距离在两种模型上反而变大。现在还不能把内置 Welt 的提升推广到通用克隆。
 
@@ -10,9 +10,9 @@
 
 ## 先听，版本顺序暂不公布
 
-- **声线**　先听 [135](../../../Downloads/PyBotTTS-Similarity/Blind/135-Welt.wav) 和 [138](../../../Downloads/PyBotTTS-Similarity/Blind/138-Welt.wav) 两句 Welt。再选藿藿 136、139 或庄方宜 137、140。顺序按组独立打乱。先记听成什么，再分开记最像本人、最自然的遍次。允许并列或听不出。
+- **声线**　先听 135 和 138 两句 Welt。再选藿藿 136、139 或庄方宜 137、140。顺序按组独立打乱。先记听成什么，再分开记最像本人、最自然的遍次。允许并列或听不出。
 - **强表演**　141–146 留意哪里听起来换了人、是否发尖、呼吸失真或断续。147 另测建声来源。无需凭一句话猜细微情绪。
-- **首字**　[149](../../../Downloads/PyBotTTS-Coda/Blind/149-Tone.wav) 和 [148](../../../Downloads/PyBotTTS-Coda/Blind/148-Tone.wav) 先短后长。各四遍，记下首字像「雨」「玉」、两可或其他。150、151 留作跨声线对照。
+- **首字**　149 和 148 先短后长。各四遍，记下首字像「雨」「玉」、两可或其他。150、151 留作跨声线对照。
 
 新题尚无听者答案。版本隐藏，熟悉的台词和时长可能泄露条件。每组只在试听副本调整电平和间隔。评测用整条原成品。没有真人原声拼入试听。
 
@@ -77,8 +77,8 @@
 
 ## 5　资料、边界和复核
 
-- **来源与去重。** Welt 沿用 [R5.2](../gates/cyber_r52/README.md) 的独立录音 78.638 秒，未用作当前建声，但过去评测用过。另有 24 条历史建模片段不进入独立组。藿藿从[星穹铁道 BWIKI](https://wiki.biligame.com/sr/%E8%97%BF%E8%97%BF/%E8%AF%AD%E9%9F%B3)取 12 条共 164.868 秒，排除双人对白和「道别」。本地文件标签「庄方怡」对应[终末地 BWIKI 的庄方宜](https://wiki.biligame.com/zmd/%E5%BA%84%E6%96%B9%E5%AE%9C)，核对 [Talos Wiki 的中文音轨](https://endfield.wiki.gg/wiki/Zhuang_Fangyi/Dialogue)后取 12 条共 271.688 秒，排除「帝江号闲聊 1」。两条女声建声只用原先各自的 7.800 秒和 6.612 秒录音。新增留样未进入建声、合成或选片。核查文本、指纹及多延时相关后未见简单重复，仍可能有共同的录音处理。[留样规则](holdout-protocol.md) · [逐项记录](holdout.json)
+- **来源与去重。** Welt 沿用 [R5.2](../gates/cyber_r52/README.md) 的独立录音 78.638 秒，未用作当前建声，但过去评测用过。另有 24 条历史建模片段不进入独立组。藿藿从[星穹铁道 BWIKI](https://wiki.biligame.com/sr/%E8%97%BF%E8%97%BF/%E8%AF%AD%E9%9F%B3)取 12 条共 164.868 秒，排除双人对白和「道别」。本地文件标签「庄方怡」对应[终末地 BWIKI 的庄方宜](https://wiki.biligame.com/zmd/%E5%BA%84%E6%96%B9%E5%AE%9C)，核对 [Talos Wiki 的中文音轨](https://endfield.wiki.gg/wiki/Zhuang_Fangyi/Dialogue)后取 12 条共 271.688 秒，排除「帝江号闲聊 1」。两条女声建声只用原先各自的 7.800 秒和 6.612 秒录音。新增留样未进入建声、合成或选片。核查文本、指纹及多延时相关后未见简单重复，仍可能有共同的录音处理。[留样规则](holdout-protocol.md)
 - **生成与打分。** 每组先固定输入、种子和方案，再对全部完成的结果离线打分。项目生成保持纯非神经网络，不回放真人波形、残差和逐帧相位。没有按分数挑声音或改默认值。F5 只读取历史成品。复用了原 ECAPA、CAM++ 和 Whisper 评测，并加入 [F5-TTS 论文](https://arxiv.org/html/2410.06885v1)及[官方评测说明](https://github.com/SWivid/F5-TTS/blob/main/src/f5_tts/eval/README.md)对应的 WavLM-large 说话人验证模型。单句对单条提示最接近 SIM-o。独立录音中心、开发语料和 Whisper 字错率不能直接对标论文数字。[合成登记](synthesis-protocol.md) · [判分协议](judge-protocol.md)
-- **复核。** 历史 162 条 Welt R5.2 及 10 条 F5 全部核对音频指纹，转写逐句相同。ECAPA、CAM++ 余弦最大绝对差约 1.49 × 10⁻⁷。[原值比对](results/historical-differences.csv) · [测量表与统计](results/) · [本地复算和归档校验](../../tools/naturalness/similarity_study/README.md)。增量归档名为 `PyBotTTS-W85b-SV9.zip`，包含试听、研究脚本、结果和盲听答案。原录音、权重、声纹向量和生成缓存只留本机。复算仍需原工程与相应缓存。本轮各组按文件内容合并后有 7,513 条合成音频（含历史 F5 等对照），另有 122 条真人材料。`results/audit.json` 记录了 30 份输入登记、74 个试听与诊断 WAV、2,040 项统计复算和本地链接核验。多个组合共享同一句或同一音频，不能把文件数当作独立样本量。
+- **复核。** 历史 162 条 Welt R5.2 及 10 条 F5 全部核对音频指纹，转写逐句相同。ECAPA、CAM++ 余弦最大绝对差约 1.49 × 10⁻⁷。[原值比对](results/historical-differences.csv) · [逐句测量表](results/holdout-main.csv) · [本地复算和归档校验](../../tools/naturalness/similarity_study/README.md)。增量归档名为 `PyBotTTS-W85b-SV9.zip`，包含试听、研究脚本、结果和盲听答案。原录音、权重、声纹向量和生成缓存只留本机。复算仍需原工程与相应缓存。本轮各组按文件内容合并后有 7,513 条合成音频（含历史 F5 等对照），另有 122 条真人材料。本地审计记录了 30 份输入登记、74 个试听与诊断 WAV、2,040 项统计复算和本地链接核验。多个组合共享同一句或同一音频，不能把文件数当作独立样本量。
 - **推断限度。** 这是三条开发声线的机制研究。各表的区间均为描述性，未作多重比较校正。跨句对共享句子，不能把 13,041 对当成独立样本。先前「雨停了」的 45b2a2884ab7 实际为完整的「你听，雨已经停了。再过一会儿，我们就能看见星星了。」。这句和以前的听感反馈单独复查，不作本轮盲听答案。window36 和 story40 保持只验不调。
-- **研究衔接。** [历史 C0 与已试路线](../c0_dynamics/history.md) · [W80–W85b 字音、气流和字长](../coda_study/README.md) · [可控性与统一发声目标](../source_study/mandate.md)。没有改共享底层。普通话专用线索留在上层。下次修改共享发声时按[回归范围](../coda_study/scope.md)核对中英混读、英语、日语、韩语。新架构跨语种和歌唱效果本轮均未验证。
+- **研究衔接。** [历史 C0 与已试路线](../c0_dynamics/history.md) · [W80–W85b 字音、气流和字长](../coda_study/README.md) · [研究索引与运行边界](../research.md)。没有改共享底层。普通话专用线索留在上层。下次修改共享发声时按[回归范围](../coda_study/scope.md)核对中英混读、英语、日语、韩语。新架构跨语种和歌唱效果本轮均未验证。
