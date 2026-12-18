@@ -136,3 +136,7 @@ legacy/exp_v12_prosody/gmm_alignments_v12.json
 /docs/timing_study/results/physical-cells.csv
 /docs/timing_study/results/physical-new.csv
 /docs/timing_study/results/waveform.csv
+
+# Local renders and build output
+/output/
+/portable/dist/

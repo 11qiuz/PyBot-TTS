@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PyBot-TTS · 本机试读</title>
+<style>
+:root{--ink:#172c29;--muted:#526862;--line:#d7e1d9;--green:#116450;--paper:#fafbf7;--light:#e8f2e9}
+*{box-sizing:border-box}
+body{margin:0;background:#f0f3ed;color:var(--ink);font:15px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif}
+main{width:min(950px,94vw);margin:auto;padding:36px 0 50px}
+header,footer,.row,.line,.top,.take{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding:0 3px 23px;font-weight:600}
+.logo{display:flex;align-items:center;gap:12px;font-size:21px;letter-spacing:-.6px}
+svg{width:38px;height:38px}
+small,footer,.tip,.meta{color:var(--muted);font-size:13px}
+.tag{border:1px solid #c0d6c8;border-radius:24px;padding:4px 13px;background:var(--light);font-size:13px;color:var(--green)}
+.tag:before{content:"";display:inline-block;width:7px;height:7px;background:#21866d;border-radius:100%;margin:0 8px 2px 0}
+article{border-radius:20px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 28px #334b3810;padding:30px}
+h1,h2,p{margin:0}h1{font-size:26px;font-weight:650}h2{font-size:18px;margin:29px 0 10px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:28px;margin-top:18px}
+label,.label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input,button,textarea{font:inherit;color:inherit}
+textarea,input:not([type=radio]){background:white;border:1px solid #bdccc2;padding:9px 11px;border-radius:9px;width:100%;min-width:0}
+textarea{font-size:20px;line-height:1.8;padding:15px;resize:vertical;min-height:175px}
+:focus-visible,.option:has(:focus-visible){outline:3px solid #99c5af;outline-offset:2px}
+.row{align-items:start;gap:10px}.row>div{flex:1;min-width:0}
+button,a{cursor:pointer;color:var(--green);font-size:14px;text-decoration:none;font-weight:600}
+button{border:1px solid var(--line);border-radius:8px;padding:6px 12px;background:#fff}
+button:hover,a:hover{background:var(--light)}
+.examples{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:5px}
+.examples button{font-size:13px;font-weight:500;padding:4px 9px}
+#voices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+.option{border:1px solid var(--line);padding:8px 12px;margin:0;border-radius:9px;cursor:pointer;text-align:center;background:#fff;font-weight:500}
+.option:has(input:checked){background:var(--light);border:1px solid var(--green);color:var(--green);font-weight:650}
+.option:last-child:nth-child(odd){grid-column:1/-1}
+.option input{width:1px;height:1px;opacity:0;position:absolute}
+.tip{margin-top:9px;min-height:42px}
+#source{margin-top:14px}#source input{font-size:13px}
+.line{border-top:1px solid var(--line);padding-top:19px;margin-top:21px}
+#render{background:var(--green);color:white;border:0;padding:11px 29px;border-radius:10px;font-size:16px;white-space:nowrap}
+#render:hover{background:#094b3d}#render:disabled{opacity:.7;cursor:progress}
+#status{font-size:14px;color:var(--muted)}#status.bad{color:#a13f26}
+#takes{display:grid;gap:10px}
+.take{background:#fff;padding:16px 20px;border:1px solid var(--line);border-radius:13px}
+.take div{min-width:0;flex:1} .take strong,.take p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.take a{padding:7px;border-radius:6px}.take audio{height:42px;width:42%}footer{padding:18px 3px}
+[hidden]{display:none!important}
+@media(max-width:710px){main{padding:17px 0}article{padding:18px}.grid{grid-template-columns:1fr;gap:16px}.take,footer{align-items:start;flex-direction:column;gap:5px}.take div,.take audio{width:100%}textarea{font-size:17px;min-height:135px}.line{align-items:end}.tag{font-size:12px}#render{padding:10px 18px}.tip{min-height:0}}
+</style>
+<main>
+<header><div class="logo"><svg viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="11" fill="#155848"/><path d="M8 18v3m5-8v12m6-17v22m6-16v10m5-7v4" stroke="#d8f5bf" stroke-width="3" stroke-linecap="round"/></svg>PyBot-TTS</div><span class="tag" id="edition"></span></header>
+<article>
+<div class="top"><h1>台词试读</h1><small>24 kHz · PCM 24 bit</small></div>
+<form>
+<div class="grid">
+<section>
+<div class="top"><label for="text">台词</label><small id="count"></small></div>
+<textarea id="text" rows="4" required spellcheck="false">先别关灯，我还有一句话。</textarea>
+<div class="examples"><small>试一句</small><button type="button">雨停了。</button><button type="button">先别关灯，我还有一句话。</button><button type="button">你听，屋檐还在滴水。</button></div>
+<div id="source" hidden><label for="file">参考 WAV</label><input type="file" id="file" accept=".wav,audio/wav"><small>请选择你有权使用的清晰单人录音，建议 5–15 秒。只在本机内存中建声。</small></div>
+</section>
+<section>
+<div class="label" id="voiceTitle">声线</div><div id="voices" role="radiogroup" aria-labelledby="voiceTitle"></div>
+<div class="row">
+<div><label for="seed">固定种子</label><input type="number" id="seed" value="14401" min="2026" max="2147483647" required></div>
+<div><label for="gap">停顿 / 毫秒</label><input type="number" id="gap" placeholder="自动" min="5" max="2000" step="5"></div>
+</div>
+<p class="tip" id="tip"></p>
+</section></div>
+<div class="line"><div id="status" role="status" aria-live="polite">合成后自动保存到包内的 output 文件夹。</div><button id="render">合成语音</button></div>
+</form></article>
+<section id="history" hidden><h2>本次试读</h2><div id="takes"></div></section>
+<footer><span>本机运行 · 纯参数合成 · 无需联网</span><span>按 Ctrl + Enter 合成　关闭启动窗口退出</span></footer>
+</main>
+<script>
+"use strict";
+const config = __SETTINGS__;
+const el = id => document.getElementById(id);
+const text = el('text'), form = document.querySelector('form');
+el('edition').textContent = 'P8 · 通用版';
+el('tip').textContent = '支持中文、英文和中英混读。填入停顿后按中文标点或逗号分段，段间插入指定长度的静音。';
+text.maxLength = config.limit;
+el('seed').max = 9999999;
+function update() {
+  el('count').textContent = text.value.length + ' / ' + config.limit;
+  el('source').hidden = form.elements.voice.value !== 'clone';
+}
+for (const [key, name] of Object.entries(config.voices)) {
+  const label = document.createElement('label'), radio = document.createElement('input');
+  label.className = 'option'; radio.type = 'radio'; radio.name = 'voice'; radio.value = key;
+  radio.checked = !el('voices').childElementCount;
+  label.append(radio, name); el('voices').append(label);
+}
+update();
+form.oninput = update;
+for (const button of document.querySelectorAll('.examples button')) {
+  button.onclick = () => { text.value = button.textContent; update(); text.focus(); };
+}
+function note(line, bad = false) {
+  el('status').className = bad ? 'bad' : '';
+  el('status').textContent = line;
+}
+function showTake(data) {
+  const line = document.createElement('div'), info = document.createElement('div');
+  line.className = 'take';
+  const title = document.createElement('strong'), detail = document.createElement('p');
+  title.textContent = config.voices[data.voice] + '　' + data.text;
+  title.title = title.textContent;
+  detail.className = 'meta';
+  detail.textContent = (data.samples/data.rate).toFixed(3) + ' 秒 · 种子 ' + data.seed
+    + ' · 停顿' + (data.gap_ms ? ' ' + data.gap_ms + ' ms' : '自动');
+  info.append(title, detail);
+  const raw = Uint8Array.from(atob(data.audio), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([raw], {type:'audio/wav'}));
+  const player = new Audio(url), link = document.createElement('a');
+  player.controls = true;
+  player.onplay = () => { for (const p of document.querySelectorAll('audio')) if(p !== player) p.pause(); };
+  link.href = url; link.download = data.file; link.textContent = '另存 WAV';
+  line.append(info, player, link);
+  el('takes').prepend(line);
+  if (el('takes').childElementCount > 12) {
+    const last = el('takes').lastElementChild;
+    URL.revokeObjectURL(last.querySelector('a').href); last.remove();
+  }
+  el('history').hidden = false;
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (el('render').disabled) return;
+  const job = {text:text.value.trim(), voice:form.elements.voice.value,
+    seed:el('seed').valueAsNumber, gap:el('gap').value ? el('gap').valueAsNumber : null};
+  el('render').disabled = true;
+  const start = Date.now();
+  const progress = () => note('正在合成 · ' + Math.round((Date.now()-start)/1000) + ' 秒。首次加载声线可能需要一段时间。');
+  const timer = setInterval(progress, 1000);
+  progress();
+  try {
+    if (job.voice === 'clone') {
+      const file = el('file').files[0];
+      if (!file || file.size > 12*1024*1024) throw Error('请先选择不超过 12 MB 的参考 WAV。');
+      job.wav = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(Error('无法读取参考 WAV。'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const reply = await fetch('/render', {method:'POST',
+      headers:{'Content-Type':'application/json','X-Studio':config.ticket}, body:JSON.stringify(job)});
+    const result = await reply.json();
+    if (!reply.ok) throw Error(result.error || '合成未完成。');
+    showTake(result);
+    note('已保存到 output / ' + result.file);
+  } catch (err) {
+    note(err instanceof TypeError ? '无法连接本机服务。请确认启动窗口还开着。' : err.message, true);
+  } finally {
+    clearInterval(timer);
+    el('render').disabled = false;
+  }
+};
+text.onkeydown = e => { if(e.ctrlKey && e.key === 'Enter') form.requestSubmit(); };
+</script>
+</html>

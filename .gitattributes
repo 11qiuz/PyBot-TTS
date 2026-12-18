@@ -17,3 +17,8 @@ docs/*_study/** research-data
 run_r4.cmd text eol=crlf
 run_r5.cmd text eol=crlf
 run_r52.cmd text eol=crlf
+portable/Start.cmd text eol=crlf
+portable/*.py text eol=lf
+portable/*.txt text eol=lf
+portable/*.html text eol=lf
+portable/*.lock text eol=lf

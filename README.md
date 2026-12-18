@@ -1,5 +1,9 @@
 # PyBot-TTS (PyBot-Larynx)
 
+**Windows 64 位免安装版**　[下载 P8 试读包](https://github.com/11qiuz/PyBot-TTS/releases/download/v2026.12.18/PyBot-TTS-P8-Windows-x64.zip) · [发行页与校验文件](https://github.com/11qiuz/PyBot-TTS/releases/tag/v2026.12.18) · [使用与离线打包](portable/README.md)
+
+完整解压后双击 `Start.cmd`，在本机网页上点「合成语音」。支持内置男女声和自有 WAV 建声。音频和参数记录保存在包内 `output` 文件夹。运行时无需另装 Python 或联网。GitHub 自动生成的 Source code 压缩档只提供源码。
+
 **2026-12-17 · 研究进展**　[三声线与 F5-TTS 对照](docs/similarity_study/README.md) · [清浊交界与频谱变化](docs/timing_study/physical.md) · [研究索引与运行边界](docs/research.md)
 
 首次使用请从下文的 WebUI 和 P8 开始。**R4 至 R5.2 试读和后续研究需要额外的本地资源**，包括同级 `pybot_singer`、声学库和授权参考。GitHub 提供源码、方法和评测结果。原始录音、离线试听包、评分模型及实验缓存保留在研究工作区。
