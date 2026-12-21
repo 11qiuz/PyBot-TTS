@@ -1,0 +1,4 @@
+-r ../requirements.txt
+soundfile>=0.12
+pypinyin>=0.50
+jieba>=0.42.1

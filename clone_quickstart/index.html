@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyBotTTS · 声音克隆</title>
+<style>
+  :root{color-scheme:light dark}
+  body{font:16px/1.55 system-ui,sans-serif;margin:0}
+  main{max-width:38rem;margin:8vh auto;padding:0 1.2rem}
+  h1{letter-spacing:-.035em;margin-bottom:.25rem}
+  p{margin:.6rem 0 1.3rem}
+  label{display:block;margin:1.2rem 0 .35rem;font-weight:600}
+  textarea,audio{width:100%;box-sizing:border-box}
+  textarea,button{font:inherit;padding:.55rem}
+  textarea{resize:vertical}
+  button{margin:1rem 0 .4rem;cursor:pointer}
+  [hidden]{display:none !important}
+</style>
+<main>
+  <h1>声音克隆</h1>
+  <p>上传自己的参考，再输入一句普通话。使用 W79d 直出，不预装角色音色。文件只在本机处理。</p>
+  <form id="form">
+    <label for="voice">参考 WAV</label>
+    <input id="voice" type="file" accept=".wav,audio/wav" required>
+    <p><small>建议用有权使用的 10–30 秒干净单人录音。</small></p>
+    <label for="text">要说的话</label>
+    <textarea id="text" maxlength="140" rows="3" required>雨停了，我们出去走走吧。</textarea>
+    <button type="submit">生成语音</button>
+  </form>
+  <p role="status" id="status"></p>
+  <audio id="audio" controls hidden></audio>
+  <p><a id="download" download="pybot-w79d.wav" hidden>下载 WAV</a></p>
+</main>
+<script>
+  const form = document.querySelector('#form'), voice = document.querySelector('#voice');
+  const status = document.querySelector('#status'), player = document.querySelector('#audio');
+  const download = document.querySelector('#download'), text = document.querySelector('#text');
+  const button = form.querySelector('button');
+  let url;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const file = voice.files[0];
+    if (!file || file.size > 12 * 1024 ** 2) { status.textContent = '请选择不超过 12 MiB 的 WAV。'; return; }
+    player.pause(); player.hidden = download.hidden = true;
+    player.removeAttribute('src');
+    if (url) URL.revokeObjectURL(url);
+    button.disabled = true;
+    status.textContent = '正在本机建声、合成…';
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(new Error('读取文件失败。'));
+        reader.readAsDataURL(file);
+      });
+      const r = await fetch('/synthesize', {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({wav:data, text:text.value})});
+      if (!r.ok) throw new Error((await r.json()).error);
+      url = URL.createObjectURL(await r.blob());
+      player.src = download.href = url;
+      player.hidden = download.hidden = false;
+      status.textContent = '已用 W79d 直出生成。';
+    } catch (error) {
+      status.textContent = error.message || '合成失败。';
+    } finally { button.disabled = false; }
+  });
+</script>
+</html>
