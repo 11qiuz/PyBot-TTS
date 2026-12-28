@@ -1,0 +1,13 @@
+{
+ "voice": "alto",
+ "score": {
+  "text": "别急，我在这里。慢慢说，我听着。",
+  "seed": 3026,
+  "cues": [
+   {"word":"别急","pitch":[0,0.6,-0.8],"rate":0.9,"pause_ms":240},
+   {"word":"这里","stress":0.55,"pause_ms":410},
+   {"word":"慢慢说","rate":0.78,"pitch":[0,-1,-0.5],"gain_db":-1,"link":true,"pause_ms":200},
+   {"word":"听着","pitch":[0,-0.7,-1.6],"gain_db":[0,0,-2.5]}
+  ]
+ }
+}

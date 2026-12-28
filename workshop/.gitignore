@@ -1,0 +1,15 @@
+/profiles/
+/output/
+/runtime/
+/dist/
+/scratch/
+*.wav
+*.flac
+*.mp3
+*.dll
+*.so
+*.pyd
+__pycache__/
+*.py[cod]
+*.log
+*.tmp

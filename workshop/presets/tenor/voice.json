@@ -1,0 +1,21 @@
+{
+  "edition": 1,
+  "method": "A+vlx",
+  "offsets": [
+    0,
+    92760,
+    184800,
+    257880,
+    327000,
+    415440
+  ],
+  "bytes": {
+    "a": 437764,
+    "b": 2993827
+  },
+  "a_sha": "9f0ea97fbc6787307d2ca8178276bedf44732401230c58928b4089a8038cd1bc",
+  "b_sha": "9aa31a5e656265c349738ad0382888e98321f93682a67981e51db85564eb480f",
+  "key": "tenor",
+  "label": "标准男声",
+  "source": "Synthesized P8 stock male voice, five utterances"
+}

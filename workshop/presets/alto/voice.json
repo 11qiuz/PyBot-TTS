@@ -1,0 +1,21 @@
+{
+  "edition": 1,
+  "method": "A+vlx",
+  "offsets": [
+    0,
+    90840,
+    177720,
+    245160,
+    310800,
+    392760
+  ],
+  "bytes": {
+    "a": 423152,
+    "b": 2882929
+  },
+  "a_sha": "43b829128e4b9917633044a1c77c3fa56ede8c6b9b830265ff9476b84fb9624c",
+  "b_sha": "97313fcf6823fdc5a970c727452ec3e2fbf41d2f66e0feca148133156d7a8604",
+  "key": "alto",
+  "label": "标准女声",
+  "source": "Synthesized P8 stock female voice, five utterances"
+}

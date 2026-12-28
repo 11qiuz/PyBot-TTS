@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>声带工坊 · PyBot</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script src="/ui.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="13" fill="currentColor"/><path d="M9 19v5m6-10v14m6-20v26m6-19v12m6-9v6" fill="none" stroke="#c4fa8c" stroke-linecap="round" stroke-width="3"/></svg><b>PyBot</b><em></em>声带工坊</div>
+  <div class="right"><small class="local"><i></i>本机离线运行</small><button id="add" class="border">＋ 登记声线</button></div>
+</div></header>
+<main class="wrap">
+<div class="title"><div><div class="eyebrow">MANDARIN &nbsp; / &nbsp; VOICE STUDIO</div><h1>普通话试读</h1></div>
+  <label class="voice"><span>当前声线</span><select id="voice" aria-label="当前声线"></select></label></div>
+<div class="layout">
+  <section class="card script">
+    <div class="row"><h2>台词</h2><button id="example" class="text">载入表演示例</button></div>
+    <textarea id="script" aria-label="普通话台词" maxlength="240" spellcheck="false" placeholder="写一句想听的普通话…">别急，我在这里。慢慢说，我听着。</textarea>
+    <div class="row bar"><small id="length"></small><button class="primary" id="generate"><span>合成语音</span><kbd>Ctrl ↵</kbd></button></div>
+    <div class="divider"></div>
+    <div class="row space"><h2>试听</h2><div class="tabs" id="versions"><button id="base" disabled aria-pressed="false">原读</button><button id="acted" disabled aria-pressed="true">表演版</button></div></div>
+    <div class="wave"><button id="play" title="播放或暂停" aria-label="播放或暂停" disabled><svg viewBox="0 0 24 24"><path id="symbol" d="M6 3L21 12L6 21Z"/></svg></button>
+      <div class="track"><canvas id="peaks" height="120"></canvas><input type="range" min="0" max="1000" value="0" id="seek" aria-label="播放位置" disabled></div>
+      <span id="time">0:00</span></div>
+    <div id="words" aria-label="逐字跳转"></div>
+    <div class="row foot"><small id="status" role="status">准备中…</small><button class="border" id="save" disabled>↓ 下载 WAV</button></div>
+    <audio id="sound" preload="metadata"></audio>
+  </section>
+  <section class="card controls">
+    <div class="row"><h2>表演控制</h2><button id="reset" class="text">全部复原</button></div>
+    <div id="sliders"></div>
+    <div class="divider"></div>
+    <h3>局部动作</h3><p>在台词中选中连续汉字，再添加动作。</p>
+    <div class="actions"><button data-do="strong">强调</button><button data-do="slower">放慢</button><button data-do="up">上扬</button><button data-do="light">收轻</button></div>
+    <div class="pause"><input id="ms" type="number" min="0" max="1500" step="10" value="300" aria-label="停顿毫秒数"><span>毫秒</span><button id="gap">词后停顿</button></div>
+    <div id="tags"></div>
+    <details id="advanced"><summary>编辑表演谱</summary>
+      <p>可以修改音高曲线、重音、时长和停顿。点应用后再合成。</p>
+      <textarea id="json" spellcheck="false" aria-label="表演谱 JSON"></textarea>
+      <div class="row"><button id="load" class="text">打开文件</button><input type="file" id="pick" accept=".json" hidden><button id="saveScore" class="text">保存当前谱</button><button id="apply" class="border">应用</button></div>
+    </details>
+  </section>
+</div>
+<footer>使用本人或获授权的录音。合成语音可能出现错读，发布前请试听并标注为合成。<span>24 kHz &nbsp; · &nbsp; PCM 24-bit</span></footer>
+</main>
+<dialog id="dialog">
+  <div class="row"><h2>登记五段录音</h2><button id="cancel" class="text">关闭</button></div>
+  <p>选同一人的五段清晰普通话 WAV，每段 1 至 20 秒。第一段影响音高和节奏。可照着下方提示录制，也可以改填自己的原话。</p>
+  <label class="name">声线名称<input id="label" maxlength="40" placeholder="例如，清晨朗读"></label>
+  <div id="recordings"></div>
+  <label class="agree"><input type="checkbox" id="consent">我确认有权使用这些录音。声线档案保存在本机 profiles 文件夹。</label>
+  <div class="row foot"><small id="progress" role="status"></small><button id="enroll" class="primary">开始登记</button></div>
+</dialog>
+</body></html>
